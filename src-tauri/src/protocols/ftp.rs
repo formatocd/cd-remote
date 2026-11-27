@@ -248,11 +248,17 @@ impl FileTransferClient for FtpClient {
             self.logger.error(format!("CWD error: {e}"));
             AppError::Protocol(e.to_string())
         })?;
-        self.logger.command("LIST");
-        let lines = self.stream.list(None).await.map_err(|e| {
-            self.logger.error(format!("LIST error: {e}"));
-            AppError::Protocol(e.to_string())
-        })?;
+        self.logger.command("LIST -a");
+        let lines = match self.stream.list(Some("-a")).await {
+            Ok(l) if !l.is_empty() => l,
+            _ => {
+                self.logger.command("LIST");
+                self.stream.list(None).await.map_err(|e| {
+                    self.logger.error(format!("LIST error: {e}"));
+                    AppError::Protocol(e.to_string())
+                })?
+            }
+        };
         self.logger
             .response(format!("226 Directory listing complete ({} entries)", lines.len()));
 
@@ -340,11 +346,13 @@ impl FileTransferClient for FtpClient {
             .next()
             .unwrap_or(path)
             .to_string();
+        let is_hidden = name.starts_with('.');
         Ok(FileEntry {
             name,
             path: path.to_string(),
             is_dir: false,
             is_symlink: false,
+            is_hidden,
             size,
             modified,
             permissions: None,
@@ -629,6 +637,7 @@ fn parse_ftp_list_line(line: &str, parent_dir: &str) -> Option<FileEntry> {
                 path: join_remote_path(parent_dir, name),
                 is_dir,
                 is_symlink,
+                is_hidden: name.starts_with('.'),
                 size,
                 modified: Some(modified),
                 permissions: Some(perms.to_string()),
@@ -657,6 +666,7 @@ fn parse_ftp_list_line(line: &str, parent_dir: &str) -> Option<FileEntry> {
             path: join_remote_path(parent_dir, &name),
             is_dir,
             is_symlink: false,
+            is_hidden: name.starts_with('.'),
             size,
             modified: Some(modified),
             permissions: None,

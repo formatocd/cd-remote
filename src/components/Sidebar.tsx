@@ -74,6 +74,7 @@ export function Sidebar({
 
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [creatingFolderParent, setCreatingFolderParent] = useState<string | null | undefined>(
     undefined
   );
@@ -93,6 +94,12 @@ export function Sidebar({
       dragCleanupRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (selectedFolderId && !folders.some((f) => f.id === selectedFolderId)) {
+      setSelectedFolderId(null);
+    }
+  }, [folders, selectedFolderId]);
   const [pendingDelete, setPendingDelete] = useState<
     { kind: "folder"; item: Folder } | { kind: "session"; item: Session } | null
   >(null);
@@ -412,6 +419,11 @@ export function Sidebar({
           if (normalizedSearch) return;
           startPointerDrag(e, { kind: "session", id: session.id, label: session.name });
         }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (suppressClickRef.current) return;
+          setSelectedFolderId(null);
+        }}
         onDoubleClick={() => openSessionTab(session)}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -475,6 +487,7 @@ export function Sidebar({
             filteredSessions.some((s) => s.folder_id === folder.id);
 
           const isDragging = draggingItem?.kind === "folder" && draggingItem.id === folder.id;
+          const isSelected = selectedFolderId === folder.id;
 
           return (
             <div key={folder.id}>
@@ -485,13 +498,16 @@ export function Sidebar({
                   if (editingFolderId === folder.id) return;
                   startPointerDrag(e, { kind: "folder", id: folder.id, label: folder.name });
                 }}
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   if (suppressClickRef.current) return;
+                  setSelectedFolderId(folder.id);
                   if (hasChildren) toggleFolder(folder.id);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
+                  setSelectedFolderId(folder.id);
                   setContextMenu({ x: e.clientX, y: e.clientY, kind: "folder", folder });
                 }}
                 style={{ paddingLeft: `${depth * 16 + 6}px` }}
@@ -500,7 +516,9 @@ export function Sidebar({
                 } ${
                   isInside
                     ? "bg-indigo-100 dark:bg-indigo-950/60 ring-1 ring-indigo-500"
-                    : "hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80"
+                    : isSelected
+                      ? "bg-indigo-100/80 dark:bg-indigo-950/50 text-indigo-950 dark:text-indigo-100 ring-1 ring-indigo-400/60 dark:ring-indigo-500/50"
+                      : "hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80"
                 } ${isBefore ? "border-t-2 border-indigo-500" : ""} ${
                   isAfter ? "border-b-2 border-indigo-500" : ""
                 }`}
@@ -572,8 +590,11 @@ export function Sidebar({
             type="button"
             title={t("sidebar.new_folder")}
             onClick={() => {
-              setCreatingFolderParent(null);
+              setCreatingFolderParent(selectedFolderId);
               setFolderNameInput("");
+              if (selectedFolderId) {
+                setExpanded((prev) => ({ ...prev, [selectedFolderId]: true }));
+              }
             }}
             className="p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
           >
@@ -582,7 +603,7 @@ export function Sidebar({
           <button
             type="button"
             title={t("sidebar.new_transfer")}
-            onClick={() => onNewSession(null, "transfer")}
+            onClick={() => onNewSession(selectedFolderId, "transfer")}
             className="p-1.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white cursor-pointer"
           >
             <FolderTree className="w-3.5 h-3.5" />
@@ -590,7 +611,7 @@ export function Sidebar({
           <button
             type="button"
             title={t("sidebar.new_ssh")}
-            onClick={() => onNewSession(null, "ssh")}
+            onClick={() => onNewSession(selectedFolderId, "ssh")}
             className="p-1.5 rounded-md bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
           >
             <TerminalSolidIcon className="w-3.5 h-3.5" />
@@ -668,6 +689,11 @@ export function Sidebar({
             ? "bg-indigo-50/50 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-400/60"
             : ""
         }`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setSelectedFolderId(null);
+          }
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           setContextMenu({ x: e.clientX, y: e.clientY, kind: "empty" });

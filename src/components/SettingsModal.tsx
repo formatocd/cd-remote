@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { Settings, Shield, X, CheckCircle2 } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
-import { extractErrorMessage, type AppConfig, type SecurityMode } from "../types";
+import { TERMINAL_THEME_PRESETS, resolveTerminalTheme } from "../utils/terminalThemes";
+import {
+  extractErrorMessage,
+  type AppConfig,
+  type SecurityMode,
+  type TerminalThemeId,
+} from "../types";
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -35,7 +41,42 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [terminalCopyOnSelect, setTerminalCopyOnSelect] = useState(
     config.terminal_copy_on_select
   );
+  const [terminalTheme, setTerminalTheme] = useState<TerminalThemeId>(
+    config.terminal_theme || "dark"
+  );
+  const [terminalBgColor, setTerminalBgColor] = useState(
+    config.terminal_bg_color || "#09090b"
+  );
+  const [terminalFgColor, setTerminalFgColor] = useState(
+    config.terminal_fg_color || "#e4e4e7"
+  );
+  const [terminalCursorColor, setTerminalCursorColor] = useState(
+    config.terminal_cursor_color || "#818cf8"
+  );
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  const previewTerminalTheme = useMemo(
+    () =>
+      resolveTerminalTheme({
+        terminal_theme: terminalTheme,
+        terminal_bg_color: terminalBgColor,
+        terminal_fg_color: terminalFgColor,
+        terminal_cursor_color: terminalCursorColor,
+      }),
+    [terminalTheme, terminalBgColor, terminalFgColor, terminalCursorColor]
+  );
+
+  const handleTerminalThemeChange = (nextTheme: TerminalThemeId) => {
+    if (nextTheme === "custom" && terminalTheme !== "custom") {
+      const currentPreset = TERMINAL_THEME_PRESETS.find((p) => p.id === terminalTheme);
+      if (currentPreset) {
+        setTerminalBgColor(currentPreset.theme.background ?? "#09090b");
+        setTerminalFgColor(currentPreset.theme.foreground ?? "#e4e4e7");
+        setTerminalCursorColor(currentPreset.theme.cursor ?? "#818cf8");
+      }
+    }
+    setTerminalTheme(nextTheme);
+  };
 
   // Security migration state
   const [targetMode, setTargetMode] = useState<SecurityMode>(
@@ -61,6 +102,10 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         "Cascadia Code, Consolas, ui-monospace, monospace",
       terminal_font_size: Math.min(28, Math.max(10, Number(terminalFontSize) || 13)),
       terminal_copy_on_select: terminalCopyOnSelect,
+      terminal_theme: terminalTheme,
+      terminal_bg_color: terminalBgColor,
+      terminal_fg_color: terminalFgColor,
+      terminal_cursor_color: terminalCursorColor,
     });
     setSavedMsg(t("settings.saved"));
   };
@@ -227,14 +272,98 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                 />
               </div>
             </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t("settings.terminal_theme")}
+                </label>
+                <select
+                  value={terminalTheme}
+                  onChange={(e) =>
+                    handleTerminalThemeChange(e.target.value as TerminalThemeId)
+                  }
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                >
+                  {TERMINAL_THEME_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                  <option value="custom">{t("settings.terminal_theme_custom")}</option>
+                </select>
+              </div>
+
+              {terminalTheme === "custom" && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t("settings.terminal_bg_color")}
+                    </label>
+                    <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+                      <input
+                        type="color"
+                        value={terminalBgColor}
+                        onChange={(e) => setTerminalBgColor(e.target.value)}
+                        className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
+                      />
+                      <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
+                        {terminalBgColor}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t("settings.terminal_fg_color")}
+                    </label>
+                    <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+                      <input
+                        type="color"
+                        value={terminalFgColor}
+                        onChange={(e) => setTerminalFgColor(e.target.value)}
+                        className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
+                      />
+                      <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
+                        {terminalFgColor}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t("settings.terminal_cursor_color")}
+                    </label>
+                    <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+                      <input
+                        type="color"
+                        value={terminalCursorColor}
+                        onChange={(e) => setTerminalCursorColor(e.target.value)}
+                        className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
+                      />
+                      <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
+                        {terminalCursorColor}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div
               style={{
                 fontFamily: terminalFontFamily,
                 fontSize: `${Math.min(28, Math.max(10, Number(terminalFontSize) || 13))}px`,
+                backgroundColor: previewTerminalTheme.background,
+                color: previewTerminalTheme.foreground,
               }}
-              className="px-3 py-2 rounded-lg bg-zinc-950 text-emerald-400 border border-zinc-800 truncate"
+              className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 truncate flex items-center gap-1"
             >
-              carlos@cd-remote:~$ ls -la /var/www/html
+              <span style={{ color: previewTerminalTheme.green }}>carlos@cd-remote</span>
+              <span>:</span>
+              <span style={{ color: previewTerminalTheme.blue }}>~</span>
+              <span>$ ls -la /var/www/html</span>
+              <span
+                style={{ backgroundColor: previewTerminalTheme.cursor }}
+                className="inline-block w-2 h-4 align-middle shrink-0"
+              />
             </div>
             <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
               <input

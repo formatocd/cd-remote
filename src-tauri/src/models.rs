@@ -238,6 +238,14 @@ pub struct AppConfig {
     pub terminal_font_size: u16,
     #[serde(default = "default_true")]
     pub terminal_copy_on_select: bool,
+    #[serde(default = "default_terminal_theme")]
+    pub terminal_theme: String,
+    #[serde(default = "default_terminal_bg_color")]
+    pub terminal_bg_color: String,
+    #[serde(default = "default_terminal_fg_color")]
+    pub terminal_fg_color: String,
+    #[serde(default = "default_terminal_cursor_color")]
+    pub terminal_cursor_color: String,
 }
 
 fn default_terminal_font_family() -> String {
@@ -246,6 +254,22 @@ fn default_terminal_font_family() -> String {
 
 fn default_terminal_font_size() -> u16 {
     13
+}
+
+fn default_terminal_theme() -> String {
+    "dark".to_string()
+}
+
+fn default_terminal_bg_color() -> String {
+    "#09090b".to_string()
+}
+
+fn default_terminal_fg_color() -> String {
+    "#e4e4e7".to_string()
+}
+
+fn default_terminal_cursor_color() -> String {
+    "#818cf8".to_string()
 }
 
 impl Default for AppConfig {
@@ -263,6 +287,10 @@ impl Default for AppConfig {
             terminal_font_family: default_terminal_font_family(),
             terminal_font_size: default_terminal_font_size(),
             terminal_copy_on_select: true,
+            terminal_theme: default_terminal_theme(),
+            terminal_bg_color: default_terminal_bg_color(),
+            terminal_fg_color: default_terminal_fg_color(),
+            terminal_cursor_color: default_terminal_cursor_color(),
         }
     }
 }
@@ -429,6 +457,8 @@ pub struct FileEntry {
     pub path: String,
     pub is_dir: bool,
     pub is_symlink: bool,
+    #[serde(default)]
+    pub is_hidden: bool,
     pub size: u64,
     pub modified: Option<String>,
     pub permissions: Option<String>,

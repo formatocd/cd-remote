@@ -271,11 +271,14 @@ fn sftp_attrs_to_entry(name: String, path: String, attrs: &FileAttributes) -> Fi
         _ => None,
     };
 
+    let is_hidden = name.starts_with('.');
+
     FileEntry {
         name,
         path,
         is_dir,
         is_symlink,
+        is_hidden,
         size: attrs.size.unwrap_or(0),
         modified,
         permissions,

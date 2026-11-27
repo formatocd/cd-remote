@@ -88,6 +88,19 @@ export interface SessionInput {
   icon_color?: string | null;
 }
 
+export type TerminalThemeId =
+  | "dark"
+  | "light"
+  | "dracula"
+  | "monokai"
+  | "nord"
+  | "solarized_dark"
+  | "solarized_light"
+  | "gruvbox_dark"
+  | "tokyo_night"
+  | "retro_green"
+  | "custom";
+
 export interface AppConfig {
   theme: "light" | "dark" | "system";
   language: "es" | "en" | "it" | "fr" | "de";
@@ -101,6 +114,10 @@ export interface AppConfig {
   terminal_font_family: string;
   terminal_font_size: number;
   terminal_copy_on_select: boolean;
+  terminal_theme: TerminalThemeId;
+  terminal_bg_color: string;
+  terminal_fg_color: string;
+  terminal_cursor_color: string;
 }
 
 export type ImportAction = "import" | "overwrite" | "skip";
@@ -194,6 +211,7 @@ export interface FileEntry {
   path: string;
   is_dir: boolean;
   is_symlink: boolean;
+  is_hidden?: boolean;
   size: number;
   modified: string | null;
   permissions: string | null;

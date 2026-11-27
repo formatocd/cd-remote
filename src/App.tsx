@@ -591,7 +591,7 @@ export function App() {
                       } ${
                         isVisible
                           ? "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-medium border-t border-x border-zinc-200 dark:border-zinc-800"
-                          : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50"
+                          : "text-zinc-700 dark:text-zinc-300 bg-zinc-200/40 dark:bg-zinc-800/40 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-zinc-800/80 border-t border-x border-transparent"
                       } ${isBefore ? "border-l-2 border-l-indigo-500" : ""} ${
                         isAfter ? "border-r-2 border-r-indigo-500" : ""
                       }`}

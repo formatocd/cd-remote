@@ -97,11 +97,25 @@ pub fn local_list_dir(path: String) -> AppResult<Vec<FileEntry>> {
             None,
         );
 
+        #[cfg(windows)]
+        let is_hidden = {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+            let attrs = symlink_meta
+                .as_ref()
+                .map(|m| m.file_attributes())
+                .unwrap_or_else(|| meta.file_attributes());
+            name.starts_with('.') || (attrs & FILE_ATTRIBUTE_HIDDEN) != 0
+        };
+        #[cfg(not(windows))]
+        let is_hidden = name.starts_with('.');
+
         entries.push(FileEntry {
             name,
             path: entry_path.to_string_lossy().to_string(),
             is_dir,
             is_symlink,
+            is_hidden,
             size,
             modified,
             permissions,
@@ -184,11 +198,21 @@ pub fn local_stat(path: String) -> AppResult<FileEntry> {
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| path.clone());
 
+    #[cfg(windows)]
+    let is_hidden = {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        name.starts_with('.') || (meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN) != 0
+    };
+    #[cfg(not(windows))]
+    let is_hidden = name.starts_with('.');
+
     Ok(FileEntry {
         name,
         path,
         is_dir,
         is_symlink: false,
+        is_hidden,
         size: if is_dir { 0 } else { meta.len() },
         modified,
         permissions: Some(if meta.permissions().readonly() {
