@@ -184,6 +184,7 @@
   },
   "settings": {
     "title": "Einstellungen",
+    "tab_general": "Allgemein",
     "appearance": "Darstellung & Sprache",
     "theme": "Design",
     "theme_light": "Hell",

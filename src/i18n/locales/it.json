@@ -184,6 +184,7 @@
   },
   "settings": {
     "title": "Impostazioni",
+    "tab_general": "Generale",
     "appearance": "Aspetto e Lingua",
     "theme": "Tema",
     "theme_light": "Chiaro",

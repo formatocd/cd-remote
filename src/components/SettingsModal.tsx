@@ -1,7 +1,14 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
-import { Settings, Shield, X, CheckCircle2 } from "lucide-react";
+import {
+  Settings,
+  Shield,
+  SlidersHorizontal,
+  Terminal as TerminalIcon,
+  X,
+  CheckCircle2,
+} from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { TERMINAL_THEME_PRESETS, resolveTerminalTheme } from "../utils/terminalThemes";
@@ -16,8 +23,11 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+type SettingsTab = "general" | "terminal" | "security";
+
 export function SettingsModal({ onClose }: SettingsModalProps) {
   const { t } = useTranslation();
+  const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const { config, security, updateConfig, setSecurity } = useAppStore(
     useShallow((s) => ({
       config: s.config,
@@ -151,349 +161,380 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          <form onSubmit={handleSaveGeneral} className="space-y-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              {t("settings.appearance")}
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  {t("settings.theme")}
-                </label>
-                <select
-                  value={theme}
-                  onChange={(e) => setTheme(e.target.value as AppConfig["theme"])}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                >
-                  <option value="system">{t("settings.theme_system")}</option>
-                  <option value="light">{t("settings.theme_light")}</option>
-                  <option value="dark">{t("settings.theme_dark")}</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  {t("settings.language")}
-                </label>
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value as AppConfig["language"])}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                >
-                  <option value="es">Español</option>
-                  <option value="en">English</option>
-                  <option value="it">Italiano</option>
-                  <option value="fr">Français</option>
-                  <option value="de">Deutsch</option>
-                </select>
-              </div>
-            </div>
-
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 pt-2">
-              {t("settings.transfers")}
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  {t("settings.max_concurrent")}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={maxConcurrent}
-                  onChange={(e) => setMaxConcurrent(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  {t("settings.upload_limit")}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={uploadLimit}
-                  onChange={(e) => setUploadLimit(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  {t("settings.download_limit")}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={downloadLimit}
-                  onChange={(e) => setDownloadLimit(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                />
-              </div>
-            </div>
-
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 pt-2">
-              {t("settings.terminal")}
-            </h3>
-            <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-9">
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  {t("settings.terminal_font_family")}
-                </label>
-                <input
-                  type="text"
-                  list="terminal-font-presets"
-                  value={terminalFontFamily}
-                  onChange={(e) => setTerminalFontFamily(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                />
-                <datalist id="terminal-font-presets">
-                  <option value="Cascadia Code, Consolas, monospace" />
-                  <option value="JetBrains Mono, Consolas, monospace" />
-                  <option value="Fira Code, Consolas, monospace" />
-                  <option value="Consolas, monospace" />
-                  <option value="CaskaydiaCove Nerd Font, Cascadia Code, monospace" />
-                  <option value="MesloLGS NF, Menlo, monospace" />
-                  <option value="DejaVu Sans Mono, monospace" />
-                  <option value="Menlo, Monaco, monospace" />
-                </datalist>
-              </div>
-              <div className="col-span-3">
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  {t("settings.terminal_font_size")}
-                </label>
-                <input
-                  type="number"
-                  min={10}
-                  max={28}
-                  value={terminalFontSize}
-                  onChange={(e) => setTerminalFontSize(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                />
-              </div>
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  {t("settings.terminal_theme")}
-                </label>
-                <select
-                  value={terminalTheme}
-                  onChange={(e) =>
-                    handleTerminalThemeChange(e.target.value as TerminalThemeId)
-                  }
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                >
-                  {TERMINAL_THEME_PRESETS.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.label}
-                    </option>
-                  ))}
-                  <option value="custom">{t("settings.terminal_theme_custom")}</option>
-                </select>
-              </div>
-
-              {terminalTheme === "custom" && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      {t("settings.terminal_bg_color")}
-                    </label>
-                    <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
-                      <input
-                        type="color"
-                        value={terminalBgColor}
-                        onChange={(e) => setTerminalBgColor(e.target.value)}
-                        className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
-                      />
-                      <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
-                        {terminalBgColor}
-                      </span>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      {t("settings.terminal_fg_color")}
-                    </label>
-                    <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
-                      <input
-                        type="color"
-                        value={terminalFgColor}
-                        onChange={(e) => setTerminalFgColor(e.target.value)}
-                        className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
-                      />
-                      <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
-                        {terminalFgColor}
-                      </span>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      {t("settings.terminal_cursor_color")}
-                    </label>
-                    <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
-                      <input
-                        type="color"
-                        value={terminalCursorColor}
-                        onChange={(e) => setTerminalCursorColor(e.target.value)}
-                        className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
-                      />
-                      <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
-                        {terminalCursorColor}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div
-              style={{
-                fontFamily: terminalFontFamily,
-                fontSize: `${Math.min(28, Math.max(10, Number(terminalFontSize) || 13))}px`,
-                backgroundColor: previewTerminalTheme.background,
-                color: previewTerminalTheme.foreground,
-              }}
-              className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 truncate flex items-center gap-1"
-            >
-              <span style={{ color: previewTerminalTheme.green }}>carlos@cd-remote</span>
-              <span>:</span>
-              <span style={{ color: previewTerminalTheme.blue }}>~</span>
-              <span>$ ls -la /var/www/html</span>
-              <span
-                style={{ backgroundColor: previewTerminalTheme.cursor }}
-                className="inline-block w-2 h-4 align-middle shrink-0"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={terminalCopyOnSelect}
-                onChange={(e) => setTerminalCopyOnSelect(e.target.checked)}
-                className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              {t("settings.terminal_copy_on_select")}
-            </label>
-
-            <div className="flex items-center justify-between pt-1">
-              {savedMsg ? (
-                <span className="inline-flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4" />
-                  {savedMsg}
-                </span>
-              ) : (
-                <span />
-              )}
+        <div className="px-6 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 flex items-center gap-1 shrink-0">
+          {(
+            [
+              { id: "general", label: t("settings.tab_general"), icon: SlidersHorizontal },
+              { id: "terminal", label: t("settings.terminal"), icon: TerminalIcon },
+              { id: "security", label: t("settings.security"), icon: Shield },
+            ] as const
+          ).map((tabItem) => {
+            const Icon = tabItem.icon;
+            const isSelected = activeTab === tabItem.id;
+            return (
               <button
-                type="submit"
-                className="px-4 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-              >
-                {t("app.save")}
-              </button>
-            </div>
-          </form>
-
-          <hr className="border-zinc-200 dark:border-zinc-800" />
-
-          <form onSubmit={handleSecurityChange} className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                {t("settings.security")}
-              </h3>
-            </div>
-
-            <div className="text-xs text-zinc-600 dark:text-zinc-400">
-              {t("settings.current_mode")}:{" "}
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                {security.mode === "master_password"
-                  ? t("setup.modeA_title")
-                  : t("setup.modeB_title")}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
+                key={tabItem.id}
                 type="button"
-                onClick={() => setTargetMode("master_password")}
-                className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
-                  targetMode === "master_password"
-                    ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium"
-                    : "border-zinc-300 dark:border-zinc-700"
+                onClick={() => {
+                  setActiveTab(tabItem.id);
+                  setSavedMsg(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs border-b-2 transition-colors cursor-pointer ${
+                  isSelected
+                    ? "border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400 font-semibold"
+                    : "border-transparent text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                 }`}
               >
-                {security.mode === "master_password"
-                  ? t("settings.change_master_pwd")
-                  : t("settings.migrate_to_a")}
+                <Icon className="w-3.5 h-3.5" />
+                {tabItem.label}
               </button>
-              {security.mode === "master_password" && (
+            );
+          })}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6">
+          {activeTab !== "security" && (
+            <form onSubmit={handleSaveGeneral} className="space-y-4">
+              {activeTab === "general" && (
+                <>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                    {t("settings.appearance")}
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.theme")}
+                      </label>
+                      <select
+                        value={theme}
+                        onChange={(e) => setTheme(e.target.value as AppConfig["theme"])}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      >
+                        <option value="system">{t("settings.theme_system")}</option>
+                        <option value="light">{t("settings.theme_light")}</option>
+                        <option value="dark">{t("settings.theme_dark")}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.language")}
+                      </label>
+                      <select
+                        value={language}
+                        onChange={(e) => setLanguage(e.target.value as AppConfig["language"])}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      >
+                        <option value="es">Español</option>
+                        <option value="en">English</option>
+                        <option value="it">Italiano</option>
+                        <option value="fr">Français</option>
+                        <option value="de">Deutsch</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 pt-2">
+                    {t("settings.transfers")}
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.max_concurrent")}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={maxConcurrent}
+                        onChange={(e) => setMaxConcurrent(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.upload_limit")}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={uploadLimit}
+                        onChange={(e) => setUploadLimit(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.download_limit")}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={downloadLimit}
+                        onChange={(e) => setDownloadLimit(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {activeTab === "terminal" && (
+                <>
+                  <div className="grid grid-cols-12 gap-3">
+                    <div className="col-span-9">
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.terminal_font_family")}
+                      </label>
+                      <input
+                        type="text"
+                        list="terminal-font-presets"
+                        value={terminalFontFamily}
+                        onChange={(e) => setTerminalFontFamily(e.target.value)}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      />
+                      <datalist id="terminal-font-presets">
+                        <option value="Cascadia Code, Consolas, monospace" />
+                        <option value="JetBrains Mono, Consolas, monospace" />
+                        <option value="Fira Code, Consolas, monospace" />
+                        <option value="Consolas, monospace" />
+                        <option value="CaskaydiaCove Nerd Font, Cascadia Code, monospace" />
+                        <option value="MesloLGS NF, Menlo, monospace" />
+                        <option value="DejaVu Sans Mono, monospace" />
+                        <option value="Menlo, Monaco, monospace" />
+                      </datalist>
+                    </div>
+                    <div className="col-span-3">
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.terminal_font_size")}
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={28}
+                        value={terminalFontSize}
+                        onChange={(e) => setTerminalFontSize(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.terminal_theme")}
+                      </label>
+                      <select
+                        value={terminalTheme}
+                        onChange={(e) =>
+                          handleTerminalThemeChange(e.target.value as TerminalThemeId)
+                        }
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      >
+                        {TERMINAL_THEME_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                        <option value="custom">{t("settings.terminal_theme_custom")}</option>
+                      </select>
+                    </div>
+
+                    {terminalTheme === "custom" && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t("settings.terminal_bg_color")}
+                          </label>
+                          <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+                            <input
+                              type="color"
+                              value={terminalBgColor}
+                              onChange={(e) => setTerminalBgColor(e.target.value)}
+                              className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
+                            />
+                            <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
+                              {terminalBgColor}
+                            </span>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t("settings.terminal_fg_color")}
+                          </label>
+                          <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+                            <input
+                              type="color"
+                              value={terminalFgColor}
+                              onChange={(e) => setTerminalFgColor(e.target.value)}
+                              className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
+                            />
+                            <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
+                              {terminalFgColor}
+                            </span>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t("settings.terminal_cursor_color")}
+                          </label>
+                          <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+                            <input
+                              type="color"
+                              value={terminalCursorColor}
+                              onChange={(e) => setTerminalCursorColor(e.target.value)}
+                              className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
+                            />
+                            <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">
+                              {terminalCursorColor}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      fontFamily: terminalFontFamily,
+                      fontSize: `${Math.min(28, Math.max(10, Number(terminalFontSize) || 13))}px`,
+                      backgroundColor: previewTerminalTheme.background,
+                      color: previewTerminalTheme.foreground,
+                    }}
+                    className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 truncate flex items-center gap-1"
+                  >
+                    <span style={{ color: previewTerminalTheme.green }}>carlos@cd-remote</span>
+                    <span>:</span>
+                    <span style={{ color: previewTerminalTheme.blue }}>~</span>
+                    <span>$ ls -la /var/www/html</span>
+                    <span
+                      style={{ backgroundColor: previewTerminalTheme.cursor }}
+                      className="inline-block w-2 h-4 align-middle shrink-0"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={terminalCopyOnSelect}
+                      onChange={(e) => setTerminalCopyOnSelect(e.target.checked)}
+                      className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    {t("settings.terminal_copy_on_select")}
+                  </label>
+                </>
+              )}
+
+              <div className="flex items-center justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                {savedMsg ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {savedMsg}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                >
+                  {t("app.save")}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {activeTab === "security" && (
+            <form onSubmit={handleSecurityChange} className="space-y-4">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">
+                {t("settings.current_mode")}:{" "}
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {security.mode === "master_password"
+                    ? t("setup.modeA_title")
+                    : t("setup.modeB_title")}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setTargetMode("transparent")}
+                  onClick={() => setTargetMode("master_password")}
                   className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
-                    targetMode === "transparent"
+                    targetMode === "master_password"
                       ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium"
                       : "border-zinc-300 dark:border-zinc-700"
                   }`}
                 >
-                  {t("settings.migrate_to_b")}
+                  {security.mode === "master_password"
+                    ? t("settings.change_master_pwd")
+                    : t("settings.migrate_to_a")}
                 </button>
-              )}
-            </div>
+                {security.mode === "master_password" && (
+                  <button
+                    type="button"
+                    onClick={() => setTargetMode("transparent")}
+                    className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
+                      targetMode === "transparent"
+                        ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium"
+                        : "border-zinc-300 dark:border-zinc-700"
+                    }`}
+                  >
+                    {t("settings.migrate_to_b")}
+                  </button>
+                )}
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {security.mode === "master_password" && (
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    {t("settings.current_password")}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                  />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {security.mode === "master_password" && (
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t("settings.current_password")}
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                    />
+                  </div>
+                )}
+                {targetMode === "master_password" && (
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t("settings.new_password")}
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {secErr && (
+                <div className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2">
+                  {secErr}
                 </div>
               )}
-              {targetMode === "master_password" && (
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    {t("settings.new_password")}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                  />
+              {secMsg && (
+                <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-2">
+                  <CheckCircle2 className="w-4 h-4" />
+                  {secMsg}
                 </div>
               )}
-            </div>
 
-            {secErr && (
-              <div className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2">
-                {secErr}
+              <div className="flex justify-end pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                <button
+                  type="submit"
+                  disabled={migrating}
+                  className="px-4 py-2 text-xs font-medium rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                >
+                  {t("settings.migrate_button")}
+                </button>
               </div>
-            )}
-            {secMsg && (
-              <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-2">
-                <CheckCircle2 className="w-4 h-4" />
-                {secMsg}
-              </div>
-            )}
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={migrating}
-                className="px-4 py-2 text-xs font-medium rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 disabled:opacity-50 cursor-pointer"
-              >
-                {t("settings.migrate_button")}
-              </button>
-            </div>
-          </form>
+            </form>
+          )}
         </div>
       </div>
     </div>
