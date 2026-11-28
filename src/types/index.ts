@@ -54,7 +54,8 @@ export type Protocol =
   | "ftps_explicit"
   | "ftps_implicit"
   | "sftp"
-  | "ssh";
+  | "ssh"
+  | "local_shell";
 
 export interface Session {
   id: string;
@@ -344,6 +345,21 @@ export interface SshDataEvent {
 export interface SshClosedEvent {
   tab_id: string;
   reason: string;
+}
+
+export interface LocalShellOption {
+  id: string;
+  label: string;
+  command: string;
+  is_linux_like: boolean;
+}
+
+export interface LocalShellConnectRequest {
+  tab_id: string;
+  shell: string;
+  initial_dir?: string | null;
+  cols?: number;
+  rows?: number;
 }
 
 export interface BackendError {

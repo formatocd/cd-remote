@@ -169,7 +169,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   closeTab: (tabId) => {
     const targetTab = get().tabs.find((t) => t.tabId === tabId);
-    if (targetTab?.session.protocol === "ssh") {
+    if (
+      targetTab?.session.protocol === "ssh" ||
+      targetTab?.session.protocol === "local_shell"
+    ) {
       api.sshDisconnect(tabId).catch(() => {});
       api.sshStopLog(tabId).catch(() => {});
     } else if (targetTab) {

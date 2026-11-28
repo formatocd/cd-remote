@@ -18,9 +18,9 @@ pub async fn connect_session(
     state: State<'_, AppState>,
     request: ConnectRequest,
 ) -> AppResult<ConnectResponse> {
-    if request.protocol == Protocol::Ssh {
+    if matches!(request.protocol, Protocol::Ssh | Protocol::LocalShell) {
         return Err(AppError::Validation(
-            "Use ssh_connect for SSH terminal sessions.".into(),
+            "Use ssh_connect or local_shell_connect for terminal sessions.".into(),
         ));
     }
     if request.host.trim().is_empty() {
@@ -103,7 +103,7 @@ pub async fn connect_session(
                 }
             }
         }
-        Protocol::Ssh => unreachable!(),
+        Protocol::Ssh | Protocol::LocalShell => unreachable!(),
     };
 
     let current_dir = match request

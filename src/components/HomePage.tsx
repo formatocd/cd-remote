@@ -6,6 +6,7 @@ import { useAppStore } from "../store/useAppStore";
 import { AppLogo } from "./AppLogo";
 import { resolveIconColor } from "./IconColorPicker";
 import { TerminalSolidIcon } from "./TerminalSolidIcon";
+import { isTerminalProtocol } from "../utils/protocols";
 import type { Session, SessionKind } from "../types";
 
 interface HomePageProps {
@@ -116,20 +117,25 @@ export function HomePage({ onQuickConnect }: HomePageProps) {
           ) : (
             <div className="grid grid-cols-3 gap-2.5">
               {displayList.map((session) => {
-                const isSsh = session.protocol === "ssh";
+                const isTerminal = isTerminalProtocol(session.protocol);
+                const isLocalShell = session.protocol === "local_shell";
                 const color = resolveIconColor(
                   session.icon_color,
-                  isSsh ? "#a855f7" : "#38bdf8"
+                  isLocalShell ? "#10b981" : isTerminal ? "#a855f7" : "#38bdf8"
                 );
                 return (
                   <button
                     key={session.id}
                     type="button"
-                    title={`${session.name} (${session.protocol}://${session.host}:${session.port})`}
+                    title={
+                      isLocalShell
+                        ? `${session.name} (local: ${session.host})`
+                        : `${session.name} (${session.protocol}://${session.host}:${session.port})`
+                    }
                     onClick={() => openSessionTab(session)}
                     className="w-full min-w-0 flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/70 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 hover:border-indigo-400 dark:hover:border-indigo-700 text-left transition-colors cursor-pointer"
                   >
-                    {isSsh ? (
+                    {isTerminal ? (
                       <TerminalSolidIcon
                         className="w-4 h-4 shrink-0"
                         style={{ color }}

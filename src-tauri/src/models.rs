@@ -152,6 +152,7 @@ pub enum Protocol {
     FtpsImplicit,
     Sftp,
     Ssh,
+    LocalShell,
 }
 
 impl Protocol {
@@ -162,6 +163,7 @@ impl Protocol {
             Protocol::FtpsImplicit => "ftps_implicit",
             Protocol::Sftp => "sftp",
             Protocol::Ssh => "ssh",
+            Protocol::LocalShell => "local_shell",
         }
     }
 
@@ -172,6 +174,7 @@ impl Protocol {
             "ftps_implicit" => Some(Protocol::FtpsImplicit),
             "sftp" => Some(Protocol::Sftp),
             "ssh" => Some(Protocol::Ssh),
+            "local_shell" => Some(Protocol::LocalShell),
             _ => None,
         }
     }
@@ -181,6 +184,7 @@ impl Protocol {
             Protocol::Ftp | Protocol::FtpsExplicit => 21,
             Protocol::FtpsImplicit => 990,
             Protocol::Sftp | Protocol::Ssh => 22,
+            Protocol::LocalShell => 0,
         }
     }
 }
@@ -631,5 +635,22 @@ pub struct SshDataEvent {
 pub struct SshClosedEvent {
     pub tab_id: String,
     pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LocalShellOption {
+    pub id: String,
+    pub label: String,
+    pub command: String,
+    pub is_linux_like: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LocalShellConnectRequest {
+    pub tab_id: String,
+    pub shell: String,
+    pub initial_dir: Option<String>,
+    pub cols: Option<u32>,
+    pub rows: Option<u32>,
 }
 

@@ -1,0 +1,378 @@
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter};
+use tokio::sync::mpsc;
+use tokio::sync::RwLock as AsyncRwLock;
+
+use crate::error::{AppError, AppResult};
+use crate::models::{LocalShellOption, SshClosedEvent, SshDataEvent};
+use crate::protocols::ssh_terminal::{write_to_log_if_active, SshCommand, SshTerminalHandle};
+use crate::state::SharedLogFile;
+
+#[cfg(windows)]
+fn decode_wsl_output(bytes: &[u8]) -> String {
+    if bytes.len() >= 2 && bytes.iter().skip(1).step_by(2).any(|&b| b == 0) {
+        let start = if bytes.starts_with(&[0xFF, 0xFE]) { 2 } else { 0 };
+        let u16s: Vec<u16> = bytes[start..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&u16s)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+#[cfg(windows)]
+fn detect_wsl_distros() -> Option<Vec<String>> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let output = std::process::Command::new("wsl.exe")
+        .args(["-l", "-q"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = decode_wsl_output(&output.stdout);
+    let distros: Vec<String> = text
+        .lines()
+        .map(|l| l.trim().trim_matches('\0').to_string())
+        .filter(|l| {
+            !l.is_empty()
+                && !l.eq_ignore_ascii_case("docker-desktop")
+                && !l.eq_ignore_ascii_case("docker-desktop-data")
+        })
+        .collect();
+    if distros.is_empty() {
+        None
+    } else {
+        Some(distros)
+    }
+}
+
+#[cfg(windows)]
+fn find_git_bash() -> Option<String> {
+    let mut candidates = vec![
+        r"C:\Program Files\Git\bin\bash.exe".to_string(),
+        r"C:\Program Files\Git\usr\bin\bash.exe".to_string(),
+        r"C:\Program Files (x86)\Git\bin\bash.exe".to_string(),
+    ];
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        candidates.push(format!(r"{local_app_data}\Programs\Git\bin\bash.exe"));
+    }
+    candidates.into_iter().find(|p| Path::new(p).is_file())
+}
+
+#[cfg(windows)]
+fn find_pwsh() -> Option<String> {
+    let candidates = [
+        r"C:\Program Files\PowerShell\7\pwsh.exe",
+        r"C:\Program Files (x86)\PowerShell\7\pwsh.exe",
+    ];
+    candidates
+        .iter()
+        .find(|p| Path::new(p).is_file())
+        .map(|s| s.to_string())
+}
+
+pub fn detect_local_shells() -> Vec<LocalShellOption> {
+    #[cfg(windows)]
+    {
+        let mut shells = Vec::new();
+        if let Some(distros) = detect_wsl_distros() {
+            shells.push(LocalShellOption {
+                id: "wsl".to_string(),
+                label: "WSL (Default)".to_string(),
+                command: "wsl.exe".to_string(),
+                is_linux_like: true,
+            });
+            for distro in distros {
+                shells.push(LocalShellOption {
+                    id: format!("wsl:{distro}"),
+                    label: format!("WSL — {distro}"),
+                    command: format!("wsl.exe -d {distro}"),
+                    is_linux_like: true,
+                });
+            }
+        }
+        if let Some(git_bash) = find_git_bash() {
+            shells.push(LocalShellOption {
+                id: "git_bash".to_string(),
+                label: "Git Bash".to_string(),
+                command: git_bash,
+                is_linux_like: true,
+            });
+        }
+        if let Some(pwsh) = find_pwsh() {
+            shells.push(LocalShellOption {
+                id: "pwsh".to_string(),
+                label: "PowerShell 7".to_string(),
+                command: pwsh,
+                is_linux_like: false,
+            });
+        }
+        shells.push(LocalShellOption {
+            id: "powershell".to_string(),
+            label: "Windows PowerShell".to_string(),
+            command: "powershell.exe".to_string(),
+            is_linux_like: false,
+        });
+        shells.push(LocalShellOption {
+            id: "cmd".to_string(),
+            label: "Command Prompt (CMD)".to_string(),
+            command: "cmd.exe".to_string(),
+            is_linux_like: false,
+        });
+        shells
+    }
+
+    #[cfg(not(windows))]
+    {
+        let mut shells = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+
+        if let Ok(env_shell) = std::env::var("SHELL") {
+            let trimmed = env_shell.trim().to_string();
+            if !trimmed.is_empty() && Path::new(&trimmed).is_file() && seen.insert(trimmed.clone()) {
+                let name = Path::new(&trimmed)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("shell");
+                shells.push(LocalShellOption {
+                    id: trimmed.clone(),
+                    label: format!("{name} (Default)"),
+                    command: trimmed,
+                    is_linux_like: true,
+                });
+            }
+        }
+
+        for (path, label) in [
+            ("/bin/bash", "Bash"),
+            ("/bin/zsh", "Zsh"),
+            ("/usr/bin/zsh", "Zsh"),
+            ("/usr/bin/fish", "Fish"),
+            ("/bin/sh", "POSIX sh"),
+        ] {
+            if Path::new(path).is_file() && seen.insert(path.to_string()) {
+                shells.push(LocalShellOption {
+                    id: path.to_string(),
+                    label: format!("{label} ({path})"),
+                    command: path.to_string(),
+                    is_linux_like: true,
+                });
+            }
+        }
+
+        shells
+    }
+}
+
+fn resolve_shell_command(shell_id: &str) -> (String, Vec<String>) {
+    let trimmed = shell_id.trim();
+
+    #[cfg(windows)]
+    {
+        if trimmed.is_empty() || trimmed == "auto" {
+            let detected = detect_local_shells();
+            if let Some(best) = detected
+                .iter()
+                .find(|s| s.is_linux_like)
+                .or_else(|| detected.first())
+            {
+                return resolve_shell_command(&best.id);
+            }
+            return ("powershell.exe".to_string(), vec!["-NoLogo".to_string()]);
+        }
+        if trimmed == "wsl" {
+            return ("wsl.exe".to_string(), Vec::new());
+        }
+        if let Some(distro) = trimmed.strip_prefix("wsl:") {
+            return (
+                "wsl.exe".to_string(),
+                vec!["-d".to_string(), distro.to_string()],
+            );
+        }
+        if trimmed == "git_bash" {
+            let path = find_git_bash().unwrap_or_else(|| "bash.exe".to_string());
+            return (path, vec!["--login".to_string(), "-i".to_string()]);
+        }
+        if trimmed == "pwsh" {
+            let path = find_pwsh().unwrap_or_else(|| "pwsh.exe".to_string());
+            return (path, vec!["-NoLogo".to_string()]);
+        }
+        if trimmed == "powershell" {
+            return ("powershell.exe".to_string(), vec!["-NoLogo".to_string()]);
+        }
+        if trimmed == "cmd" {
+            return ("cmd.exe".to_string(), Vec::new());
+        }
+        (trimmed.to_string(), Vec::new())
+    }
+
+    #[cfg(not(windows))]
+    {
+        if trimmed.is_empty() || trimmed == "auto" {
+            if let Ok(env_shell) = std::env::var("SHELL") {
+                if !env_shell.trim().is_empty() && Path::new(env_shell.trim()).is_file() {
+                    return (env_shell.trim().to_string(), vec!["-l".to_string()]);
+                }
+            }
+            if Path::new("/bin/bash").is_file() {
+                return ("/bin/bash".to_string(), vec!["-l".to_string()]);
+            }
+            return ("/bin/sh".to_string(), Vec::new());
+        }
+        (trimmed.to_string(), Vec::new())
+    }
+}
+
+pub fn spawn_local_shell(
+    app: AppHandle,
+    tab_id: String,
+    shell_id: &str,
+    initial_dir: Option<&str>,
+    cols: u32,
+    rows: u32,
+    terminals_map: Arc<AsyncRwLock<HashMap<String, SshTerminalHandle>>>,
+    log_files: Arc<AsyncRwLock<HashMap<String, SharedLogFile>>>,
+) -> AppResult<SshTerminalHandle> {
+    let (program, args) = resolve_shell_command(shell_id);
+    let pty_system = native_pty_system();
+
+    let pair = pty_system
+        .openpty(PtySize {
+            rows: rows.clamp(5, 500) as u16,
+            cols: cols.clamp(10, 500) as u16,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|e| AppError::Protocol(format!("Failed to open local PTY: {e}")))?;
+
+    let mut cmd = CommandBuilder::new(&program);
+    for arg in &args {
+        cmd.arg(arg);
+    }
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+
+    if let Some(dir) = initial_dir.map(str::trim).filter(|d| !d.is_empty()) {
+        if Path::new(dir).is_dir() {
+            cmd.cwd(dir);
+        }
+    } else if let Some(home) = dirs::home_dir() {
+        cmd.cwd(home);
+    }
+
+    let mut child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| AppError::Protocol(format!("Failed to launch '{program}': {e}")))?;
+
+    // Drop slave handle in parent so EOF propagates when child exits
+    drop(pair.slave);
+
+    let mut reader = pair
+        .master
+        .try_clone_reader()
+        .map_err(|e| AppError::Protocol(format!("Failed to clone PTY reader: {e}")))?;
+    let mut writer = pair
+        .master
+        .take_writer()
+        .map_err(|e| AppError::Protocol(format!("Failed to acquire PTY writer: {e}")))?;
+    let master = pair.master;
+
+    let (tx, mut rx) = mpsc::unbounded_channel::<SshCommand>();
+    let silent_close = Arc::new(AtomicBool::new(false));
+    let tokio_handle = tokio::runtime::Handle::current();
+
+    // Blocking reader thread: streams PTY output to frontend & active log file
+    let reader_app = app.clone();
+    let reader_tab_id = tab_id.clone();
+    let reader_terminals = terminals_map.clone();
+    let reader_logs = log_files.clone();
+    let reader_silent = silent_close.clone();
+    let reader_rt = tokio_handle.clone();
+
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let chunk = buf[..n].to_vec();
+                    let _ = reader_app.emit(
+                        "ssh-data",
+                        SshDataEvent {
+                            tab_id: reader_tab_id.clone(),
+                            data_b64: B64.encode(&chunk),
+                        },
+                    );
+                    let logs = reader_logs.clone();
+                    let tid = reader_tab_id.clone();
+                    reader_rt.spawn(async move {
+                        write_to_log_if_active(&logs, &tid, &chunk).await;
+                    });
+                }
+                Err(_) => break,
+            }
+        }
+
+        if !reader_silent.load(Ordering::Relaxed) {
+            let _ = reader_app.emit(
+                "ssh-closed",
+                SshClosedEvent {
+                    tab_id: reader_tab_id.clone(),
+                    reason: "Local shell exited".into(),
+                },
+            );
+            let terms = reader_terminals.clone();
+            let tid = reader_tab_id.clone();
+            reader_rt.spawn(async move {
+                terms.write().await.remove(&tid);
+            });
+        }
+    });
+
+    // Blocking command thread: handles Write, Resize, and Close
+    let cmd_silent = silent_close;
+    std::thread::spawn(move || {
+        while let Some(command) = rx.blocking_recv() {
+            match command {
+                SshCommand::Write(bytes) => {
+                    if writer.write_all(&bytes).is_err() || writer.flush().is_err() {
+                        break;
+                    }
+                }
+                SshCommand::Resize { cols, rows } => {
+                    let _ = master.resize(PtySize {
+                        rows: rows.clamp(5, 500) as u16,
+                        cols: cols.clamp(10, 500) as u16,
+                        pixel_width: 0,
+                        pixel_height: 0,
+                    });
+                }
+                SshCommand::Close { silent } => {
+                    if silent {
+                        cmd_silent.store(true, Ordering::Relaxed);
+                    }
+                    let _ = child.kill();
+                    break;
+                }
+            }
+        }
+        let _ = child.kill();
+        drop(writer);
+        drop(master);
+    });
+
+    Ok(SshTerminalHandle { tx })
+}

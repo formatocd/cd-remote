@@ -82,7 +82,7 @@ fn strip_ansi_bytes(input: &[u8]) -> Vec<u8> {
     out
 }
 
-async fn write_to_log_if_active(
+pub(crate) async fn write_to_log_if_active(
     log_files: &Arc<AsyncRwLock<HashMap<String, SharedLogFile>>>,
     tab_id: &str,
     data: &[u8],

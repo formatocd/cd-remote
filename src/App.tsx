@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api } from "./services/tauri";
 import { useAppStore } from "./store/useAppStore";
+import { isTerminalProtocol } from "./utils/protocols";
 import { SetupWizard } from "./components/SetupWizard";
 import { UnlockModal } from "./components/UnlockModal";
 import { Sidebar } from "./components/Sidebar";
@@ -158,7 +159,7 @@ export function App() {
       : activeTabId;
   const focusedTab = tabs.find((tab) => tab.tabId === focusedTabId) ?? null;
   const isTransferTabActive =
-    focusedTab !== null && focusedTab.session.protocol !== "ssh";
+    focusedTab !== null && !isTerminalProtocol(focusedTab.session.protocol);
 
   // Tab drag-to-reorder state (pointer-event based for WebView2 compatibility)
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
@@ -544,14 +545,14 @@ export function App() {
             onEditSession={(session) =>
               setSessionModal({
                 mode: "edit",
-                sessionKind: session.protocol === "ssh" ? "ssh" : "transfer",
+                sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
                 session,
               })
             }
             onDuplicateSession={(session) =>
               setSessionModal({
                 mode: "duplicate",
-                sessionKind: session.protocol === "ssh" ? "ssh" : "transfer",
+                sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
                 session,
               })
             }
@@ -608,11 +609,14 @@ export function App() {
                           {isPane1 ? "1" : "2"}
                         </span>
                       )}
-                      {tab.session.protocol === "ssh" ? (
+                      {isTerminalProtocol(tab.session.protocol) ? (
                         <TerminalSolidIcon
                           className="w-3.5 h-3.5 shrink-0"
                           style={{
-                            color: resolveIconColor(tab.session.icon_color, "#a855f7"),
+                            color: resolveIconColor(
+                              tab.session.icon_color,
+                              tab.session.protocol === "local_shell" ? "#10b981" : "#a855f7"
+                            ),
                           }}
                         />
                       ) : (
@@ -755,7 +759,7 @@ export function App() {
                         : ""
                     }`}
                   >
-                    {tab.session.protocol === "ssh" ? (
+                    {isTerminalProtocol(tab.session.protocol) ? (
                       <SshTerminalWorkspace tab={tab} isActive={isVisible} />
                     ) : (
                       <SessionWorkspace tab={tab} isActive={isVisible} />

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -10,6 +10,8 @@ import {
   KeyRound,
   ShieldCheck,
   CheckCircle2,
+  Laptop,
+  Globe,
 } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
@@ -19,6 +21,7 @@ import {
   defaultPortForProtocol,
   extractErrorMessage,
   type AuthType,
+  type LocalShellOption,
   type Protocol,
   type Session,
   type SessionKind,
@@ -55,8 +58,10 @@ export function SessionModal({
 
   const isSsh = sessionKind === "ssh";
   const defaultProtocol: Protocol = isSsh
-    ? "ssh"
-    : session && session.protocol !== "ssh"
+    ? session?.protocol === "local_shell"
+      ? "local_shell"
+      : "ssh"
+    : session && session.protocol !== "ssh" && session.protocol !== "local_shell"
     ? session.protocol
     : "sftp";
 
@@ -86,10 +91,40 @@ export function SessionModal({
     session?.folder_id ?? initialFolderId ?? ""
   );
   const [protocol, setProtocol] = useState<Protocol>(defaultProtocol);
-  const [host, setHost] = useState(session?.host ?? "");
+  const [host, setHost] = useState(
+    defaultProtocol === "local_shell" ? "" : session?.host ?? ""
+  );
   const [port, setPort] = useState<number>(
     session?.port ?? defaultPortForProtocol(defaultProtocol)
   );
+  const [localShells, setLocalShells] = useState<LocalShellOption[]>([]);
+  const [localShellChoice, setLocalShellChoice] = useState<string>(
+    defaultProtocol === "local_shell" ? session?.host || "auto" : "auto"
+  );
+  const [customShellPath, setCustomShellPath] = useState<string>("");
+
+  useEffect(() => {
+    if (!isSsh) return;
+    let cancelled = false;
+    api
+      .listLocalShells()
+      .then((shells) => {
+        if (cancelled) return;
+        setLocalShells(shells);
+        if (defaultProtocol === "local_shell" && session?.host) {
+          const saved = session.host.trim();
+          const isKnown = saved === "auto" || shells.some((s) => s.id === saved);
+          if (!isKnown) {
+            setLocalShellChoice("custom");
+            setCustomShellPath(saved);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isSsh, defaultProtocol, session]);
 
   // Auth state
   const [authMode, setAuthMode] = useState<SessionAuthMode>(initialAuthMode);
@@ -206,18 +241,26 @@ export function SessionModal({
     e.preventDefault();
     setError(null);
 
-    if (!host.trim()) return;
+    const isLocalShell = protocol === "local_shell";
+    const resolvedHost = isLocalShell
+      ? localShellChoice === "custom"
+        ? customShellPath.trim()
+        : localShellChoice || "auto"
+      : host.trim();
+
+    if (!resolvedHost) return;
 
     if (mode === "quick") {
       const tempSession: Session = {
         id: `quick-${crypto.randomUUID()}`,
         folder_id: null,
-        credential_id: authMode === "reusable" ? credentialId || null : null,
-        name: name.trim() || host.trim(),
+        credential_id:
+          !isLocalShell && authMode === "reusable" ? credentialId || null : null,
+        name: name.trim() || resolvedHost,
         protocol,
-        host: host.trim(),
-        port,
-        remote_initial_path: remotePath,
+        host: resolvedHost,
+        port: isLocalShell ? 0 : port,
+        remote_initial_path: isLocalShell ? "" : remotePath,
         local_initial_path: localPath,
         passive_mode: passiveMode,
         accept_invalid_certs: acceptInvalidCerts,
@@ -226,7 +269,7 @@ export function SessionModal({
       };
       openSessionTab(
         tempSession,
-        authMode === "manual" && manualUsername.trim()
+        !isLocalShell && authMode === "manual" && manualUsername.trim()
           ? { username: manualUsername.trim(), password: manualPassword }
           : undefined
       );
@@ -239,54 +282,56 @@ export function SessionModal({
       let finalCredentialId: string | null = null;
       const oldPrivateCredId = editingPrivateCred ? editingPrivateCred.id : null;
 
-      if (authMode === "reusable") {
-        finalCredentialId = credentialId || null;
-      } else if (authMode === "manual") {
-        const keepExisting =
-          !!sourcePrivateCred &&
-          sourcePrivateCred.auth_type === manualAuthType &&
-          ((manualAuthType === "password" &&
-            rememberPassword &&
-            !manualPassword) ||
-            (manualAuthType === "ssh_key" &&
-              !manualPrivateKey &&
-              !manualPassphrase));
+      if (!isLocalShell) {
+        if (authMode === "reusable") {
+          finalCredentialId = credentialId || null;
+        } else if (authMode === "manual") {
+          const keepExisting =
+            !!sourcePrivateCred &&
+            sourcePrivateCred.auth_type === manualAuthType &&
+            ((manualAuthType === "password" &&
+              rememberPassword &&
+              !manualPassword) ||
+              (manualAuthType === "ssh_key" &&
+                !manualPrivateKey &&
+                !manualPassphrase));
 
-        const credPayload = {
-          name: `[session] ${name.trim() || host.trim()}`,
-          username: manualUsername.trim(),
-          auth_type: manualAuthType,
-          password:
-            manualAuthType === "password" && rememberPassword
-              ? manualPassword
-              : undefined,
-          private_key: manualAuthType === "ssh_key" ? manualPrivateKey : undefined,
-          passphrase: manualAuthType === "ssh_key" ? manualPassphrase : undefined,
-          keep_existing_secret: keepExisting,
-          clone_from_credential_id:
-            duplicatingPrivateCred && keepExisting
-              ? duplicatingPrivateCred.id
-              : undefined,
-          reusable: false,
-        };
+          const credPayload = {
+            name: `[session] ${name.trim() || resolvedHost}`,
+            username: manualUsername.trim(),
+            auth_type: manualAuthType,
+            password:
+              manualAuthType === "password" && rememberPassword
+                ? manualPassword
+                : undefined,
+            private_key: manualAuthType === "ssh_key" ? manualPrivateKey : undefined,
+            passphrase: manualAuthType === "ssh_key" ? manualPassphrase : undefined,
+            keep_existing_secret: keepExisting,
+            clone_from_credential_id:
+              duplicatingPrivateCred && keepExisting
+                ? duplicatingPrivateCred.id
+                : undefined,
+            reusable: false,
+          };
 
-        if (oldPrivateCredId) {
-          const updated = await api.updateCredential(oldPrivateCredId, credPayload);
-          finalCredentialId = updated.id;
-        } else {
-          const created = await api.createCredential(credPayload);
-          finalCredentialId = created.id;
+          if (oldPrivateCredId) {
+            const updated = await api.updateCredential(oldPrivateCredId, credPayload);
+            finalCredentialId = updated.id;
+          } else {
+            const created = await api.createCredential(credPayload);
+            finalCredentialId = created.id;
+          }
         }
       }
 
       const input = {
         folder_id: folderId || null,
         credential_id: finalCredentialId,
-        name: name.trim() || host.trim(),
+        name: name.trim() || resolvedHost,
         protocol,
-        host: host.trim(),
-        port,
-        remote_initial_path: remotePath,
+        host: resolvedHost,
+        port: isLocalShell ? 0 : port,
+        remote_initial_path: isLocalShell ? "" : remotePath,
         local_initial_path: localPath,
         passive_mode: passiveMode,
         accept_invalid_certs: acceptInvalidCerts,
@@ -345,7 +390,12 @@ export function SessionModal({
             {isSsh ? (
               <TerminalSolidIcon
                 className="w-5 h-5"
-                style={{ color: resolveIconColor(iconColor, "#a855f7") }}
+                style={{
+                  color: resolveIconColor(
+                    iconColor,
+                    protocol === "local_shell" ? "#10b981" : "#a855f7"
+                  ),
+                }}
               />
             ) : (
               <FolderTree
@@ -411,14 +461,114 @@ export function SessionModal({
                 </label>
                 <IconColorPicker
                   value={iconColor}
-                  defaultHex={protocol === "ssh" ? "#a855f7" : "#38bdf8"}
+                  defaultHex={
+                    protocol === "local_shell"
+                      ? "#10b981"
+                      : protocol === "ssh"
+                        ? "#a855f7"
+                        : "#38bdf8"
+                  }
                   onChange={setIconColor}
                 />
               </div>
             </>
           )}
 
-          <div className="grid grid-cols-12 gap-3">
+          {isSsh && (
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => handleProtocolChange("ssh")}
+                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                  protocol === "ssh"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5 text-purple-500" />
+                {t("session.ssh_mode_remote")}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleProtocolChange("local_shell")}
+                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                  protocol === "local_shell"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                }`}
+              >
+                <Laptop className="w-3.5 h-3.5 text-emerald-500" />
+                {t("session.ssh_mode_local")}
+              </button>
+            </div>
+          )}
+
+          {protocol === "local_shell" ? (
+            <div className="space-y-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t("session.local_shell")}
+                </label>
+                <select
+                  value={localShellChoice}
+                  onChange={(e) => setLocalShellChoice(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="auto">{t("session.shell_auto")}</option>
+                  {localShells.map((sh) => (
+                    <option key={sh.id} value={sh.id}>
+                      {sh.label}
+                    </option>
+                  ))}
+                  <option value="custom">{t("session.shell_custom")}</option>
+                </select>
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  {t("session.local_shell_hint")}
+                </p>
+              </div>
+
+              {localShellChoice === "custom" && (
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t("session.shell_custom")} *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customShellPath}
+                    onChange={(e) => setCustomShellPath(e.target.value)}
+                    placeholder={t("session.shell_custom_placeholder")}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t("session.local_path")}
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={localPath}
+                    onChange={(e) => setLocalPath(e.target.value)}
+                    placeholder="C:\Users\..."
+                    className="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleBrowseLocal}
+                    title={t("session.browse")}
+                    className="px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <FolderOpen className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-12 gap-3">
             {!isSsh && (
               <div className="col-span-4">
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
@@ -668,8 +818,10 @@ export function SessionModal({
               </div>
             )}
           </div>
+            </>
+          )}
 
-          {protocol !== "ssh" && (
+          {protocol !== "ssh" && protocol !== "local_shell" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">

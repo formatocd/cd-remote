@@ -154,7 +154,14 @@
     "passive_mode": "Passivmodus (PASV)",
     "accept_invalid_certs": "Selbstsignierte / nicht vertrauenswürdige TLS-Zertifikate akzeptieren",
     "connect_now": "Jetzt verbinden",
-    "save_and_connect": "Speichern & verbinden"
+    "save_and_connect": "Speichern & verbinden",
+    "ssh_mode_remote": "Remote (SSH)",
+    "ssh_mode_local": "Lokal (Terminal)",
+    "local_shell": "Shell",
+    "shell_auto": "Automatisch (Linux bevorzugt: WSL → Git Bash → PowerShell)",
+    "shell_custom": "Benutzerdefinierter Pfad...",
+    "shell_custom_placeholder": "z. B. C:\\Program Files\\Git\\bin\\bash.exe oder /bin/zsh",
+    "local_shell_hint": "Läuft lokal auf diesem Rechner ohne Netzwerkverbindung."
   },
   "portability": {
     "title": "Konfiguration importieren / exportieren",

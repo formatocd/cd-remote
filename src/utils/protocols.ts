@@ -6,10 +6,15 @@ export const PROTOCOLS: readonly Protocol[] = [
   "ftps_implicit",
   "sftp",
   "ssh",
+  "local_shell",
 ] as const;
 
 export function isProtocol(value: unknown): value is Protocol {
   return typeof value === "string" && (PROTOCOLS as readonly string[]).includes(value);
+}
+
+export function isTerminalProtocol(protocol: Protocol): boolean {
+  return protocol === "ssh" || protocol === "local_shell";
 }
 
 export function defaultPortForProtocol(protocol: Protocol): number {
@@ -22,6 +27,8 @@ export function defaultPortForProtocol(protocol: Protocol): number {
     case "sftp":
     case "ssh":
       return 22;
+    case "local_shell":
+      return 0;
   }
 }
 
@@ -45,5 +52,7 @@ export function protocolLabel(protocol: Protocol): string {
       return "SFTP";
     case "ssh":
       return "SSH";
+    case "local_shell":
+      return "LOCAL";
   }
 }

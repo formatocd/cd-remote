@@ -20,6 +20,7 @@ import { useAppStore } from "../store/useAppStore";
 import { ConfirmActionModal } from "./FileActionModals";
 import { IconColorPicker, resolveIconColor } from "./IconColorPicker";
 import { TerminalSolidIcon } from "./TerminalSolidIcon";
+import { isTerminalProtocol } from "../utils/protocols";
 import type { Folder, Protocol, Session, SessionKind } from "../types";
 
 interface SidebarProps {
@@ -50,6 +51,7 @@ const PROTOCOL_BADGE: Record<Protocol, string> = {
   ftps_implicit: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300",
   sftp: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
   ssh: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300",
+  local_shell: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
 };
 
 const PROTOCOL_LABEL: Record<Protocol, string> = {
@@ -58,6 +60,7 @@ const PROTOCOL_LABEL: Record<Protocol, string> = {
   ftps_implicit: "FTPS-I",
   sftp: "SFTP",
   ssh: "SSH",
+  local_shell: "LOCAL",
 };
 
 export function Sidebar({
@@ -508,7 +511,11 @@ export function Sidebar({
       ...selectedSessions.map((s) =>
         resolveIconColor(
           s.icon_color,
-          s.protocol === "ssh" ? "#a855f7" : "#38bdf8"
+          s.protocol === "local_shell"
+            ? "#10b981"
+            : s.protocol === "ssh"
+              ? "#a855f7"
+              : "#38bdf8"
         ).toLowerCase()
       ),
     ];
@@ -594,10 +601,15 @@ export function Sidebar({
         }`}
       >
         <span className="w-4 shrink-0" />
-        {session.protocol === "ssh" ? (
+        {isTerminalProtocol(session.protocol) ? (
           <TerminalSolidIcon
             className="w-3.5 h-3.5 shrink-0"
-            style={{ color: resolveIconColor(session.icon_color, "#a855f7") }}
+            style={{
+              color: resolveIconColor(
+                session.icon_color,
+                session.protocol === "local_shell" ? "#10b981" : "#a855f7"
+              ),
+            }}
           />
         ) : (
           <FolderTree
@@ -954,7 +966,13 @@ export function Sidebar({
                 </div>
                 <IconColorPicker
                   value={contextMenu.session.icon_color}
-                  defaultHex={contextMenu.session.protocol === "ssh" ? "#a855f7" : "#38bdf8"}
+                  defaultHex={
+                    contextMenu.session.protocol === "local_shell"
+                      ? "#10b981"
+                      : contextMenu.session.protocol === "ssh"
+                        ? "#a855f7"
+                        : "#38bdf8"
+                  }
                   onChange={(hex) => handleChangeSessionColor(contextMenu.session, hex)}
                   compact
                 />

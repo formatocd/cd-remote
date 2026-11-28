@@ -4,9 +4,61 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::error::{AppError, AppResult};
-use crate::models::{ConnectResponse, ConnectStatus, SshConnectRequest};
+use crate::models::{
+    ConnectResponse, ConnectStatus, LocalShellConnectRequest, LocalShellOption, SshConnectRequest,
+};
+use crate::protocols::local_shell::{detect_local_shells, spawn_local_shell};
 use crate::protocols::ssh_terminal::{connect_ssh_terminal, SshCommand, SshConnectOutcome};
 use crate::state::AppState;
+
+#[tauri::command]
+pub fn list_local_shells() -> Vec<LocalShellOption> {
+    detect_local_shells()
+}
+
+#[tauri::command]
+pub async fn local_shell_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: LocalShellConnectRequest,
+) -> AppResult<ConnectResponse> {
+    let connect_gen = state.begin_tab_connect(&request.tab_id);
+
+    if let Some(prev) = state.ssh_terminals.write().await.remove(&request.tab_id) {
+        let _ = prev.tx.send(SshCommand::Close { silent: true });
+    }
+
+    let handle = spawn_local_shell(
+        app,
+        request.tab_id.clone(),
+        &request.shell,
+        request.initial_dir.as_deref(),
+        request.cols.unwrap_or(100),
+        request.rows.unwrap_or(30),
+        state.ssh_terminals.clone(),
+        state.ssh_log_files.clone(),
+    )?;
+
+    if !state.is_tab_generation_current(&request.tab_id, connect_gen) {
+        let _ = handle.tx.send(SshCommand::Close { silent: true });
+        return Err(AppError::NotConnected("Connection cancelled".into()));
+    }
+
+    if let Some(prev) = state
+        .ssh_terminals
+        .write()
+        .await
+        .insert(request.tab_id, handle)
+    {
+        let _ = prev.tx.send(SshCommand::Close { silent: true });
+    }
+
+    Ok(ConnectResponse {
+        status: ConnectStatus::Connected,
+        current_dir: None,
+        host_key_info: None,
+    })
+}
 
 #[tauri::command]
 pub async fn ssh_connect(

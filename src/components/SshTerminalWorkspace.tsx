@@ -47,6 +47,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     }))
   );
   const { session, tabId, transientAuth } = tab;
+  const isLocalShell = session.protocol === "local_shell";
 
   const [connState, setConnState] = useState<ConnectionState>("idle");
   const [connError, setConnError] = useState<string | null>(null);
@@ -174,6 +175,19 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
       const authToUse = opts?.overrideAuth ?? runtimeAuth;
       try {
+        if (isLocalShell) {
+          await api.localShellConnect({
+            tab_id: tabId,
+            shell: session.host || "auto",
+            initial_dir: session.local_initial_path || null,
+            cols: term?.cols ?? 100,
+            rows: term?.rows ?? 30,
+          });
+          setConnState("connected");
+          term?.focus();
+          return;
+        }
+
         const res = await api.sshConnect({
           tab_id: tabId,
           host: session.host,
@@ -208,7 +222,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
         term?.writeln(`\x1b[90m${t("workspace.ssh_disconnected_hint")}\x1b[0m`);
       }
     },
-    [tabId, session, runtimeAuth, t]
+    [tabId, session, runtimeAuth, isLocalShell, t]
   );
 
   useEffect(() => {
@@ -320,9 +334,15 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     fitRef.current = fit;
 
     const connectTimer = window.setTimeout(() => {
-      term.writeln(
-        `\x1b[90mConnecting to ssh://${session.host}:${session.port}...\x1b[0m`
-      );
+      if (isLocalShell) {
+        term.writeln(
+          `\x1b[90mStarting local terminal (${session.host || "auto"})...\x1b[0m`
+        );
+      } else {
+        term.writeln(
+          `\x1b[90mConnecting to ssh://${session.host}:${session.port}...\x1b[0m`
+        );
+      }
       connect();
     }, 0);
 
@@ -433,7 +453,9 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
             }`}
           />
           <span className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300 truncate">
-            ssh://{session.host}:{session.port}
+            {isLocalShell
+              ? `local://${session.host || "auto"}`
+              : `ssh://${session.host}:${session.port}`}
           </span>
           <span className="text-[11px] text-zinc-500">
             •{" "}
