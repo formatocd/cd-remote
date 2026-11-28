@@ -379,6 +379,7 @@
     "sc_local": "Mostrar/Ocultar explorador local",
     "sc_console": "Mostrar/Ocultar consola",
     "sc_queue": "Mostrar/Ocultar cola de transferencias",
+    "sc_switch_tabs": "Cambiar entre pestañas abiertas",
     "sc_terminal_cp": "Copiar / Pegar en terminal SSH"
   }
 }

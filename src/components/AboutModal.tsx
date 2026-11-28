@@ -15,6 +15,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
     { keys: "Ctrl + 1", desc: t("about.sc_local") },
     { keys: "Ctrl + 2", desc: t("about.sc_console") },
     { keys: "Ctrl + 3", desc: t("about.sc_queue") },
+    { keys: "Ctrl + (Shift +) Tab", desc: t("about.sc_switch_tabs") },
     { keys: "Ctrl + Shift + C / V", desc: t("about.sc_terminal_cp") },
   ];
 

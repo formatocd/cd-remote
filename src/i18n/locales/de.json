@@ -379,6 +379,7 @@
     "sc_local": "Lokalen Explorer umschalten",
     "sc_console": "Konsole / Protokoll umschalten",
     "sc_queue": "Übertragungswarteschlange umschalten",
+    "sc_switch_tabs": "Zwischen offenen Tabs wechseln",
     "sc_terminal_cp": "Kopieren / Einfügen im SSH-Terminal"
   }
 }

@@ -379,6 +379,7 @@
     "sc_local": "Afficher/Masquer l'explorateur local",
     "sc_console": "Afficher/Masquer la console / journal",
     "sc_queue": "Afficher/Masquer la file de transfert",
+    "sc_switch_tabs": "Changer d'onglet ouvert",
     "sc_terminal_cp": "Copier / Coller dans le terminal SSH"
   }
 }

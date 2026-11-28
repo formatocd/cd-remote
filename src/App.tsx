@@ -312,10 +312,25 @@ export function App() {
     };
   }, [appendSessionLog, setTransfers, pushConflict]);
 
-  // Global panel visibility shortcuts (RF-11)
+  // Global keyboard shortcuts (panel visibility & tab switching)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!security.unlocked) return;
+
+      // Ctrl+Tab / Ctrl+Shift+Tab: switch between open tabs (works even inside xterm)
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === "Tab") {
+        if (tabs.length > 1) {
+          e.preventDefault();
+          e.stopPropagation();
+          const currentIdx = tabs.findIndex((tab) => tab.tabId === focusedTabId);
+          const baseIdx = currentIdx === -1 ? 0 : currentIdx;
+          const delta = e.shiftKey ? -1 : 1;
+          const nextIdx = (baseIdx + delta + tabs.length) % tabs.length;
+          setActiveTab(tabs[nextIdx].tabId);
+        }
+        return;
+      }
+
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -341,10 +356,13 @@ export function App() {
         updateConfig({ ui_show_queue_panel: !config.ui_show_queue_panel });
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
     security.unlocked,
+    tabs,
+    focusedTabId,
+    setActiveTab,
     isTransferTabActive,
     config.ui_show_sidebar,
     config.ui_show_local_panel,

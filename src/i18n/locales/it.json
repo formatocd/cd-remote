@@ -379,6 +379,7 @@
     "sc_local": "Mostra/Nascondi esplora locale",
     "sc_console": "Mostra/Nascondi console / registro",
     "sc_queue": "Mostra/Nascondi coda di trasferimento",
+    "sc_switch_tabs": "Passa tra le schede aperte",
     "sc_terminal_cp": "Copia / Incolla nel terminale SSH"
   }
 }

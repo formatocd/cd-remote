@@ -265,8 +265,11 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     term.open(container);
     fit.fit();
 
-    // Ctrl+Shift+C / Ctrl+Shift+V copy & paste
+    // Ctrl+Tab (let app switch tabs) & Ctrl+Shift+C / Ctrl+Shift+V copy & paste
     term.attachCustomKeyEventHandler((ev) => {
+      if (ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key === "Tab") {
+        return false;
+      }
       if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey) {
         if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
           navigator.clipboard.writeText(term.getSelection()).catch(() => {});

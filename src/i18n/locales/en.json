@@ -379,6 +379,7 @@
     "sc_local": "Toggle local explorer",
     "sc_console": "Toggle console / log",
     "sc_queue": "Toggle transfer queue",
+    "sc_switch_tabs": "Switch between open tabs",
     "sc_terminal_cp": "Copy / Paste in SSH terminal"
   }
 }
