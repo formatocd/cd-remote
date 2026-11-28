@@ -16,6 +16,8 @@ import type {
   ImportPreview,
   ImportResult,
   KnownHost,
+  LocalShellConnectRequest,
+  LocalShellOption,
   SecurityMode,
   SecurityStatus,
   Session,
@@ -171,7 +173,10 @@ export const api = {
       applyToAll,
     }),
 
-  // SSH Terminal
+  // SSH & Local Terminal
+  listLocalShells: () => invoke<LocalShellOption[]>("list_local_shells"),
+  localShellConnect: (request: LocalShellConnectRequest) =>
+    invoke<ConnectResponse>("local_shell_connect", { request }),
   sshConnect: (request: SshConnectRequest) =>
     invoke<ConnectResponse>("ssh_connect", { request }),
   sshWrite: (tabId: string, data: string) =>

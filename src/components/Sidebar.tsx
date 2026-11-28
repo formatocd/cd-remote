@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -20,6 +20,7 @@ import { useAppStore } from "../store/useAppStore";
 import { ConfirmActionModal } from "./FileActionModals";
 import { IconColorPicker, resolveIconColor } from "./IconColorPicker";
 import { TerminalSolidIcon } from "./TerminalSolidIcon";
+import { isTerminalProtocol } from "../utils/protocols";
 import type { Folder, Protocol, Session, SessionKind } from "../types";
 
 interface SidebarProps {
@@ -36,9 +37,12 @@ type DropIndicator =
   | { type: "session-edge"; sessionId: string; position: "before" | "after" }
   | null;
 
+type SelectedKey = `folder:${string}` | `session:${string}`;
+
 type SidebarContextMenu =
   | { x: number; y: number; kind: "session"; session: Session }
   | { x: number; y: number; kind: "folder"; folder: Folder }
+  | { x: number; y: number; kind: "multi" }
   | { x: number; y: number; kind: "empty" };
 
 const PROTOCOL_BADGE: Record<Protocol, string> = {
@@ -47,6 +51,7 @@ const PROTOCOL_BADGE: Record<Protocol, string> = {
   ftps_implicit: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300",
   sftp: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
   ssh: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300",
+  local_shell: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
 };
 
 const PROTOCOL_LABEL: Record<Protocol, string> = {
@@ -55,6 +60,7 @@ const PROTOCOL_LABEL: Record<Protocol, string> = {
   ftps_implicit: "FTPS-I",
   sftp: "SFTP",
   ssh: "SSH",
+  local_shell: "LOCAL",
 };
 
 export function Sidebar({
@@ -74,6 +80,8 @@ export function Sidebar({
 
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [selectedKeys, setSelectedKeys] = useState<Set<SelectedKey>>(new Set());
+  const [anchorKey, setAnchorKey] = useState<SelectedKey | null>(null);
   const [creatingFolderParent, setCreatingFolderParent] = useState<string | null | undefined>(
     undefined
   );
@@ -93,8 +101,29 @@ export function Sidebar({
       dragCleanupRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const validKeys = new Set<SelectedKey>([
+      ...folders.map((f): SelectedKey => `folder:${f.id}`),
+      ...sessions.map((s): SelectedKey => `session:${s.id}`),
+    ]);
+    setSelectedKeys((prev) => {
+      let changed = false;
+      const next = new Set<SelectedKey>();
+      for (const k of prev) {
+        if (validKeys.has(k)) next.add(k);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+    setAnchorKey((prev) => (prev && validKeys.has(prev) ? prev : null));
+  }, [folders, sessions]);
+
   const [pendingDelete, setPendingDelete] = useState<
-    { kind: "folder"; item: Folder } | { kind: "session"; item: Session } | null
+    | { kind: "folder"; item: Folder }
+    | { kind: "session"; item: Session }
+    | { kind: "multi"; folders: Folder[]; sessions: Session[] }
+    | null
   >(null);
   const [deleteFolderChildren, setDeleteFolderChildren] = useState(false);
   const [contextMenu, setContextMenu] = useState<SidebarContextMenu | null>(null);
@@ -181,6 +210,41 @@ export function Sidebar({
     await refreshVaultData();
   };
 
+  const handleChangeSelectedColor = async (
+    targetFolders: Folder[],
+    targetSessions: Session[],
+    hex: string | null
+  ) => {
+    await Promise.all([
+      ...targetFolders.map((folder) =>
+        api.updateFolder(folder.id, {
+          parent_id: folder.parent_id,
+          name: folder.name,
+          sort_order: folder.sort_order,
+          icon_color: hex,
+        })
+      ),
+      ...targetSessions.map((session) =>
+        api.updateSession(session.id, {
+          folder_id: session.folder_id,
+          credential_id: session.credential_id,
+          name: session.name,
+          protocol: session.protocol,
+          host: session.host,
+          port: session.port,
+          remote_initial_path: session.remote_initial_path,
+          local_initial_path: session.local_initial_path,
+          passive_mode: session.passive_mode,
+          accept_invalid_certs: session.accept_invalid_certs,
+          sort_order: session.sort_order,
+          icon_color: hex,
+        })
+      ),
+    ]);
+    setContextMenu(null);
+    await refreshVaultData();
+  };
+
   const confirmDelete = async () => {
     if (!pendingDelete) return;
     const target = pendingDelete;
@@ -189,8 +253,17 @@ export function Sidebar({
     setDeleteFolderChildren(false);
     if (target.kind === "folder") {
       await api.deleteFolder(target.item.id, cascade);
-    } else {
+    } else if (target.kind === "session") {
       await api.deleteSession(target.item.id);
+    } else {
+      for (const s of target.sessions) {
+        await api.deleteSession(s.id).catch(() => {});
+      }
+      for (const f of target.folders) {
+        await api.deleteFolder(f.id, cascade).catch(() => {});
+      }
+      setSelectedKeys(new Set());
+      setAnchorKey(null);
     }
     await refreshVaultData();
   };
@@ -383,15 +456,106 @@ export function Sidebar({
   };
 
   const normalizedSearch = search.trim().toLowerCase();
-  const filteredSessions = normalizedSearch
-    ? sessions.filter(
-        (s) =>
-          s.name.toLowerCase().includes(normalizedSearch) ||
-          s.host.toLowerCase().includes(normalizedSearch)
-      )
-    : sessions;
+  const filteredSessions = useMemo(
+    () =>
+      normalizedSearch
+        ? sessions.filter(
+            (s) =>
+              s.name.toLowerCase().includes(normalizedSearch) ||
+              s.host.toLowerCase().includes(normalizedSearch)
+          )
+        : sessions,
+    [normalizedSearch, sessions]
+  );
+
+  const visibleTreeKeys = useMemo<SelectedKey[]>(() => {
+    if (normalizedSearch) {
+      return filteredSessions.map((s): SelectedKey => `session:${s.id}`);
+    }
+    const keys: SelectedKey[] = [];
+    const visit = (parentId: string | null) => {
+      const childFolders = folders.filter((f) => f.parent_id === parentId);
+      const childSessions = filteredSessions.filter((s) => s.folder_id === parentId);
+      for (const folder of childFolders) {
+        keys.push(`folder:${folder.id}`);
+        if (expanded[folder.id] ?? true) {
+          visit(folder.id);
+        }
+      }
+      for (const session of childSessions) {
+        keys.push(`session:${session.id}`);
+      }
+    };
+    visit(null);
+    return keys;
+  }, [normalizedSearch, filteredSessions, folders, expanded]);
+
+  const selectedFolders = useMemo(
+    () => folders.filter((f) => selectedKeys.has(`folder:${f.id}`)),
+    [folders, selectedKeys]
+  );
+  const selectedSessions = useMemo(
+    () => sessions.filter((s) => selectedKeys.has(`session:${s.id}`)),
+    [sessions, selectedKeys]
+  );
+  const selectedFolderId =
+    selectedFolders.length === 1 && selectedSessions.length === 0
+      ? selectedFolders[0].id
+      : null;
+
+  const commonSelectedColor = useMemo<string | null>(() => {
+    const colors = [
+      ...selectedFolders.map((f) =>
+        resolveIconColor(f.icon_color, "#f59e0b").toLowerCase()
+      ),
+      ...selectedSessions.map((s) =>
+        resolveIconColor(
+          s.icon_color,
+          s.protocol === "local_shell"
+            ? "#10b981"
+            : s.protocol === "ssh"
+              ? "#a855f7"
+              : "#38bdf8"
+        ).toLowerCase()
+      ),
+    ];
+    if (colors.length === 0) return null;
+    const first = colors[0];
+    return colors.every((c) => c === first) ? first : null;
+  }, [selectedFolders, selectedSessions]);
+
+  const handleTreeItemClick = (e: React.MouseEvent, key: SelectedKey) => {
+    e.stopPropagation();
+    if (suppressClickRef.current) return;
+    if (e.shiftKey && anchorKey) {
+      const anchorIdx = visibleTreeKeys.indexOf(anchorKey);
+      const targetIdx = visibleTreeKeys.indexOf(key);
+      if (anchorIdx !== -1 && targetIdx !== -1) {
+        const start = Math.min(anchorIdx, targetIdx);
+        const end = Math.max(anchorIdx, targetIdx);
+        const next = new Set<SelectedKey>(e.ctrlKey || e.metaKey ? selectedKeys : []);
+        for (let i = start; i <= end; i++) {
+          next.add(visibleTreeKeys[i]);
+        }
+        setSelectedKeys(next);
+        return;
+      }
+    }
+    if (e.ctrlKey || e.metaKey) {
+      const next = new Set(selectedKeys);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      setSelectedKeys(next);
+      setAnchorKey(key);
+      return;
+    }
+    setSelectedKeys(new Set([key]));
+    setAnchorKey(key);
+  };
 
   const renderSessionItem = (session: Session, depth: number) => {
+    const itemKey: SelectedKey = `session:${session.id}`;
+    const isSelected = selectedKeys.has(itemKey);
     const isBefore =
       dropIndicator?.type === "session-edge" &&
       dropIndicator.sessionId === session.id &&
@@ -409,27 +573,43 @@ export function Sidebar({
         data-tree-kind="session"
         data-tree-id={session.id}
         onPointerDown={(e) => {
-          if (normalizedSearch) return;
+          if (normalizedSearch || e.ctrlKey || e.metaKey || e.shiftKey) return;
           startPointerDrag(e, { kind: "session", id: session.id, label: session.name });
         }}
+        onClick={(e) => handleTreeItemClick(e, itemKey)}
         onDoubleClick={() => openSessionTab(session)}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setContextMenu({ x: e.clientX, y: e.clientY, kind: "session", session });
+          if (selectedKeys.has(itemKey) && selectedKeys.size > 1) {
+            setContextMenu({ x: e.clientX, y: e.clientY, kind: "multi" });
+          } else {
+            setSelectedKeys(new Set([itemKey]));
+            setAnchorKey(itemKey);
+            setContextMenu({ x: e.clientX, y: e.clientY, kind: "session", session });
+          }
         }}
         style={{ paddingLeft: `${depth * 16 + 6}px` }}
-        className={`relative flex items-center gap-1.5 pr-2 py-1 text-xs rounded-md hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 cursor-default select-none transition-colors ${
+        className={`relative flex items-center gap-1.5 pr-2 py-1 text-xs rounded-md cursor-default select-none transition-colors ${
           isDragging ? "opacity-40" : ""
+        } ${
+          isSelected
+            ? "bg-indigo-100/80 dark:bg-indigo-950/50 text-indigo-950 dark:text-indigo-100 ring-1 ring-indigo-400/60 dark:ring-indigo-500/50"
+            : "hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80"
         } ${isBefore ? "border-t-2 border-indigo-500" : ""} ${
           isAfter ? "border-b-2 border-indigo-500" : ""
         }`}
       >
         <span className="w-4 shrink-0" />
-        {session.protocol === "ssh" ? (
+        {isTerminalProtocol(session.protocol) ? (
           <TerminalSolidIcon
             className="w-3.5 h-3.5 shrink-0"
-            style={{ color: resolveIconColor(session.icon_color, "#a855f7") }}
+            style={{
+              color: resolveIconColor(
+                session.icon_color,
+                session.protocol === "local_shell" ? "#10b981" : "#a855f7"
+              ),
+            }}
           />
         ) : (
           <FolderTree
@@ -474,7 +654,9 @@ export function Sidebar({
             folders.some((f) => f.parent_id === folder.id) ||
             filteredSessions.some((s) => s.folder_id === folder.id);
 
+          const itemKey: SelectedKey = `folder:${folder.id}`;
           const isDragging = draggingItem?.kind === "folder" && draggingItem.id === folder.id;
+          const isSelected = selectedKeys.has(itemKey);
 
           return (
             <div key={folder.id}>
@@ -482,17 +664,25 @@ export function Sidebar({
                 data-tree-kind="folder"
                 data-tree-id={folder.id}
                 onPointerDown={(e) => {
-                  if (editingFolderId === folder.id) return;
+                  if (editingFolderId === folder.id || e.ctrlKey || e.metaKey || e.shiftKey) return;
                   startPointerDrag(e, { kind: "folder", id: folder.id, label: folder.name });
                 }}
-                onClick={() => {
-                  if (suppressClickRef.current) return;
+                onClick={(e) => handleTreeItemClick(e, itemKey)}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  if (editingFolderId === folder.id) return;
                   if (hasChildren) toggleFolder(folder.id);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  setContextMenu({ x: e.clientX, y: e.clientY, kind: "folder", folder });
+                  if (selectedKeys.has(itemKey) && selectedKeys.size > 1) {
+                    setContextMenu({ x: e.clientX, y: e.clientY, kind: "multi" });
+                  } else {
+                    setSelectedKeys(new Set([itemKey]));
+                    setAnchorKey(itemKey);
+                    setContextMenu({ x: e.clientX, y: e.clientY, kind: "folder", folder });
+                  }
                 }}
                 style={{ paddingLeft: `${depth * 16 + 6}px` }}
                 className={`flex items-center gap-1.5 pr-2 py-1 text-xs rounded-md cursor-default select-none transition-colors ${
@@ -500,17 +690,33 @@ export function Sidebar({
                 } ${
                   isInside
                     ? "bg-indigo-100 dark:bg-indigo-950/60 ring-1 ring-indigo-500"
-                    : "hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80"
+                    : isSelected
+                      ? "bg-indigo-100/80 dark:bg-indigo-950/50 text-indigo-950 dark:text-indigo-100 ring-1 ring-indigo-400/60 dark:ring-indigo-500/50"
+                      : "hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80"
                 } ${isBefore ? "border-t-2 border-indigo-500" : ""} ${
                   isAfter ? "border-b-2 border-indigo-500" : ""
                 }`}
               >
-                <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                <span
+                  onPointerDown={(e) => {
+                    if (hasChildren) e.stopPropagation();
+                  }}
+                  onClick={(e) => {
+                    if (!hasChildren) return;
+                    e.stopPropagation();
+                    toggleFolder(folder.id);
+                  }}
+                  className={`w-4 h-4 flex items-center justify-center shrink-0 rounded ${
+                    hasChildren
+                      ? "cursor-pointer text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      : ""
+                  }`}
+                >
                   {hasChildren ? (
                     isOpen ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                      <ChevronDown className="w-3.5 h-3.5" />
                     ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+                      <ChevronRight className="w-3.5 h-3.5" />
                     )
                   ) : null}
                 </span>
@@ -572,8 +778,11 @@ export function Sidebar({
             type="button"
             title={t("sidebar.new_folder")}
             onClick={() => {
-              setCreatingFolderParent(null);
+              setCreatingFolderParent(selectedFolderId);
               setFolderNameInput("");
+              if (selectedFolderId) {
+                setExpanded((prev) => ({ ...prev, [selectedFolderId]: true }));
+              }
             }}
             className="p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
           >
@@ -582,7 +791,7 @@ export function Sidebar({
           <button
             type="button"
             title={t("sidebar.new_transfer")}
-            onClick={() => onNewSession(null, "transfer")}
+            onClick={() => onNewSession(selectedFolderId, "transfer")}
             className="p-1.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white cursor-pointer"
           >
             <FolderTree className="w-3.5 h-3.5" />
@@ -590,7 +799,7 @@ export function Sidebar({
           <button
             type="button"
             title={t("sidebar.new_ssh")}
-            onClick={() => onNewSession(null, "ssh")}
+            onClick={() => onNewSession(selectedFolderId, "ssh")}
             className="p-1.5 rounded-md bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
           >
             <TerminalSolidIcon className="w-3.5 h-3.5" />
@@ -668,6 +877,12 @@ export function Sidebar({
             ? "bg-indigo-50/50 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-400/60"
             : ""
         }`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setSelectedKeys(new Set());
+            setAnchorKey(null);
+          }
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           setContextMenu({ x: e.clientX, y: e.clientY, kind: "empty" });
@@ -751,7 +966,13 @@ export function Sidebar({
                 </div>
                 <IconColorPicker
                   value={contextMenu.session.icon_color}
-                  defaultHex={contextMenu.session.protocol === "ssh" ? "#a855f7" : "#38bdf8"}
+                  defaultHex={
+                    contextMenu.session.protocol === "local_shell"
+                      ? "#10b981"
+                      : contextMenu.session.protocol === "ssh"
+                        ? "#a855f7"
+                        : "#38bdf8"
+                  }
                   onChange={(hex) => handleChangeSessionColor(contextMenu.session, hex)}
                   compact
                 />
@@ -847,6 +1068,62 @@ export function Sidebar({
             </>
           )}
 
+          {contextMenu.kind === "multi" && (
+            <>
+              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                {t("workspace.selected_count", {
+                  count: selectedFolders.length + selectedSessions.length,
+                })}
+              </div>
+              {selectedFolders.length === 0 && selectedSessions.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className={menuItemClass}
+                    onClick={() => {
+                      selectedSessions.forEach((s) => openSessionTab(s));
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Play className="w-3.5 h-3.5 text-indigo-500" />
+                    {t("sidebar.connect")}
+                  </button>
+                  <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+                </>
+              )}
+              <div className="px-3 py-1.5 space-y-1.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  {t("sidebar.icon_color")}
+                </div>
+                <IconColorPicker
+                  value={commonSelectedColor}
+                  defaultHex=""
+                  onChange={(hex) =>
+                    handleChangeSelectedColor(selectedFolders, selectedSessions, hex)
+                  }
+                  compact
+                />
+              </div>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+              <button
+                type="button"
+                className={menuDangerClass}
+                onClick={() => {
+                  setDeleteFolderChildren(false);
+                  setPendingDelete({
+                    kind: "multi",
+                    folders: selectedFolders,
+                    sessions: selectedSessions,
+                  });
+                  setContextMenu(null);
+                }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {t("app.delete")}
+              </button>
+            </>
+          )}
+
           {contextMenu.kind === "empty" && (
             <>
               <button
@@ -894,10 +1171,15 @@ export function Sidebar({
           message={
             pendingDelete.kind === "folder"
               ? t("sidebar.confirm_delete_folder", { name: pendingDelete.item.name })
-              : t("sidebar.confirm_delete_session", { name: pendingDelete.item.name })
+              : pendingDelete.kind === "session"
+                ? t("sidebar.confirm_delete_session", { name: pendingDelete.item.name })
+                : t("workspace.confirm_delete_many", {
+                    count: pendingDelete.folders.length + pendingDelete.sessions.length,
+                  })
           }
           checkboxLabel={
-            pendingDelete.kind === "folder"
+            pendingDelete.kind === "folder" ||
+            (pendingDelete.kind === "multi" && pendingDelete.folders.length > 0)
               ? t("sidebar.delete_folder_children")
               : undefined
           }

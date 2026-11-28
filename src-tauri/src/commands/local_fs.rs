@@ -1,13 +1,16 @@
 use chrono::{DateTime, Utc};
 use std::fs;
 use std::path::Path;
+use tauri::State;
 
 use crate::error::{AppError, AppResult};
 use crate::models::FileEntry;
 use crate::protocols::sort_entries;
+use crate::state::AppState;
 
 #[tauri::command]
-pub fn get_default_local_dir() -> AppResult<String> {
+pub fn get_default_local_dir(state: State<'_, AppState>) -> AppResult<String> {
+    let _ = state.get_master_key()?;
     let dir = dirs::home_dir()
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_else(|| std::path::PathBuf::from("/"));
@@ -15,7 +18,8 @@ pub fn get_default_local_dir() -> AppResult<String> {
 }
 
 #[tauri::command]
-pub fn local_list_roots() -> AppResult<Vec<String>> {
+pub fn local_list_roots(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+    let _ = state.get_master_key()?;
     #[cfg(windows)]
     {
         let mut roots = Vec::new();
@@ -37,7 +41,8 @@ pub fn local_list_roots() -> AppResult<Vec<String>> {
 }
 
 #[tauri::command]
-pub fn local_list_dir(path: String) -> AppResult<Vec<FileEntry>> {
+pub fn local_list_dir(state: State<'_, AppState>, path: String) -> AppResult<Vec<FileEntry>> {
+    let _ = state.get_master_key()?;
     let trimmed = path.trim();
     #[cfg(windows)]
     let normalized = if trimmed.starts_with("//") {
@@ -97,11 +102,25 @@ pub fn local_list_dir(path: String) -> AppResult<Vec<FileEntry>> {
             None,
         );
 
+        #[cfg(windows)]
+        let is_hidden = {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+            let attrs = symlink_meta
+                .as_ref()
+                .map(|m| m.file_attributes())
+                .unwrap_or_else(|| meta.file_attributes());
+            name.starts_with('.') || (attrs & FILE_ATTRIBUTE_HIDDEN) != 0
+        };
+        #[cfg(not(windows))]
+        let is_hidden = name.starts_with('.');
+
         entries.push(FileEntry {
             name,
             path: entry_path.to_string_lossy().to_string(),
             is_dir,
             is_symlink,
+            is_hidden,
             size,
             modified,
             permissions,
@@ -115,13 +134,22 @@ pub fn local_list_dir(path: String) -> AppResult<Vec<FileEntry>> {
 }
 
 #[tauri::command]
-pub fn local_mkdir(path: String) -> AppResult<()> {
-    fs::create_dir_all(&path)?;
+pub fn local_mkdir(state: State<'_, AppState>, path: String) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Path cannot be empty".into()));
+    }
+    fs::create_dir_all(trimmed)?;
     Ok(())
 }
 
 #[tauri::command]
-pub fn local_rename(from: String, to: String) -> AppResult<()> {
+pub fn local_rename(state: State<'_, AppState>, from: String, to: String) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    if from.trim().is_empty() || to.trim().is_empty() {
+        return Err(AppError::Validation("Rename paths cannot be empty".into()));
+    }
     fs::rename(&from, &to)?;
     Ok(())
 }
@@ -132,14 +160,14 @@ fn validate_deletable_path(path: &str) -> AppResult<&Path> {
         return Err(AppError::Validation("Path cannot be empty".into()));
     }
     let normalized = trimmed.replace('\\', "/");
-    // Reject Windows extended-length prefix roots (e.g. \\?\C:\) and unresolved parent traversal
+    // Reject Windows extended-length prefix roots (e.g. \\?\C:\ or \\?\UNC\server\share) and traversal
     let without_ext_prefix = normalized
         .strip_prefix("//?/")
         .or_else(|| normalized.strip_prefix("//./"))
         .unwrap_or(&normalized);
-    if without_ext_prefix.split('/').any(|seg| seg == "..") {
+    if without_ext_prefix.split('/').any(|seg| seg == ".." || seg == ".") {
         return Err(AppError::Validation(
-            "Refusing to delete path containing parent traversal ('..')".into(),
+            "Refusing to delete path containing relative segments ('.' or '..')".into(),
         ));
     }
     let stripped = without_ext_prefix.trim_end_matches('/');
@@ -150,17 +178,37 @@ fn validate_deletable_path(path: &str) -> AppResult<&Path> {
     if stripped.len() == 2 && stripped.as_bytes()[0].is_ascii_alphabetic() && stripped.as_bytes()[1] == b':' {
         return Err(AppError::Validation("Refusing to delete drive root".into()));
     }
+    // Check \\?\UNC\server\share root
+    if let Some(unc_rest) = without_ext_prefix
+        .strip_prefix("UNC/")
+        .or_else(|| without_ext_prefix.strip_prefix("unc/"))
+    {
+        let parts: Vec<&str> = unc_rest.split('/').filter(|s| !s.is_empty()).collect();
+        if parts.len() <= 2 {
+            return Err(AppError::Validation("Refusing to delete network share root".into()));
+        }
+    }
     if normalized.starts_with("//") && !normalized.starts_with("//?/") && !normalized.starts_with("//./") {
         let parts: Vec<&str> = normalized.trim_start_matches('/').split('/').filter(|s| !s.is_empty()).collect();
         if parts.len() <= 2 {
             return Err(AppError::Validation("Refusing to delete network share root".into()));
         }
     }
+    // Require an absolute path (POSIX /... or Windows X:/... or UNC //...)
+    let is_abs = normalized.starts_with('/')
+        || (without_ext_prefix.len() >= 3
+            && without_ext_prefix.as_bytes()[0].is_ascii_alphabetic()
+            && without_ext_prefix.as_bytes()[1] == b':'
+            && without_ext_prefix.as_bytes()[2] == b'/');
+    if !is_abs {
+        return Err(AppError::Validation("Refusing to delete relative path".into()));
+    }
     Ok(Path::new(trimmed))
 }
 
 #[tauri::command]
-pub fn local_delete(path: String, is_dir: bool) -> AppResult<()> {
+pub fn local_delete(state: State<'_, AppState>, path: String, is_dir: bool) -> AppResult<()> {
+    let _ = state.get_master_key()?;
     let target = validate_deletable_path(&path)?;
     if is_dir {
         fs::remove_dir_all(target)?;
@@ -171,7 +219,8 @@ pub fn local_delete(path: String, is_dir: bool) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub fn local_stat(path: String) -> AppResult<FileEntry> {
+pub fn local_stat(state: State<'_, AppState>, path: String) -> AppResult<FileEntry> {
+    let _ = state.get_master_key()?;
     let target = Path::new(&path);
     let meta = fs::metadata(target)?;
     let is_dir = meta.is_dir();
@@ -184,11 +233,21 @@ pub fn local_stat(path: String) -> AppResult<FileEntry> {
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| path.clone());
 
+    #[cfg(windows)]
+    let is_hidden = {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        name.starts_with('.') || (meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN) != 0
+    };
+    #[cfg(not(windows))]
+    let is_hidden = name.starts_with('.');
+
     Ok(FileEntry {
         name,
         path,
         is_dir,
         is_symlink: false,
+        is_hidden,
         size: if is_dir { 0 } else { meta.len() },
         modified,
         permissions: Some(if meta.permissions().readonly() {
@@ -220,6 +279,9 @@ mod tests {
             "/tmp/..",
             "\\\\server\\share",
             "//server/share/",
+            ".",
+            "relative/path",
+            "\\\\?\\UNC\\server\\share",
         ] {
             assert!(
                 validate_deletable_path(forbidden).is_err(),

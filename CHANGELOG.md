@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-28
+
+### Added
+- **Local Terminal Sessions (`local_shell`):** Create local terminal sessions directly from the SSH Session modal (Remote SSH vs. Local toggle), powered by `portable-pty`. Automatically detects WSL distributions, Git Bash, PowerShell 7, Windows PowerShell, and CMD on Windows (and `$SHELL`/Bash/Zsh/Fish on Linux/macOS), with an *"Automatic (Linux preferred)"* mode and optional custom shell path.
+- **Independent Terminal Color Schemes:** Decoupled terminal colors from the app's Light/Dark theme. Added 10 built-in presets (*Dark (Zinc)*, *Light*, *Dracula*, *Monokai*, *Nord*, *Solarized Dark/Light*, *Gruvbox Dark*, *Tokyo Night*, *Retro Green*) plus a Custom mode (background, text, and cursor color pickers) with live preview in Settings.
+- **Connections Tree Multi-Selection & Folder-Aware Creation:** Support for `Ctrl`/`Cmd` + click and `Shift` + click multi-selection in the sidebar tree with a bulk context menu (icon color, connect, delete). Selecting a single folder pre-selects it for the header creation buttons (*New Folder*, *New Transfer*, *New SSH*), while expanding/collapsing requires double-click or clicking the chevron.
+- **Hidden Files Toggle in FTP/SFTP Explorers:** Hidden files and folders (dotfiles and Windows `FILE_ATTRIBUTE_HIDDEN` entries) are now hidden by default in both Local and Remote panels (list and directory tree), with an independent show/hide toggle button per panel and FTP `LIST -a` fallback.
+- **Tab Switching Shortcut:** Added `Ctrl + Tab` / `Ctrl + Shift + Tab` to cycle through open tabs even when focus is inside an SSH or local terminal.
+
+### Changed
+- **Tabbed Settings Modal:** Reorganized Settings into three tabs: **General** (*Appearance & Language* + *Transfers*), **SSH Terminal**, and **Vault Security**.
+- **Inactive Tab Contrast:** Improved text and background contrast of inactive tabs in both Light and Dark themes.
+- **Build Chunking:** Raised Vite `chunkSizeWarningLimit` to accommodate `@xterm/xterm` alongside existing manual vendor chunks.
+
+### Fixed
+- **Split-View OS Drag & Drop:** Prevented duplicate uploads when two transfer tabs are visible side-by-side by restricting OS drag-and-drop handling to the focused pane.
+- **Local PTY Lifecycle:** Fixed stale terminal removal race (`same_channel`), leaked log file handles on natural exit, unreaped child processes (`child.wait()`), and blocking PTY/WSL detection on async workers (`spawn_blocking`).
+
+### Security
+- **Vault-Lock Enforcement:** Required an unlocked vault across local shell, local filesystem, backup read, SSH logging/input, and known-hosts IPC commands.
+- **Local Shell & Log Hardening:** Validated `wsl:<distro>` against installed distros, required absolute existing executable paths for custom shells, rejected UNC `initial_dir` paths (preventing NTLM leaks on Windows), and blocked `ssh_start_log` from overwriting symlinks or files inside `app_data_dir`.
+- **FTP & Local FS Hardening:** Added `validate_ftp_arg` CRLF/NUL checks to `stat`, `exists_info`, `upload_file`, and `download_file`; expanded FTP log redaction to `PASS`/`ACCT`/`ADAT`; hardened `local_delete` against `.`, relative paths, and `\\?\UNC\` roots; normalized SSH `known_hosts` hostnames to lowercase; and enforced `0o600` on Unix backup files.
+
 ## [1.1.1] - 2026-11-25
 
 ### Added
@@ -56,7 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asynchronous Transfer Queue:** Recursive uploads/downloads with real-time progress, speed, ETA, byte-level pause/resume, bandwidth limits, conflict resolution modal, and bidirectional + OS drag-and-drop transfers.
 - **Themes & Localization:** Light, Dark, and System themes with English and Spanish UI translations.
 
-[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/formatocd/cd-remote/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/formatocd/cd-remote/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/formatocd/cd-remote/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/formatocd/cd-remote/releases/tag/v1.0.0

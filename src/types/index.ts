@@ -54,7 +54,8 @@ export type Protocol =
   | "ftps_explicit"
   | "ftps_implicit"
   | "sftp"
-  | "ssh";
+  | "ssh"
+  | "local_shell";
 
 export interface Session {
   id: string;
@@ -88,6 +89,19 @@ export interface SessionInput {
   icon_color?: string | null;
 }
 
+export type TerminalThemeId =
+  | "dark"
+  | "light"
+  | "dracula"
+  | "monokai"
+  | "nord"
+  | "solarized_dark"
+  | "solarized_light"
+  | "gruvbox_dark"
+  | "tokyo_night"
+  | "retro_green"
+  | "custom";
+
 export interface AppConfig {
   theme: "light" | "dark" | "system";
   language: "es" | "en" | "it" | "fr" | "de";
@@ -101,6 +115,10 @@ export interface AppConfig {
   terminal_font_family: string;
   terminal_font_size: number;
   terminal_copy_on_select: boolean;
+  terminal_theme: TerminalThemeId;
+  terminal_bg_color: string;
+  terminal_fg_color: string;
+  terminal_cursor_color: string;
 }
 
 export type ImportAction = "import" | "overwrite" | "skip";
@@ -110,6 +128,7 @@ export interface ImportPreviewFolder {
   parent_id: string | null;
   name: string;
   sort_order: number;
+  icon_color?: string | null;
   conflict_id: string | null;
   action: ImportAction;
 }
@@ -139,6 +158,7 @@ export interface ImportPreviewSession {
   passive_mode: boolean;
   accept_invalid_certs: boolean;
   sort_order: number;
+  icon_color?: string | null;
   conflict_id: string | null;
   action: ImportAction;
 }
@@ -194,6 +214,7 @@ export interface FileEntry {
   path: string;
   is_dir: boolean;
   is_symlink: boolean;
+  is_hidden?: boolean;
   size: number;
   modified: string | null;
   permissions: string | null;
@@ -326,6 +347,21 @@ export interface SshDataEvent {
 export interface SshClosedEvent {
   tab_id: string;
   reason: string;
+}
+
+export interface LocalShellOption {
+  id: string;
+  label: string;
+  command: string;
+  is_linux_like: boolean;
+}
+
+export interface LocalShellConnectRequest {
+  tab_id: string;
+  shell: string;
+  initial_dir?: string | null;
+  cols?: number;
+  rows?: number;
 }
 
 export interface BackendError {

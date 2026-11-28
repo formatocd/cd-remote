@@ -672,12 +672,28 @@ pub fn write_backup_file(
     if trimmed.is_empty() {
         return Err(AppError::Validation("Backup file path cannot be empty".into()));
     }
-    std::fs::write(trimmed, content)?;
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(trimmed)?;
+        f.write_all(content.as_bytes())?;
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(trimmed, content)?;
+    }
     Ok(())
 }
 
 #[tauri::command]
-pub fn read_backup_file(path: String) -> AppResult<String> {
+pub fn read_backup_file(state: State<'_, AppState>, path: String) -> AppResult<String> {
+    let _ = state.get_master_key()?;
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err(AppError::Validation("Backup file path cannot be empty".into()));

@@ -29,6 +29,7 @@ import { joinPath, parentLocalPath, parentRemotePath } from "../utils/paths";
 interface SessionWorkspaceProps {
   tab: OpenTab;
   isActive: boolean;
+  isFocused?: boolean;
 }
 
 type ConnectionState = "idle" | "connecting" | "connected" | "disconnected" | "error";
@@ -40,7 +41,11 @@ type ModalState =
   | { kind: "properties"; isRemote: boolean; entry: FileEntry }
   | null;
 
-export function SessionWorkspace({ tab, isActive }: SessionWorkspaceProps) {
+export function SessionWorkspace({
+  tab,
+  isActive,
+  isFocused = true,
+}: SessionWorkspaceProps) {
   const { t } = useTranslation();
   const { config, credentials, openSessionTab } = useAppStore(
     useShallow((s) => ({
@@ -317,7 +322,7 @@ export function SessionWorkspace({ tab, isActive }: SessionWorkspaceProps) {
 
   // Native OS-to-App Drag & Drop upload (RF-13)
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || !isFocused) return;
     let cancelled = false;
     let unlisten: (() => void) | null = null;
     getCurrentWebview()
@@ -359,7 +364,7 @@ export function SessionWorkspace({ tab, isActive }: SessionWorkspaceProps) {
       cancelled = true;
       unlisten?.();
     };
-  }, [isActive, connState, tabId, remotePath]);
+  }, [isActive, isFocused, connState, tabId, remotePath]);
 
   const vHandleClass =
     "h-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-indigo-500/70 active:bg-indigo-500 transition-colors cursor-row-resize";

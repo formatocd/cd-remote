@@ -154,7 +154,14 @@
     "passive_mode": "Modo pasivo (PASV)",
     "accept_invalid_certs": "Aceptar certificados TLS autofirmados / no confiables",
     "connect_now": "Conectar ahora",
-    "save_and_connect": "Guardar y conectar"
+    "save_and_connect": "Guardar y conectar",
+    "ssh_mode_remote": "Remota (SSH)",
+    "ssh_mode_local": "Local (Terminal)",
+    "local_shell": "Intérprete de comandos (Shell)",
+    "shell_auto": "Automático (Linux preferido: WSL → Git Bash → PowerShell)",
+    "shell_custom": "Ruta personalizada...",
+    "shell_custom_placeholder": "Ej. C:\\Program Files\\Git\\bin\\bash.exe o /bin/zsh",
+    "local_shell_hint": "Se ejecuta localmente en tu equipo sin conexión de red."
   },
   "portability": {
     "title": "Importar / Exportar Configuración",
@@ -184,6 +191,7 @@
   },
   "settings": {
     "title": "Ajustes",
+    "tab_general": "General",
     "appearance": "Apariencia e Idioma",
     "theme": "Tema visual",
     "theme_light": "Claro",
@@ -198,6 +206,11 @@
     "terminal_font_family": "Tipo de fuente (cualquier fuente monoespaciada / Nerd Font)",
     "terminal_font_size": "Tamaño de fuente (px)",
     "terminal_copy_on_select": "Copiar automáticamente al seleccionar texto",
+    "terminal_theme": "Esquema de colores del terminal",
+    "terminal_theme_custom": "Personalizado...",
+    "terminal_bg_color": "Color de fondo",
+    "terminal_fg_color": "Color de texto",
+    "terminal_cursor_color": "Color del cursor",
     "security": "Seguridad de la Bóveda",
     "current_mode": "Modo actual",
     "migrate_to_a": "Activar Contraseña Maestra (Modo A)",
@@ -269,6 +282,8 @@
     "props_octal": "Modo octal",
     "edit_path_tooltip": "Editar ruta directamente",
     "toggle_tree": "Mostrar/Ocultar árbol de carpetas",
+    "show_hidden": "Mostrar archivos y carpetas ocultos",
+    "hide_hidden": "Ocultar archivos y carpetas ocultos",
     "ctx_upload": "Subir al servidor remoto",
     "ctx_download": "Descargar a local",
     "drop_to_upload": "Suelta aquí archivos o carpetas para subir",
@@ -364,6 +379,7 @@
     "sc_local": "Mostrar/Ocultar explorador local",
     "sc_console": "Mostrar/Ocultar consola",
     "sc_queue": "Mostrar/Ocultar cola de transferencias",
+    "sc_switch_tabs": "Cambiar entre pestañas abiertas",
     "sc_terminal_cp": "Copiar / Pegar en terminal SSH"
   }
 }

@@ -154,7 +154,14 @@
     "passive_mode": "Passivmodus (PASV)",
     "accept_invalid_certs": "Selbstsignierte / nicht vertrauenswürdige TLS-Zertifikate akzeptieren",
     "connect_now": "Jetzt verbinden",
-    "save_and_connect": "Speichern & verbinden"
+    "save_and_connect": "Speichern & verbinden",
+    "ssh_mode_remote": "Remote (SSH)",
+    "ssh_mode_local": "Lokal (Terminal)",
+    "local_shell": "Shell",
+    "shell_auto": "Automatisch (Linux bevorzugt: WSL → Git Bash → PowerShell)",
+    "shell_custom": "Benutzerdefinierter Pfad...",
+    "shell_custom_placeholder": "z. B. C:\\Program Files\\Git\\bin\\bash.exe oder /bin/zsh",
+    "local_shell_hint": "Läuft lokal auf diesem Rechner ohne Netzwerkverbindung."
   },
   "portability": {
     "title": "Konfiguration importieren / exportieren",
@@ -184,6 +191,7 @@
   },
   "settings": {
     "title": "Einstellungen",
+    "tab_general": "Allgemein",
     "appearance": "Darstellung & Sprache",
     "theme": "Design",
     "theme_light": "Hell",
@@ -198,6 +206,11 @@
     "terminal_font_family": "Schriftart (beliebige Monospace- / Nerd-Schriftart)",
     "terminal_font_size": "Schriftgröße (px)",
     "terminal_copy_on_select": "Markierten Text automatisch in die Zwischenablage kopieren",
+    "terminal_theme": "Farbschema des Terminals",
+    "terminal_theme_custom": "Benutzerdefiniert...",
+    "terminal_bg_color": "Hintergrundfarbe",
+    "terminal_fg_color": "Textfarbe",
+    "terminal_cursor_color": "Cursorfarbe",
     "security": "Tresor-Sicherheit",
     "current_mode": "Aktueller Modus",
     "migrate_to_a": "Master-Passwort aktivieren (Modus A)",
@@ -269,6 +282,8 @@
     "props_octal": "Oktalmodus",
     "edit_path_tooltip": "Pfad direkt bearbeiten",
     "toggle_tree": "Verzeichnisbaum umschalten",
+    "show_hidden": "Versteckte Dateien und Ordner anzeigen",
+    "hide_hidden": "Versteckte Dateien und Ordner ausblenden",
     "ctx_upload": "Auf Remote-Server hochladen",
     "ctx_download": "Lokal herunterladen",
     "drop_to_upload": "Dateien oder Ordner zum Hochladen hier ablegen",
@@ -364,6 +379,7 @@
     "sc_local": "Lokalen Explorer umschalten",
     "sc_console": "Konsole / Protokoll umschalten",
     "sc_queue": "Übertragungswarteschlange umschalten",
+    "sc_switch_tabs": "Zwischen offenen Tabs wechseln",
     "sc_terminal_cp": "Kopieren / Einfügen im SSH-Terminal"
   }
 }

@@ -248,11 +248,17 @@ impl FileTransferClient for FtpClient {
             self.logger.error(format!("CWD error: {e}"));
             AppError::Protocol(e.to_string())
         })?;
-        self.logger.command("LIST");
-        let lines = self.stream.list(None).await.map_err(|e| {
-            self.logger.error(format!("LIST error: {e}"));
-            AppError::Protocol(e.to_string())
-        })?;
+        self.logger.command("LIST -a");
+        let lines = match self.stream.list(Some("-a")).await {
+            Ok(l) if !l.is_empty() => l,
+            _ => {
+                self.logger.command("LIST");
+                self.stream.list(None).await.map_err(|e| {
+                    self.logger.error(format!("LIST error: {e}"));
+                    AppError::Protocol(e.to_string())
+                })?
+            }
+        };
         self.logger
             .response(format!("226 Directory listing complete ({} entries)", lines.len()));
 
@@ -327,6 +333,7 @@ impl FileTransferClient for FtpClient {
     }
 
     async fn stat(&mut self, path: &str) -> AppResult<FileEntry> {
+        validate_ftp_arg(path)?;
         let size = self.stream.size(path).await.unwrap_or(0) as u64;
         let modified = self
             .stream
@@ -340,11 +347,13 @@ impl FileTransferClient for FtpClient {
             .next()
             .unwrap_or(path)
             .to_string();
+        let is_hidden = name.starts_with('.');
         Ok(FileEntry {
             name,
             path: path.to_string(),
             is_dir: false,
             is_symlink: false,
+            is_hidden,
             size,
             modified,
             permissions: None,
@@ -354,6 +363,7 @@ impl FileTransferClient for FtpClient {
     }
 
     async fn exists_info(&mut self, path: &str) -> AppResult<Option<ExistingFileInfo>> {
+        validate_ftp_arg(path)?;
         let _ = self.stream.transfer_type(FileType::Binary).await;
         match self.stream.size(path).await {
             Ok(size) => {
@@ -379,6 +389,7 @@ impl FileTransferClient for FtpClient {
         offset: u64,
         control: TransferControl,
     ) -> AppResult<TransferOutcome> {
+        validate_ftp_arg(remote_path)?;
         self.stream
             .transfer_type(FileType::Binary)
             .await
@@ -452,6 +463,7 @@ impl FileTransferClient for FtpClient {
         offset: u64,
         control: TransferControl,
     ) -> AppResult<TransferOutcome> {
+        validate_ftp_arg(remote_path)?;
         self.stream
             .transfer_type(FileType::Binary)
             .await
@@ -534,14 +546,14 @@ impl FileTransferClient for FtpClient {
             return Ok(String::new());
         }
         validate_ftp_arg(trimmed)?;
-        let logged = if trimmed
-            .get(..5)
-            .map(|p| p.eq_ignore_ascii_case("PASS "))
-            .unwrap_or(false)
+        let verb = trimmed.split_whitespace().next().unwrap_or("");
+        let logged = if verb.eq_ignore_ascii_case("PASS")
+            || verb.eq_ignore_ascii_case("ACCT")
+            || verb.eq_ignore_ascii_case("ADAT")
         {
-            "PASS ********"
+            format!("{} ********", verb.to_ascii_uppercase())
         } else {
-            trimmed
+            trimmed.to_string()
         };
         self.logger.command(logged);
         match self.stream.custom_command(trimmed, &[Status::CommandOk]).await {
@@ -629,6 +641,7 @@ fn parse_ftp_list_line(line: &str, parent_dir: &str) -> Option<FileEntry> {
                 path: join_remote_path(parent_dir, name),
                 is_dir,
                 is_symlink,
+                is_hidden: name.starts_with('.'),
                 size,
                 modified: Some(modified),
                 permissions: Some(perms.to_string()),
@@ -657,6 +670,7 @@ fn parse_ftp_list_line(line: &str, parent_dir: &str) -> Option<FileEntry> {
             path: join_remote_path(parent_dir, &name),
             is_dir,
             is_symlink: false,
+            is_hidden: name.starts_with('.'),
             size,
             modified: Some(modified),
             permissions: None,

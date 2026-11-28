@@ -154,7 +154,14 @@
     "passive_mode": "Modalità passiva (PASV)",
     "accept_invalid_certs": "Accetta certificati TLS autofirmati / non attendibili",
     "connect_now": "Connetti ora",
-    "save_and_connect": "Salva e connetti"
+    "save_and_connect": "Salva e connetti",
+    "ssh_mode_remote": "Remoto (SSH)",
+    "ssh_mode_local": "Locale (Terminale)",
+    "local_shell": "Shell",
+    "shell_auto": "Automatico (Linux preferito: WSL → Git Bash → PowerShell)",
+    "shell_custom": "Percorso personalizzato...",
+    "shell_custom_placeholder": "Es. C:\\Program Files\\Git\\bin\\bash.exe o /bin/zsh",
+    "local_shell_hint": "Viene eseguito localmente su questo computer senza connessione di rete."
   },
   "portability": {
     "title": "Importa / Esporta Configurazione",
@@ -184,6 +191,7 @@
   },
   "settings": {
     "title": "Impostazioni",
+    "tab_general": "Generale",
     "appearance": "Aspetto e Lingua",
     "theme": "Tema",
     "theme_light": "Chiaro",
@@ -198,6 +206,11 @@
     "terminal_font_family": "Famiglia di font (qualsiasi font monospaziato / Nerd Font)",
     "terminal_font_size": "Dimensione font (px)",
     "terminal_copy_on_select": "Copia automaticamente il testo selezionato negli appunti",
+    "terminal_theme": "Schema colori del terminale",
+    "terminal_theme_custom": "Personalizzato...",
+    "terminal_bg_color": "Colore di sfondo",
+    "terminal_fg_color": "Colore del testo",
+    "terminal_cursor_color": "Colore del cursore",
     "security": "Sicurezza della Cassaforte",
     "current_mode": "Modalità attuale",
     "migrate_to_a": "Attiva Password Principale (Modalità A)",
@@ -269,6 +282,8 @@
     "props_octal": "Modalità ottale",
     "edit_path_tooltip": "Modifica percorso direttamente",
     "toggle_tree": "Mostra/Nascondi albero cartelle",
+    "show_hidden": "Mostra file e cartelle nascosti",
+    "hide_hidden": "Nascondi file e cartelle nascosti",
     "ctx_upload": "Carica sul server remoto",
     "ctx_download": "Scarica in locale",
     "drop_to_upload": "Trascina qui file o cartelle per caricare",
@@ -364,6 +379,7 @@
     "sc_local": "Mostra/Nascondi esplora locale",
     "sc_console": "Mostra/Nascondi console / registro",
     "sc_queue": "Mostra/Nascondi coda di trasferimento",
+    "sc_switch_tabs": "Passa tra le schede aperte",
     "sc_terminal_cp": "Copia / Incolla nel terminale SSH"
   }
 }

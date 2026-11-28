@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api } from "./services/tauri";
 import { useAppStore } from "./store/useAppStore";
+import { isTerminalProtocol } from "./utils/protocols";
 import { SetupWizard } from "./components/SetupWizard";
 import { UnlockModal } from "./components/UnlockModal";
 import { Sidebar } from "./components/Sidebar";
@@ -158,7 +159,7 @@ export function App() {
       : activeTabId;
   const focusedTab = tabs.find((tab) => tab.tabId === focusedTabId) ?? null;
   const isTransferTabActive =
-    focusedTab !== null && focusedTab.session.protocol !== "ssh";
+    focusedTab !== null && !isTerminalProtocol(focusedTab.session.protocol);
 
   // Tab drag-to-reorder state (pointer-event based for WebView2 compatibility)
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
@@ -311,10 +312,25 @@ export function App() {
     };
   }, [appendSessionLog, setTransfers, pushConflict]);
 
-  // Global panel visibility shortcuts (RF-11)
+  // Global keyboard shortcuts (panel visibility & tab switching)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!security.unlocked) return;
+
+      // Ctrl+Tab / Ctrl+Shift+Tab: switch between open tabs (works even inside xterm)
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === "Tab") {
+        if (tabs.length > 1) {
+          e.preventDefault();
+          e.stopPropagation();
+          const currentIdx = tabs.findIndex((tab) => tab.tabId === focusedTabId);
+          const baseIdx = currentIdx === -1 ? 0 : currentIdx;
+          const delta = e.shiftKey ? -1 : 1;
+          const nextIdx = (baseIdx + delta + tabs.length) % tabs.length;
+          setActiveTab(tabs[nextIdx].tabId);
+        }
+        return;
+      }
+
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -340,10 +356,13 @@ export function App() {
         updateConfig({ ui_show_queue_panel: !config.ui_show_queue_panel });
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
     security.unlocked,
+    tabs,
+    focusedTabId,
+    setActiveTab,
     isTransferTabActive,
     config.ui_show_sidebar,
     config.ui_show_local_panel,
@@ -544,14 +563,14 @@ export function App() {
             onEditSession={(session) =>
               setSessionModal({
                 mode: "edit",
-                sessionKind: session.protocol === "ssh" ? "ssh" : "transfer",
+                sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
                 session,
               })
             }
             onDuplicateSession={(session) =>
               setSessionModal({
                 mode: "duplicate",
-                sessionKind: session.protocol === "ssh" ? "ssh" : "transfer",
+                sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
                 session,
               })
             }
@@ -591,7 +610,7 @@ export function App() {
                       } ${
                         isVisible
                           ? "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-medium border-t border-x border-zinc-200 dark:border-zinc-800"
-                          : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50"
+                          : "text-zinc-700 dark:text-zinc-300 bg-zinc-200/40 dark:bg-zinc-800/40 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-zinc-800/80 border-t border-x border-transparent"
                       } ${isBefore ? "border-l-2 border-l-indigo-500" : ""} ${
                         isAfter ? "border-r-2 border-r-indigo-500" : ""
                       }`}
@@ -608,11 +627,14 @@ export function App() {
                           {isPane1 ? "1" : "2"}
                         </span>
                       )}
-                      {tab.session.protocol === "ssh" ? (
+                      {isTerminalProtocol(tab.session.protocol) ? (
                         <TerminalSolidIcon
                           className="w-3.5 h-3.5 shrink-0"
                           style={{
-                            color: resolveIconColor(tab.session.icon_color, "#a855f7"),
+                            color: resolveIconColor(
+                              tab.session.icon_color,
+                              tab.session.protocol === "local_shell" ? "#10b981" : "#a855f7"
+                            ),
                           }}
                         />
                       ) : (
@@ -755,10 +777,14 @@ export function App() {
                         : ""
                     }`}
                   >
-                    {tab.session.protocol === "ssh" ? (
+                    {isTerminalProtocol(tab.session.protocol) ? (
                       <SshTerminalWorkspace tab={tab} isActive={isVisible} />
                     ) : (
-                      <SessionWorkspace tab={tab} isActive={isVisible} />
+                      <SessionWorkspace
+                        tab={tab}
+                        isActive={isVisible}
+                        isFocused={!isSplit || isFocused}
+                      />
                     )}
                   </div>
                 );

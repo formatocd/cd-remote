@@ -1,4 +1,5 @@
 pub mod ftp;
+pub mod local_shell;
 pub mod sftp;
 pub mod ssh_terminal;
 

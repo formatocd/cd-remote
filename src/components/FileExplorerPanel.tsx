@@ -4,6 +4,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import {
   ArrowUp,
+  Eye,
+  EyeOff,
   FolderPlus,
   FolderTree,
   RefreshCw,
@@ -43,6 +45,10 @@ interface FileExplorerPanelProps {
   onDropFromOpposite?: (entries: FileEntry[]) => void;
 }
 
+function isEntryHidden(entry: FileEntry): boolean {
+  return Boolean(entry.is_hidden || entry.name.startsWith("."));
+}
+
 function formatModified(raw: string | null): string {
   if (!raw) return "—";
   const d = new Date(raw);
@@ -80,6 +86,7 @@ export function FileExplorerPanel({
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [showTree, setShowTree] = useState(true);
+  const [showHidden, setShowHidden] = useState(false);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -95,7 +102,7 @@ export function FileExplorerPanel({
   }, [path]);
 
   const sortedEntries = useMemo(() => {
-    const copy = [...entries];
+    const copy = showHidden ? [...entries] : entries.filter((e) => !isEntryHidden(e));
     copy.sort((a, b) => {
       // Keep directories grouped first
       if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
@@ -117,7 +124,7 @@ export function FileExplorerPanel({
       return sortDir === "asc" ? cmp : -cmp;
     });
     return copy;
-  }, [entries, sortKey, sortDir]);
+  }, [entries, showHidden, sortKey, sortDir]);
 
   const rowVirtualizer = useVirtualizer({
     count: sortedEntries.length,
@@ -325,6 +332,18 @@ export function FileExplorerPanel({
         </button>
         <button
           type="button"
+          title={showHidden ? t("workspace.hide_hidden") : t("workspace.show_hidden")}
+          onClick={() => setShowHidden((v) => !v)}
+          className={`p-1 rounded cursor-pointer shrink-0 transition-colors ${
+            showHidden
+              ? "bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400"
+              : "hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500"
+          }`}
+        >
+          {showHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
           disabled={disabled}
           title={t("workspace.parent_dir")}
           onClick={onParentDir}
@@ -362,6 +381,7 @@ export function FileExplorerPanel({
                   currentPath={path}
                   currentEntries={entries}
                   isRemote={isRemote}
+                  showHidden={showHidden}
                   disabled={disabled}
                   onNavigate={onNavigate}
                   onFetchSubdirs={onFetchSubdirs}
@@ -484,7 +504,11 @@ export function FileExplorerPanel({
                               : "hover:bg-zinc-100/80 dark:hover:bg-zinc-900/70 text-zinc-800 dark:text-zinc-200"
                           }`}
                         >
-                          <div className="flex items-center gap-2 min-w-0 pr-2">
+                          <div
+                            className={`flex items-center gap-2 min-w-0 pr-2 ${
+                              isEntryHidden(entry) ? "opacity-65" : ""
+                            }`}
+                          >
                             <FileIcon entry={entry} />
                             <span className="truncate">{entry.name}</span>
                           </div>

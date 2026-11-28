@@ -154,7 +154,14 @@
     "passive_mode": "Mode passif (PASV)",
     "accept_invalid_certs": "Accepter les certificats TLS auto-signés / non fiables",
     "connect_now": "Connecter maintenant",
-    "save_and_connect": "Enregistrer et connecter"
+    "save_and_connect": "Enregistrer et connecter",
+    "ssh_mode_remote": "Distant (SSH)",
+    "ssh_mode_local": "Local (Terminal)",
+    "local_shell": "Interpréteur de commandes (Shell)",
+    "shell_auto": "Automatique (Linux préféré : WSL → Git Bash → PowerShell)",
+    "shell_custom": "Chemin personnalisé...",
+    "shell_custom_placeholder": "Ex. C:\\Program Files\\Git\\bin\\bash.exe ou /bin/zsh",
+    "local_shell_hint": "S'exécute localement sur votre machine sans connexion réseau."
   },
   "portability": {
     "title": "Importer / Exporter la Configuration",
@@ -184,6 +191,7 @@
   },
   "settings": {
     "title": "Paramètres",
+    "tab_general": "Général",
     "appearance": "Apparence et Langue",
     "theme": "Thème",
     "theme_light": "Clair",
@@ -198,6 +206,11 @@
     "terminal_font_family": "Police (toute police monospace / Nerd Font installée)",
     "terminal_font_size": "Taille de police (px)",
     "terminal_copy_on_select": "Copier automatiquement le texte sélectionné dans le presse-papiers",
+    "terminal_theme": "Thème de couleurs du terminal",
+    "terminal_theme_custom": "Personnalisé...",
+    "terminal_bg_color": "Couleur d'arrière-plan",
+    "terminal_fg_color": "Couleur du texte",
+    "terminal_cursor_color": "Couleur du curseur",
     "security": "Sécurité du Coffre-fort",
     "current_mode": "Mode actuel",
     "migrate_to_a": "Activer le Mot de passe principal (Mode A)",
@@ -269,6 +282,8 @@
     "props_octal": "Mode octal",
     "edit_path_tooltip": "Modifier le chemin directement",
     "toggle_tree": "Afficher/Masquer l'arborescence",
+    "show_hidden": "Afficher les fichiers et dossiers cachés",
+    "hide_hidden": "Masquer les fichiers et dossiers cachés",
     "ctx_upload": "Envoyer vers le serveur distant",
     "ctx_download": "Télécharger en local",
     "drop_to_upload": "Déposez ici des fichiers ou dossiers pour envoyer",
@@ -364,6 +379,7 @@
     "sc_local": "Afficher/Masquer l'explorateur local",
     "sc_console": "Afficher/Masquer la console / journal",
     "sc_queue": "Afficher/Masquer la file de transfert",
+    "sc_switch_tabs": "Changer d'onglet ouvert",
     "sc_terminal_cp": "Copier / Coller dans le terminal SSH"
   }
 }

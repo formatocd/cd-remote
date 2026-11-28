@@ -27,6 +27,10 @@ const DEFAULT_CONFIG: AppConfig = {
   terminal_font_family: "Cascadia Code, Consolas, ui-monospace, monospace",
   terminal_font_size: 13,
   terminal_copy_on_select: true,
+  terminal_theme: "dark",
+  terminal_bg_color: "#09090b",
+  terminal_fg_color: "#e4e4e7",
+  terminal_cursor_color: "#818cf8",
 };
 
 export type SplitDirection = "none" | "horizontal" | "vertical";
@@ -165,7 +169,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   closeTab: (tabId) => {
     const targetTab = get().tabs.find((t) => t.tabId === tabId);
-    if (targetTab?.session.protocol === "ssh") {
+    if (
+      targetTab?.session.protocol === "ssh" ||
+      targetTab?.session.protocol === "local_shell"
+    ) {
       api.sshDisconnect(tabId).catch(() => {});
       api.sshStopLog(tabId).catch(() => {});
     } else if (targetTab) {

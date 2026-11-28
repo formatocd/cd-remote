@@ -15,9 +15,14 @@ interface DirectoryTreePaneProps {
   currentPath: string;
   currentEntries: FileEntry[];
   isRemote: boolean;
+  showHidden: boolean;
   disabled?: boolean;
   onNavigate: (path: string) => void;
   onFetchSubdirs: (path: string) => Promise<FileEntry[]>;
+}
+
+function isEntryHidden(entry: FileEntry): boolean {
+  return Boolean(entry.is_hidden || entry.name.startsWith("."));
 }
 
 function normalizePath(p: string, isRemote: boolean): string {
@@ -88,6 +93,7 @@ export function DirectoryTreePane({
   currentPath,
   currentEntries,
   isRemote,
+  showHidden,
   disabled = false,
   onNavigate,
   onFetchSubdirs,
@@ -228,12 +234,22 @@ export function DirectoryTreePane({
   };
 
   const normCurrent = normalizePath(currentPath, isRemote);
+  const activeAncestors = new Set(getAncestors(normCurrent, isRemote));
 
-  const renderNode = (nodePath: string, label: string, depth: number, isRoot = false) => {
+  const renderNode = (
+    nodePath: string,
+    label: string,
+    depth: number,
+    isRoot = false,
+    isHiddenNode = false
+  ) => {
     const isOpen = expanded.has(nodePath);
     const isSelected = normCurrent === nodePath;
     const isLoading = loadingPaths.has(nodePath);
-    const children = childrenMap[nodePath];
+    const rawChildren = childrenMap[nodePath];
+    const children = rawChildren?.filter(
+      (child) => showHidden || !isEntryHidden(child) || activeAncestors.has(child.path)
+    );
     const knownEmpty = children !== undefined && children.length === 0;
 
     return (
@@ -247,7 +263,7 @@ export function DirectoryTreePane({
             isSelected
               ? "bg-indigo-100 dark:bg-indigo-900/50 text-indigo-950 dark:text-indigo-50 font-medium"
               : "hover:bg-zinc-100 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300"
-          }`}
+          } ${isHiddenNode ? "opacity-65" : ""}`}
         >
           <span
             onClick={(e) => {
@@ -283,7 +299,9 @@ export function DirectoryTreePane({
 
         {isOpen &&
           children &&
-          children.map((child) => renderNode(child.path, child.name, depth + 1, false))}
+          children.map((child) =>
+            renderNode(child.path, child.name, depth + 1, false, isEntryHidden(child))
+          )}
       </div>
     );
   };

@@ -154,7 +154,14 @@
     "passive_mode": "Passive mode (PASV)",
     "accept_invalid_certs": "Accept self-signed / untrusted TLS certificates",
     "connect_now": "Connect now",
-    "save_and_connect": "Save & connect"
+    "save_and_connect": "Save & connect",
+    "ssh_mode_remote": "Remote (SSH)",
+    "ssh_mode_local": "Local (Terminal)",
+    "local_shell": "Shell",
+    "shell_auto": "Automatic (Linux preferred: WSL → Git Bash → PowerShell)",
+    "shell_custom": "Custom path...",
+    "shell_custom_placeholder": "e.g. C:\\Program Files\\Git\\bin\\bash.exe or /bin/zsh",
+    "local_shell_hint": "Runs locally on this machine without a network connection."
   },
   "portability": {
     "title": "Import / Export Configuration",
@@ -184,6 +191,7 @@
   },
   "settings": {
     "title": "Settings",
+    "tab_general": "General",
     "appearance": "Appearance & Language",
     "theme": "Theme",
     "theme_light": "Light",
@@ -198,6 +206,11 @@
     "terminal_font_family": "Font family (any installed monospace/Nerd font)",
     "terminal_font_size": "Font size (px)",
     "terminal_copy_on_select": "Automatically copy selected text to clipboard",
+    "terminal_theme": "Terminal color scheme",
+    "terminal_theme_custom": "Custom...",
+    "terminal_bg_color": "Background color",
+    "terminal_fg_color": "Text color",
+    "terminal_cursor_color": "Cursor color",
     "security": "Vault Security",
     "current_mode": "Current mode",
     "migrate_to_a": "Enable Master Password (Mode A)",
@@ -269,6 +282,8 @@
     "props_octal": "Octal mode",
     "edit_path_tooltip": "Edit path directly",
     "toggle_tree": "Toggle directory tree",
+    "show_hidden": "Show hidden files and folders",
+    "hide_hidden": "Hide hidden files and folders",
     "ctx_upload": "Upload to remote",
     "ctx_download": "Download to local",
     "drop_to_upload": "Drop files or folders here to upload",
@@ -364,6 +379,7 @@
     "sc_local": "Toggle local explorer",
     "sc_console": "Toggle console / log",
     "sc_queue": "Toggle transfer queue",
+    "sc_switch_tabs": "Switch between open tabs",
     "sc_terminal_cp": "Copy / Paste in SSH terminal"
   }
 }

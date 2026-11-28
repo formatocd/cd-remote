@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { listen } from "@tauri-apps/api/event";
@@ -10,6 +10,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Plug, Unplug, Trash2, FileText, Square, AlertTriangle } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
+import { resolveTerminalTheme } from "../utils/terminalThemes";
 import { HostKeyModal } from "./HostKeyModal";
 import { AuthPromptModal } from "./AuthPromptModal";
 import {
@@ -26,36 +27,6 @@ interface SshTerminalWorkspaceProps {
 }
 
 type ConnectionState = "idle" | "connecting" | "connected" | "disconnected" | "error";
-
-const DARK_THEME = {
-  background: "#09090b",
-  foreground: "#e4e4e7",
-  cursor: "#818cf8",
-  selectionBackground: "rgba(99, 102, 241, 0.35)",
-  black: "#18181b",
-  red: "#f87171",
-  green: "#4ade80",
-  yellow: "#facc15",
-  blue: "#60a5fa",
-  magenta: "#c084fc",
-  cyan: "#22d3ee",
-  white: "#e4e4e7",
-};
-
-const LIGHT_THEME = {
-  background: "#ffffff",
-  foreground: "#18181b",
-  cursor: "#4f46e5",
-  selectionBackground: "rgba(79, 70, 229, 0.22)",
-  black: "#18181b",
-  red: "#dc2626",
-  green: "#16a34a",
-  yellow: "#ca8a04",
-  blue: "#2563eb",
-  magenta: "#9333ea",
-  cyan: "#0891b2",
-  white: "#f4f4f5",
-};
 
 function base64ToBytes(b64: string): Uint8Array {
   const binary = atob(b64);
@@ -76,6 +47,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     }))
   );
   const { session, tabId, transientAuth } = tab;
+  const isLocalShell = session.protocol === "local_shell";
 
   const [connState, setConnState] = useState<ConnectionState>("idle");
   const [connError, setConnError] = useState<string | null>(null);
@@ -165,10 +137,21 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     ? credentials.find((c) => c.id === session.credential_id) ?? null
     : null;
 
-  const isDarkTheme = () =>
-    config.theme === "dark" ||
-    (config.theme === "system" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const activeTerminalTheme = useMemo(
+    () =>
+      resolveTerminalTheme({
+        terminal_theme: config.terminal_theme,
+        terminal_bg_color: config.terminal_bg_color,
+        terminal_fg_color: config.terminal_fg_color,
+        terminal_cursor_color: config.terminal_cursor_color,
+      }),
+    [
+      config.terminal_theme,
+      config.terminal_bg_color,
+      config.terminal_fg_color,
+      config.terminal_cursor_color,
+    ]
+  );
 
   const connect = useCallback(
     async (opts?: {
@@ -192,6 +175,19 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
       const authToUse = opts?.overrideAuth ?? runtimeAuth;
       try {
+        if (isLocalShell) {
+          await api.localShellConnect({
+            tab_id: tabId,
+            shell: session.host || "auto",
+            initial_dir: session.local_initial_path || null,
+            cols: term?.cols ?? 100,
+            rows: term?.rows ?? 30,
+          });
+          setConnState("connected");
+          term?.focus();
+          return;
+        }
+
         const res = await api.sshConnect({
           tab_id: tabId,
           host: session.host,
@@ -226,7 +222,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
         term?.writeln(`\x1b[90m${t("workspace.ssh_disconnected_hint")}\x1b[0m`);
       }
     },
-    [tabId, session, runtimeAuth, t]
+    [tabId, session, runtimeAuth, isLocalShell, t]
   );
 
   useEffect(() => {
@@ -249,7 +245,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       fontFamily:
         config.terminal_font_family ||
         'Cascadia Code, Consolas, ui-monospace, monospace',
-      theme: isDarkTheme() ? DARK_THEME : LIGHT_THEME,
+      theme: activeTerminalTheme,
       scrollback: 5000,
     });
     const fit = new FitAddon();
@@ -269,8 +265,11 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     term.open(container);
     fit.fit();
 
-    // Ctrl+Shift+C / Ctrl+Shift+V copy & paste
+    // Ctrl+Tab (let app switch tabs) & Ctrl+Shift+C / Ctrl+Shift+V copy & paste
     term.attachCustomKeyEventHandler((ev) => {
+      if (ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key === "Tab") {
+        return false;
+      }
       if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey) {
         if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
           navigator.clipboard.writeText(term.getSelection()).catch(() => {});
@@ -338,9 +337,15 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     fitRef.current = fit;
 
     const connectTimer = window.setTimeout(() => {
-      term.writeln(
-        `\x1b[90mConnecting to ssh://${session.host}:${session.port}...\x1b[0m`
-      );
+      if (isLocalShell) {
+        term.writeln(
+          `\x1b[90mStarting local terminal (${session.host || "auto"})...\x1b[0m`
+        );
+      } else {
+        term.writeln(
+          `\x1b[90mConnecting to ssh://${session.host}:${session.port}...\x1b[0m`
+        );
+      }
       connect();
     }, 0);
 
@@ -375,22 +380,13 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     }
   }, [isActive, tabId]);
 
-  // Sync terminal colors & font when settings or OS theme change
+  // Sync terminal colors & font when terminal settings change (independent of app theme)
   useEffect(() => {
     const term = termRef.current;
     const fit = fitRef.current;
     if (!term) return;
 
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const applyTheme = () => {
-      const dark =
-        config.theme === "dark" || (config.theme === "system" && media.matches);
-      term.options.theme = dark ? DARK_THEME : LIGHT_THEME;
-    };
-
-    applyTheme();
-    media.addEventListener("change", applyTheme);
-
+    term.options.theme = activeTerminalTheme;
     term.options.fontFamily =
       config.terminal_font_family ||
       "Cascadia Code, Consolas, ui-monospace, monospace";
@@ -405,11 +401,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
         }
       });
     }
-
-    return () => {
-      media.removeEventListener("change", applyTheme);
-    };
-  }, [config.theme, config.terminal_font_family, config.terminal_font_size, tabId]);
+  }, [activeTerminalTheme, config.terminal_font_family, config.terminal_font_size, tabId]);
 
   // Listen to backend SSH output & close events
   useEffect(() => {
@@ -464,7 +456,9 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
             }`}
           />
           <span className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300 truncate">
-            ssh://{session.host}:{session.port}
+            {isLocalShell
+              ? `local://${session.host || "auto"}`
+              : `ssh://${session.host}:${session.port}`}
           </span>
           <span className="text-[11px] text-zinc-500">
             •{" "}
@@ -541,7 +535,8 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       {/* Terminal Canvas */}
       <div
         ref={containerRef}
-        className="flex-1 min-h-0 w-full p-2 bg-white dark:bg-zinc-950 overflow-hidden"
+        style={{ backgroundColor: activeTerminalTheme.background }}
+        className="flex-1 min-h-0 w-full p-2 overflow-hidden"
       />
 
       {hostKeyPrompt && (

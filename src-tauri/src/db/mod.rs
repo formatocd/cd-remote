@@ -209,6 +209,26 @@ pub fn load_app_config(conn: &Connection) -> AppResult<AppConfig> {
     if let Some(v) = get_config_value(conn, "terminal_copy_on_select")? {
         cfg.terminal_copy_on_select = v == "true";
     }
+    if let Some(v) = get_config_value(conn, "terminal_theme")? {
+        if !v.trim().is_empty() {
+            cfg.terminal_theme = v;
+        }
+    }
+    if let Some(v) = get_config_value(conn, "terminal_bg_color")? {
+        if !v.trim().is_empty() {
+            cfg.terminal_bg_color = v;
+        }
+    }
+    if let Some(v) = get_config_value(conn, "terminal_fg_color")? {
+        if !v.trim().is_empty() {
+            cfg.terminal_fg_color = v;
+        }
+    }
+    if let Some(v) = get_config_value(conn, "terminal_cursor_color")? {
+        if !v.trim().is_empty() {
+            cfg.terminal_cursor_color = v;
+        }
+    }
     Ok(cfg)
 }
 
@@ -253,6 +273,10 @@ pub fn save_app_config(conn: &Connection, cfg: &AppConfig) -> AppResult<()> {
         "terminal_copy_on_select",
         &cfg.terminal_copy_on_select.to_string(),
     )?;
+    set_config_value(conn, "terminal_theme", &cfg.terminal_theme)?;
+    set_config_value(conn, "terminal_bg_color", &cfg.terminal_bg_color)?;
+    set_config_value(conn, "terminal_fg_color", &cfg.terminal_fg_color)?;
+    set_config_value(conn, "terminal_cursor_color", &cfg.terminal_cursor_color)?;
     Ok(())
 }
 

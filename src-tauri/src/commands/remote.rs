@@ -18,9 +18,10 @@ pub async fn connect_session(
     state: State<'_, AppState>,
     request: ConnectRequest,
 ) -> AppResult<ConnectResponse> {
-    if request.protocol == Protocol::Ssh {
+    let _ = state.get_master_key()?;
+    if matches!(request.protocol, Protocol::Ssh | Protocol::LocalShell) {
         return Err(AppError::Validation(
-            "Use ssh_connect for SSH terminal sessions.".into(),
+            "Use ssh_connect or local_shell_connect for terminal sessions.".into(),
         ));
     }
     if request.host.trim().is_empty() {
@@ -103,7 +104,7 @@ pub async fn connect_session(
                 }
             }
         }
-        Protocol::Ssh => unreachable!(),
+        Protocol::Ssh | Protocol::LocalShell => unreachable!(),
     };
 
     let current_dir = match request
@@ -250,18 +251,14 @@ pub async fn send_raw_command(
 
 #[tauri::command]
 pub fn list_known_hosts(state: State<'_, AppState>) -> AppResult<Vec<KnownHost>> {
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let _ = state.get_master_key()?;
+    let conn = state.db_lock()?;
     db::list_known_hosts(&conn)
 }
 
 #[tauri::command]
 pub fn delete_known_host(state: State<'_, AppState>, id: String) -> AppResult<()> {
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let _ = state.get_master_key()?;
+    let conn = state.db_lock()?;
     db::delete_known_host(&conn, &id)
 }
