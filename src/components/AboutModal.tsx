@@ -74,7 +74,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
               <a
                 href="https://github.com/formatocd/cd-remote"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-mono"
               >
                 formatocd/cd-remote

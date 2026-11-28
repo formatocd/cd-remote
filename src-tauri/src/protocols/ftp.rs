@@ -333,6 +333,7 @@ impl FileTransferClient for FtpClient {
     }
 
     async fn stat(&mut self, path: &str) -> AppResult<FileEntry> {
+        validate_ftp_arg(path)?;
         let size = self.stream.size(path).await.unwrap_or(0) as u64;
         let modified = self
             .stream
@@ -362,6 +363,7 @@ impl FileTransferClient for FtpClient {
     }
 
     async fn exists_info(&mut self, path: &str) -> AppResult<Option<ExistingFileInfo>> {
+        validate_ftp_arg(path)?;
         let _ = self.stream.transfer_type(FileType::Binary).await;
         match self.stream.size(path).await {
             Ok(size) => {
@@ -387,6 +389,7 @@ impl FileTransferClient for FtpClient {
         offset: u64,
         control: TransferControl,
     ) -> AppResult<TransferOutcome> {
+        validate_ftp_arg(remote_path)?;
         self.stream
             .transfer_type(FileType::Binary)
             .await
@@ -460,6 +463,7 @@ impl FileTransferClient for FtpClient {
         offset: u64,
         control: TransferControl,
     ) -> AppResult<TransferOutcome> {
+        validate_ftp_arg(remote_path)?;
         self.stream
             .transfer_type(FileType::Binary)
             .await
@@ -542,14 +546,14 @@ impl FileTransferClient for FtpClient {
             return Ok(String::new());
         }
         validate_ftp_arg(trimmed)?;
-        let logged = if trimmed
-            .get(..5)
-            .map(|p| p.eq_ignore_ascii_case("PASS "))
-            .unwrap_or(false)
+        let verb = trimmed.split_whitespace().next().unwrap_or("");
+        let logged = if verb.eq_ignore_ascii_case("PASS")
+            || verb.eq_ignore_ascii_case("ACCT")
+            || verb.eq_ignore_ascii_case("ADAT")
         {
-            "PASS ********"
+            format!("{} ********", verb.to_ascii_uppercase())
         } else {
-            trimmed
+            trimmed.to_string()
         };
         self.logger.command(logged);
         match self.stream.custom_command(trimmed, &[Status::CommandOk]).await {

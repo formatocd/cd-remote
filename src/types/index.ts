@@ -128,6 +128,7 @@ export interface ImportPreviewFolder {
   parent_id: string | null;
   name: string;
   sort_order: number;
+  icon_color?: string | null;
   conflict_id: string | null;
   action: ImportAction;
 }
@@ -157,6 +158,7 @@ export interface ImportPreviewSession {
   passive_mode: boolean;
   accept_invalid_certs: boolean;
   sort_order: number;
+  icon_color?: string | null;
   conflict_id: string | null;
   action: ImportAction;
 }

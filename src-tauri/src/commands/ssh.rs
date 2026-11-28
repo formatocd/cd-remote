@@ -12,8 +12,11 @@ use crate::protocols::ssh_terminal::{connect_ssh_terminal, SshCommand, SshConnec
 use crate::state::AppState;
 
 #[tauri::command]
-pub fn list_local_shells() -> Vec<LocalShellOption> {
-    detect_local_shells()
+pub async fn list_local_shells(state: State<'_, AppState>) -> AppResult<Vec<LocalShellOption>> {
+    let _ = state.get_master_key()?;
+    tokio::task::spawn_blocking(detect_local_shells)
+        .await
+        .map_err(|e| AppError::Protocol(format!("Failed to detect local shells: {e}")))
 }
 
 #[tauri::command]
@@ -22,22 +25,37 @@ pub async fn local_shell_connect(
     state: State<'_, AppState>,
     request: LocalShellConnectRequest,
 ) -> AppResult<ConnectResponse> {
+    let _ = state.get_master_key()?;
     let connect_gen = state.begin_tab_connect(&request.tab_id);
 
     if let Some(prev) = state.ssh_terminals.write().await.remove(&request.tab_id) {
         let _ = prev.tx.send(SshCommand::Close { silent: true });
     }
 
-    let handle = spawn_local_shell(
-        app,
-        request.tab_id.clone(),
-        &request.shell,
-        request.initial_dir.as_deref(),
-        request.cols.unwrap_or(100),
-        request.rows.unwrap_or(30),
-        state.ssh_terminals.clone(),
-        state.ssh_log_files.clone(),
-    )?;
+    let tab_id = request.tab_id.clone();
+    let shell = request.shell.clone();
+    let initial_dir = request.initial_dir.clone();
+    let cols = request.cols.unwrap_or(100);
+    let rows = request.rows.unwrap_or(30);
+    let terminals_map = state.ssh_terminals.clone();
+    let log_files = state.ssh_log_files.clone();
+    let tokio_handle = tokio::runtime::Handle::current();
+
+    let handle = tokio::task::spawn_blocking(move || {
+        spawn_local_shell(
+            app,
+            tab_id,
+            &shell,
+            initial_dir.as_deref(),
+            cols,
+            rows,
+            terminals_map,
+            log_files,
+            tokio_handle,
+        )
+    })
+    .await
+    .map_err(|e| AppError::Protocol(format!("Failed to spawn local shell task: {e}")))??;
 
     if !state.is_tab_generation_current(&request.tab_id, connect_gen) {
         let _ = handle.tx.send(SshCommand::Close { silent: true });
@@ -66,6 +84,7 @@ pub async fn ssh_connect(
     state: State<'_, AppState>,
     request: SshConnectRequest,
 ) -> AppResult<ConnectResponse> {
+    let _ = state.get_master_key()?;
     if request.host.trim().is_empty() {
         return Err(AppError::Validation("Host cannot be empty".into()));
     }
@@ -151,6 +170,7 @@ pub async fn ssh_connect(
 
 #[tauri::command]
 pub async fn ssh_write(state: State<'_, AppState>, tab_id: String, data: String) -> AppResult<()> {
+    let _ = state.get_master_key()?;
     let map = state.ssh_terminals.read().await;
     if let Some(handle) = map.get(&tab_id) {
         let _ = handle.tx.send(SshCommand::Write(data.into_bytes()));
@@ -165,6 +185,7 @@ pub async fn ssh_resize(
     cols: u32,
     rows: u32,
 ) -> AppResult<()> {
+    let _ = state.get_master_key()?;
     let map = state.ssh_terminals.read().await;
     if let Some(handle) = map.get(&tab_id) {
         let _ = handle.tx.send(SshCommand::Resize { cols, rows });
@@ -188,11 +209,37 @@ pub async fn ssh_start_log(
     tab_id: String,
     file_path: String,
 ) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    if !state.ssh_terminals.read().await.contains_key(&tab_id) {
+        return Err(AppError::NotConnected("No active terminal for tab".into()));
+    }
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Log file path cannot be empty".into()));
+    }
+    let target = std::path::Path::new(trimmed);
+    if let Ok(meta) = std::fs::symlink_metadata(target) {
+        if meta.file_type().is_symlink() {
+            return Err(AppError::Validation("Refusing to write log to a symbolic link".into()));
+        }
+    }
+    if let Ok(canon_data_dir) = std::fs::canonicalize(&state.app_data_dir) {
+        let check_dir = target
+            .parent()
+            .and_then(|p| std::fs::canonicalize(p).ok())
+            .unwrap_or_else(|| target.to_path_buf());
+        if check_dir.starts_with(&canon_data_dir) {
+            return Err(AppError::Validation(
+                "Refusing to write log inside application data directory".into(),
+            ));
+        }
+    }
+
     let mut opts = tokio::fs::OpenOptions::new();
     opts.create(true).write(true).truncate(true);
     #[cfg(unix)]
     opts.mode(0o600);
-    let file = opts.open(&file_path).await?;
+    let file = opts.open(target).await?;
     state
         .ssh_log_files
         .write()

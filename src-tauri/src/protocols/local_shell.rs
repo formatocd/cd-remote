@@ -176,7 +176,7 @@ pub fn detect_local_shells() -> Vec<LocalShellOption> {
     }
 }
 
-fn resolve_shell_command(shell_id: &str) -> (String, Vec<String>) {
+fn resolve_shell_command(shell_id: &str) -> AppResult<(String, Vec<String>)> {
     let trimmed = shell_id.trim();
 
     #[cfg(windows)]
@@ -190,32 +190,44 @@ fn resolve_shell_command(shell_id: &str) -> (String, Vec<String>) {
             {
                 return resolve_shell_command(&best.id);
             }
-            return ("powershell.exe".to_string(), vec!["-NoLogo".to_string()]);
+            return Ok(("powershell.exe".to_string(), vec!["-NoLogo".to_string()]));
         }
         if trimmed == "wsl" {
-            return ("wsl.exe".to_string(), Vec::new());
+            return Ok(("wsl.exe".to_string(), Vec::new()));
         }
         if let Some(distro) = trimmed.strip_prefix("wsl:") {
-            return (
+            let installed = detect_wsl_distros().unwrap_or_default();
+            if !installed.iter().any(|d| d == distro) {
+                return Err(AppError::Validation(format!(
+                    "WSL distribution '{distro}' is not installed"
+                )));
+            }
+            return Ok((
                 "wsl.exe".to_string(),
                 vec!["-d".to_string(), distro.to_string()],
-            );
+            ));
         }
         if trimmed == "git_bash" {
             let path = find_git_bash().unwrap_or_else(|| "bash.exe".to_string());
-            return (path, vec!["--login".to_string(), "-i".to_string()]);
+            return Ok((path, vec!["--login".to_string(), "-i".to_string()]));
         }
         if trimmed == "pwsh" {
             let path = find_pwsh().unwrap_or_else(|| "pwsh.exe".to_string());
-            return (path, vec!["-NoLogo".to_string()]);
+            return Ok((path, vec!["-NoLogo".to_string()]));
         }
         if trimmed == "powershell" {
-            return ("powershell.exe".to_string(), vec!["-NoLogo".to_string()]);
+            return Ok(("powershell.exe".to_string(), vec!["-NoLogo".to_string()]));
         }
         if trimmed == "cmd" {
-            return ("cmd.exe".to_string(), Vec::new());
+            return Ok(("cmd.exe".to_string(), Vec::new()));
         }
-        (trimmed.to_string(), Vec::new())
+        let custom_path = Path::new(trimmed);
+        if !custom_path.is_absolute() || !custom_path.is_file() {
+            return Err(AppError::Validation(
+                "Custom shell must be an absolute path to an existing executable".into(),
+            ));
+        }
+        Ok((trimmed.to_string(), Vec::new()))
     }
 
     #[cfg(not(windows))]
@@ -223,15 +235,21 @@ fn resolve_shell_command(shell_id: &str) -> (String, Vec<String>) {
         if trimmed.is_empty() || trimmed == "auto" {
             if let Ok(env_shell) = std::env::var("SHELL") {
                 if !env_shell.trim().is_empty() && Path::new(env_shell.trim()).is_file() {
-                    return (env_shell.trim().to_string(), vec!["-l".to_string()]);
+                    return Ok((env_shell.trim().to_string(), vec!["-l".to_string()]));
                 }
             }
             if Path::new("/bin/bash").is_file() {
-                return ("/bin/bash".to_string(), vec!["-l".to_string()]);
+                return Ok(("/bin/bash".to_string(), vec!["-l".to_string()]));
             }
-            return ("/bin/sh".to_string(), Vec::new());
+            return Ok(("/bin/sh".to_string(), Vec::new()));
         }
-        (trimmed.to_string(), Vec::new())
+        let custom_path = Path::new(trimmed);
+        if !custom_path.is_absolute() || !custom_path.is_file() {
+            return Err(AppError::Validation(
+                "Custom shell must be an absolute path to an existing executable".into(),
+            ));
+        }
+        Ok((trimmed.to_string(), Vec::new()))
     }
 }
 
@@ -244,8 +262,9 @@ pub fn spawn_local_shell(
     rows: u32,
     terminals_map: Arc<AsyncRwLock<HashMap<String, SshTerminalHandle>>>,
     log_files: Arc<AsyncRwLock<HashMap<String, SharedLogFile>>>,
+    tokio_handle: tokio::runtime::Handle,
 ) -> AppResult<SshTerminalHandle> {
-    let (program, args) = resolve_shell_command(shell_id);
+    let (program, args) = resolve_shell_command(shell_id)?;
     let pty_system = native_pty_system();
 
     let pair = pty_system
@@ -265,6 +284,12 @@ pub fn spawn_local_shell(
     cmd.env("COLORTERM", "truecolor");
 
     if let Some(dir) = initial_dir.map(str::trim).filter(|d| !d.is_empty()) {
+        // Reject UNC paths to avoid unintended outbound SMB/NTLM connections
+        if dir.starts_with(r"\\") || dir.starts_with("//") {
+            return Err(AppError::Validation(
+                "Network UNC paths are not allowed as local shell initial directory".into(),
+            ));
+        }
         if Path::new(dir).is_dir() {
             cmd.cwd(dir);
         }
@@ -291,8 +316,8 @@ pub fn spawn_local_shell(
     let master = pair.master;
 
     let (tx, mut rx) = mpsc::unbounded_channel::<SshCommand>();
+    let tx_identity = tx.clone();
     let silent_close = Arc::new(AtomicBool::new(false));
-    let tokio_handle = tokio::runtime::Handle::current();
 
     // Blocking reader thread: streams PTY output to frontend & active log file
     let reader_app = app.clone();
@@ -300,7 +325,7 @@ pub fn spawn_local_shell(
     let reader_terminals = terminals_map.clone();
     let reader_logs = log_files.clone();
     let reader_silent = silent_close.clone();
-    let reader_rt = tokio_handle.clone();
+    let reader_rt = tokio_handle;
 
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
@@ -316,11 +341,18 @@ pub fn spawn_local_shell(
                             data_b64: B64.encode(&chunk),
                         },
                     );
-                    let logs = reader_logs.clone();
-                    let tid = reader_tab_id.clone();
-                    reader_rt.spawn(async move {
-                        write_to_log_if_active(&logs, &tid, &chunk).await;
-                    });
+                    // Only enter async log path when a log file is actually active for this tab
+                    let has_log = reader_logs
+                        .try_read()
+                        .map(|g| g.contains_key(&reader_tab_id))
+                        .unwrap_or(true);
+                    if has_log {
+                        reader_rt.block_on(write_to_log_if_active(
+                            &reader_logs,
+                            &reader_tab_id,
+                            &chunk,
+                        ));
+                    }
                 }
                 Err(_) => break,
             }
@@ -334,10 +366,15 @@ pub fn spawn_local_shell(
                     reason: "Local shell exited".into(),
                 },
             );
-            let terms = reader_terminals.clone();
-            let tid = reader_tab_id.clone();
-            reader_rt.spawn(async move {
-                terms.write().await.remove(&tid);
+            reader_rt.block_on(async {
+                let mut terms = reader_terminals.write().await;
+                if let Some(current) = terms.get(&reader_tab_id) {
+                    if current.tx.same_channel(&tx_identity) {
+                        terms.remove(&reader_tab_id);
+                    }
+                }
+                drop(terms);
+                reader_logs.write().await.remove(&reader_tab_id);
             });
         }
     });
@@ -370,6 +407,7 @@ pub fn spawn_local_shell(
             }
         }
         let _ = child.kill();
+        let _ = child.wait();
         drop(writer);
         drop(master);
     });

@@ -180,9 +180,10 @@ impl AppState {
 
     pub fn list_known_hosts_for(&self, host: &str, port: u16) -> AppResult<Vec<KnownHost>> {
         let conn = self.db_lock()?;
+        let norm_host = host.trim().to_ascii_lowercase();
         Ok(db::list_known_hosts(&conn)?
             .into_iter()
-            .filter(|kh| kh.host == host && kh.port == port)
+            .filter(|kh| kh.host.trim().to_ascii_lowercase() == norm_host && kh.port == port)
             .collect())
     }
 
@@ -194,10 +195,11 @@ impl AppState {
         fingerprint: &str,
     ) -> AppResult<()> {
         let conn = self.db_lock()?;
+        let norm_host = host.trim().to_ascii_lowercase();
         db::upsert_known_host(
             &conn,
             &Uuid::new_v4().to_string(),
-            host,
+            &norm_host,
             port,
             key_type,
             fingerprint,

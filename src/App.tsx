@@ -780,7 +780,11 @@ export function App() {
                     {isTerminalProtocol(tab.session.protocol) ? (
                       <SshTerminalWorkspace tab={tab} isActive={isVisible} />
                     ) : (
-                      <SessionWorkspace tab={tab} isActive={isVisible} />
+                      <SessionWorkspace
+                        tab={tab}
+                        isActive={isVisible}
+                        isFocused={!isSplit || isFocused}
+                      />
                     )}
                   </div>
                 );
