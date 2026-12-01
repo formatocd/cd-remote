@@ -289,6 +289,7 @@
     "drop_to_upload": "Drop files or folders here to upload",
     "drop_to_download": "Drop files or folders here to download",
     "open_ssh_here": "Open SSH Terminal",
+    "open_sftp_here": "Open SFTP",
     "ssh_disconnected_hint": "Press [R] to reconnect or [Enter] to close tab...",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Logging",

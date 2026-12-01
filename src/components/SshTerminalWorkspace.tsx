@@ -7,7 +7,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
-import { Plug, Unplug, Trash2, FileText, Square, AlertTriangle } from "lucide-react";
+import { Plug, Unplug, Trash2, FileText, Square, AlertTriangle, FolderTree } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { resolveTerminalTheme } from "../utils/terminalThemes";
@@ -37,13 +37,36 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+function parseOsc7Path(data: string): string | null {
+  // Expected format: file://hostname/path/to/dir (percent-encoded)
+  try {
+    const url = new URL(data);
+    if (url.protocol !== "file:") return null;
+    const decoded = decodeURIComponent(url.pathname);
+    return decoded.startsWith("/") ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseTitlePath(title: string): string | null | undefined {
+  // Common Linux shell title formats: "user@host: /abs/path" or "user@host: ~"
+  const match = title.match(/^[^:\r\n]+:\s*(.+)$/);
+  if (!match) return undefined;
+  const candidate = match[1].trim();
+  if (candidate.startsWith("/")) return candidate;
+  if (candidate === "~") return null;
+  return undefined;
+}
+
 export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProps) {
   const { t } = useTranslation();
-  const { config, credentials, closeTab } = useAppStore(
+  const { config, credentials, closeTab, openSessionTab } = useAppStore(
     useShallow((s) => ({
       config: s.config,
       credentials: s.credentials,
       closeTab: s.closeTab,
+      openSessionTab: s.openSessionTab,
     }))
   );
   const { session, tabId, transientAuth } = tab;
@@ -69,6 +92,8 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const closeTabRef = useRef<() => void>(() => {});
   const copyOnSelectRef = useRef<boolean>(config.terminal_copy_on_select);
   const handlePasteTextRef = useRef<(text: string) => void>(() => {});
+  const remoteCwdRef = useRef<string | null>(null);
+  const hasOsc7Ref = useRef<boolean>(false);
 
   const handlePasteText = useCallback(
     (text: string) => {
@@ -162,6 +187,8 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       setConnError(null);
       setHostKeyPrompt(null);
       setShowAuthPrompt(false);
+      remoteCwdRef.current = null;
+      hasOsc7Ref.current = false;
 
       const term = termRef.current;
       const fit = fitRef.current;
@@ -309,6 +336,27 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       }
     });
 
+    const osc7Disposable = isLocalShell
+      ? null
+      : term.parser.registerOscHandler(7, (data) => {
+          const parsed = parseOsc7Path(data);
+          if (parsed) {
+            hasOsc7Ref.current = true;
+            remoteCwdRef.current = parsed;
+          }
+          return false;
+        });
+
+    const titleDisposable = isLocalShell
+      ? null
+      : term.onTitleChange((title) => {
+          if (hasOsc7Ref.current) return;
+          const parsed = parseTitlePath(title);
+          if (parsed !== undefined) {
+            remoteCwdRef.current = parsed;
+          }
+        });
+
     const dataDisposable = term.onData((data) => {
       if (connStateRef.current === "disconnected" || connStateRef.current === "error") {
         if (data === "r" || data === "R") {
@@ -354,6 +402,8 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       container.removeEventListener("paste", onDomPaste, true);
       resizeObserver.disconnect();
       selectionDisposable.dispose();
+      osc7Disposable?.dispose();
+      titleDisposable?.dispose();
       dataDisposable.dispose();
       term.dispose();
       termRef.current = null;
@@ -473,6 +523,29 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {!isLocalShell && connState === "connected" && (
+            <button
+              type="button"
+              onClick={() => {
+                const baseName = session.name.replace(/\s*\(SSH\)$/, "");
+                openSessionTab(
+                  {
+                    ...session,
+                    id: `sftp-from-${session.id}`,
+                    name: `${baseName} (SFTP)`,
+                    protocol: "sftp",
+                    remote_initial_path:
+                      remoteCwdRef.current ?? session.remote_initial_path,
+                  },
+                  runtimeAuth ?? undefined
+                );
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 cursor-pointer"
+            >
+              <FolderTree className="w-3.5 h-3.5" />
+              {t("workspace.open_sftp_here")}
+            </button>
+          )}
           <button
             type="button"
             title={

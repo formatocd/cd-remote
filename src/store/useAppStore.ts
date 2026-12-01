@@ -143,7 +143,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   openSessionTab: (session, transientAuth) => {
     const tabId = crypto.randomUUID();
     const isSaved =
-      !session.id.startsWith("quick-") && !session.id.startsWith("ssh-from-");
+      !session.id.startsWith("quick-") &&
+      !session.id.startsWith("ssh-from-") &&
+      !session.id.startsWith("sftp-from-");
     const nowIso = new Date().toISOString();
 
     set((state) => {

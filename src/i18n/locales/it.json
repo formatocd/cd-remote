@@ -289,6 +289,7 @@
     "drop_to_upload": "Trascina qui file o cartelle per caricare",
     "drop_to_download": "Trascina qui file o cartelle per scaricare",
     "open_ssh_here": "Apri terminale SSH",
+    "open_sftp_here": "Apri SFTP",
     "ssh_disconnected_hint": "Premi [R] per riconnetterti o [Invio] per chiudere la scheda...",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Registrazione",

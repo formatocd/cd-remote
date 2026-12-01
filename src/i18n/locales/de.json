@@ -289,6 +289,7 @@
     "drop_to_upload": "Dateien oder Ordner zum Hochladen hier ablegen",
     "drop_to_download": "Dateien oder Ordner zum Herunterladen hier ablegen",
     "open_ssh_here": "SSH-Terminal öffnen",
+    "open_sftp_here": "SFTP öffnen",
     "ssh_disconnected_hint": "Drücke [R] zum erneuten Verbinden oder [Enter] zum Schließen des Tabs...",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Aufnahme",
