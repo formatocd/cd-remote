@@ -34,6 +34,13 @@ const DEFAULT_CONFIG: AppConfig = {
 };
 
 export type SplitDirection = "none" | "horizontal" | "vertical";
+export type SidebarMode = "sessions" | "sftp";
+
+export interface SshTabRuntimeState {
+  connected: boolean;
+  remoteCwd: string | null;
+  runtimeAuth: TransientAuth | null;
+}
 
 export interface SessionLogEntry extends SessionLogEvent {
   id: number;
@@ -51,6 +58,9 @@ interface AppStoreState {
   secondaryTabId: string | null;
   splitDirection: SplitDirection;
   focusedPane: 1 | 2;
+  sidebarMode: SidebarMode;
+  sshRuntimeState: Record<string, SshTabRuntimeState>;
+  sftpSidebarTabs: Record<string, boolean>;
   sessionLogs: Record<string, SessionLogEntry[]>;
   transfers: TransferItem[];
   conflictQueue: ConflictPromptEvent[];
@@ -67,6 +77,11 @@ interface AppStoreState {
   reorderTabs: (sourceTabId: string, targetTabId: string, position: "before" | "after") => void;
   setSplitDirection: (dir: SplitDirection) => void;
   setFocusedPane: (pane: 1 | 2) => void;
+  setSidebarMode: (mode: SidebarMode) => void;
+  setSshRuntimeState: (tabId: string, patch: Partial<SshTabRuntimeState>) => void;
+  openSftpSidebarForTab: (tabId: string) => void;
+  toggleSftpSidebarForTab: (tabId: string) => void;
+  closeSftpSidebarForTab: (tabId: string) => void;
   appendSessionLog: (event: SessionLogEvent) => void;
   clearSessionLogs: (tabId: string) => void;
   setTransfers: (items: TransferItem[]) => void;
@@ -89,6 +104,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   secondaryTabId: null,
   splitDirection: "none",
   focusedPane: 1,
+  sidebarMode: "sessions",
+  sshRuntimeState: {},
+  sftpSidebarTabs: {},
   sessionLogs: {},
   transfers: [],
   conflictQueue: [],
@@ -177,6 +195,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     ) {
       api.sshDisconnect(tabId).catch(() => {});
       api.sshStopLog(tabId).catch(() => {});
+      if (get().sftpSidebarTabs[tabId]) {
+        api.disconnectSession(`${tabId}:sftp`).catch(() => {});
+      }
     } else if (targetTab) {
       api.disconnectSession(tabId).catch(() => {});
     }
@@ -220,13 +241,20 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
       const nextLogs = { ...state.sessionLogs };
       delete nextLogs[tabId];
+      const nextSshRuntime = { ...state.sshRuntimeState };
+      delete nextSshRuntime[tabId];
+      const nextSftpTabs = { ...state.sftpSidebarTabs };
+      delete nextSftpTabs[tabId];
       return {
         tabs: nextTabs,
         activeTabId: nextActive,
         secondaryTabId: nextSecondary,
         splitDirection: nextSplit,
         focusedPane: nextFocused,
+        sidebarMode: nextTabs.length === 0 ? "sessions" : state.sidebarMode,
         sessionLogs: nextLogs,
+        sshRuntimeState: nextSshRuntime,
+        sftpSidebarTabs: nextSftpTabs,
       };
     });
   },
@@ -285,6 +313,60 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     }),
 
   setFocusedPane: (pane) => set({ focusedPane: pane }),
+
+  setSidebarMode: (mode) => set({ sidebarMode: mode }),
+
+  setSshRuntimeState: (tabId, patch) =>
+    set((state) => {
+      const prev = state.sshRuntimeState[tabId] ?? {
+        connected: false,
+        remoteCwd: null,
+        runtimeAuth: null,
+      };
+      return {
+        sshRuntimeState: {
+          ...state.sshRuntimeState,
+          [tabId]: { ...prev, ...patch },
+        },
+      };
+    }),
+
+  openSftpSidebarForTab: (tabId) => {
+    set((state) => ({
+      sidebarMode: "sftp",
+      sftpSidebarTabs: { ...state.sftpSidebarTabs, [tabId]: true },
+    }));
+    if (!get().config.ui_show_sidebar) {
+      get()
+        .updateConfig({ ui_show_sidebar: true })
+        .catch(() => {});
+    }
+  },
+
+  toggleSftpSidebarForTab: (tabId) => {
+    const state = get();
+    const isShowingThisSftp =
+      state.config.ui_show_sidebar &&
+      state.sidebarMode === "sftp" &&
+      Boolean(state.sftpSidebarTabs[tabId]);
+    if (isShowingThisSftp) {
+      set({ sidebarMode: "sessions" });
+    } else {
+      state.openSftpSidebarForTab(tabId);
+    }
+  },
+
+  closeSftpSidebarForTab: (tabId) => {
+    api.disconnectSession(`${tabId}:sftp`).catch(() => {});
+    set((state) => {
+      const next = { ...state.sftpSidebarTabs };
+      delete next[tabId];
+      return {
+        sftpSidebarTabs: next,
+        sidebarMode: "sessions",
+      };
+    });
+  },
 
   appendSessionLog: (event) => {
     const entry: SessionLogEntry = { ...event, id: nextLogEntryId++ };

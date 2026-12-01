@@ -7,7 +7,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
-import { Plug, Unplug, Trash2, FileText, Square, AlertTriangle, FolderTree } from "lucide-react";
+import { Plug, Unplug, Trash2, FileText, Square, AlertTriangle, FolderTree, PanelLeft } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { resolveTerminalTheme } from "../utils/terminalThemes";
@@ -49,24 +49,50 @@ function parseOsc7Path(data: string): string | null {
   }
 }
 
-function parseTitlePath(title: string): string | null | undefined {
-  // Common Linux shell title formats: "user@host: /abs/path" or "user@host: ~"
+function parseTitlePath(title: string): string | null {
+  // Common Linux shell title formats: "user@host: /abs/path", "user@host:~/dir", "user@host:~"
   const match = title.match(/^[^:\r\n]+:\s*(.+)$/);
-  if (!match) return undefined;
+  if (!match) return null;
   const candidate = match[1].trim();
-  if (candidate.startsWith("/")) return candidate;
-  if (candidate === "~") return null;
-  return undefined;
+  if (candidate.startsWith("/") || candidate === "~" || candidate.startsWith("~/")) {
+    return candidate;
+  }
+  return null;
+}
+
+function parsePromptPath(line: string): string | null {
+  // Common shell prompts: "user@host:~$ ", "user@host:~/dir$ ", "root@host:/etc# "
+  const trimmed = line.trimEnd();
+  const match = trimmed.match(/^[^\s@]+@[^\s:]+:((?:~|\/)[^\r\n$#%]*?)\s*[$#%]$/);
+  if (!match) return null;
+  const candidate = match[1].trim();
+  if (candidate.startsWith("/") || candidate === "~" || candidate.startsWith("~/")) {
+    return candidate;
+  }
+  return null;
 }
 
 export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProps) {
   const { t } = useTranslation();
-  const { config, credentials, closeTab, openSessionTab } = useAppStore(
+  const {
+    config,
+    credentials,
+    closeTab,
+    openSessionTab,
+    sidebarMode,
+    sftpSidebarTabs,
+    setSshRuntimeState,
+    toggleSftpSidebarForTab,
+  } = useAppStore(
     useShallow((s) => ({
       config: s.config,
       credentials: s.credentials,
       closeTab: s.closeTab,
       openSessionTab: s.openSessionTab,
+      sidebarMode: s.sidebarMode,
+      sftpSidebarTabs: s.sftpSidebarTabs,
+      setSshRuntimeState: s.setSshRuntimeState,
+      toggleSftpSidebarForTab: s.toggleSftpSidebarForTab,
     }))
   );
   const { session, tabId, transientAuth } = tab;
@@ -94,6 +120,16 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const handlePasteTextRef = useRef<(text: string) => void>(() => {});
   const remoteCwdRef = useRef<string | null>(null);
   const hasOsc7Ref = useRef<boolean>(false);
+  const hasTitleCwdRef = useRef<boolean>(false);
+
+  // Sync SSH connection state and runtime auth to global store for the SFTP sidebar
+  useEffect(() => {
+    if (isLocalShell) return;
+    setSshRuntimeState(tabId, {
+      connected: connState === "connected",
+      runtimeAuth,
+    });
+  }, [isLocalShell, tabId, connState, runtimeAuth, setSshRuntimeState]);
 
   const handlePasteText = useCallback(
     (text: string) => {
@@ -189,6 +225,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       setShowAuthPrompt(false);
       remoteCwdRef.current = null;
       hasOsc7Ref.current = false;
+      hasTitleCwdRef.current = false;
 
       const term = termRef.current;
       const fit = fitRef.current;
@@ -343,6 +380,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           if (parsed) {
             hasOsc7Ref.current = true;
             remoteCwdRef.current = parsed;
+            useAppStore.getState().setSshRuntimeState(tabId, { remoteCwd: parsed });
           }
           return false;
         });
@@ -352,8 +390,10 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       : term.onTitleChange((title) => {
           if (hasOsc7Ref.current) return;
           const parsed = parseTitlePath(title);
-          if (parsed !== undefined) {
+          if (parsed) {
+            hasTitleCwdRef.current = true;
             remoteCwdRef.current = parsed;
+            useAppStore.getState().setSshRuntimeState(tabId, { remoteCwd: parsed });
           }
         });
 
@@ -461,7 +501,19 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     listen<SshDataEvent>("ssh-data", (event) => {
       if (cancelled || event.payload.tab_id !== tabId) return;
       const bytes = base64ToBytes(event.payload.data_b64);
-      termRef.current?.write(bytes);
+      const term = termRef.current;
+      if (!term) return;
+      term.write(bytes, () => {
+        if (isLocalShell || hasOsc7Ref.current || hasTitleCwdRef.current) return;
+        const buf = term.buffer.active;
+        const line = buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true);
+        if (!line) return;
+        const parsed = parsePromptPath(line);
+        if (parsed && parsed !== remoteCwdRef.current) {
+          remoteCwdRef.current = parsed;
+          useAppStore.getState().setSshRuntimeState(tabId, { remoteCwd: parsed });
+        }
+      });
     }).then((fn) => {
       if (cancelled) fn();
       else unlisteners.push(fn);
@@ -524,27 +576,47 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
         <div className="flex items-center gap-1.5 shrink-0">
           {!isLocalShell && connState === "connected" && (
-            <button
-              type="button"
-              onClick={() => {
-                const baseName = session.name.replace(/\s*\(SSH\)$/, "");
-                openSessionTab(
-                  {
-                    ...session,
-                    id: `sftp-from-${session.id}`,
-                    name: `${baseName} (SFTP)`,
-                    protocol: "sftp",
-                    remote_initial_path:
-                      remoteCwdRef.current ?? session.remote_initial_path,
-                  },
-                  runtimeAuth ?? undefined
-                );
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 cursor-pointer"
-            >
-              <FolderTree className="w-3.5 h-3.5" />
-              {t("workspace.open_sftp_here")}
-            </button>
+            <>
+              <button
+                type="button"
+                title={t("workspace.sftp_panel_tooltip")}
+                onClick={() => toggleSftpSidebarForTab(tabId)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                  config.ui_show_sidebar &&
+                  sidebarMode === "sftp" &&
+                  sftpSidebarTabs[tabId]
+                    ? "border-sky-500 dark:border-sky-500 bg-sky-600 text-white hover:bg-sky-700"
+                    : "border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70"
+                }`}
+              >
+                <PanelLeft className="w-3.5 h-3.5" />
+                {t("workspace.sftp_panel")}
+              </button>
+              <button
+                type="button"
+                title={t("workspace.open_sftp_tab_tooltip")}
+                onClick={() => {
+                  const baseName = session.name.replace(/\s*\(SSH\)$/, "");
+                  openSessionTab(
+                    {
+                      ...session,
+                      id: `sftp-from-${session.id}`,
+                      name: `${baseName} (SFTP)`,
+                      protocol: "sftp",
+                      remote_initial_path:
+                        remoteCwdRef.current?.startsWith("/")
+                          ? remoteCwdRef.current
+                          : session.remote_initial_path,
+                    },
+                    runtimeAuth ?? undefined
+                  );
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 cursor-pointer"
+              >
+                <FolderTree className="w-3.5 h-3.5" />
+                {t("workspace.open_sftp_here")}
+              </button>
+            </>
           )}
           <button
             type="button"

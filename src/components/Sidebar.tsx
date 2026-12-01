@@ -768,7 +768,7 @@ export function Sidebar({
     "w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left hover:bg-red-50 dark:hover:bg-red-950/50 text-red-600 dark:text-red-400 transition-colors cursor-default";
 
   return (
-    <aside className="w-68 shrink-0 h-full flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
+    <div className="flex-1 min-h-0 flex flex-col">
       <div className="px-3 py-2.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
           {t("sidebar.title")}
@@ -1192,6 +1192,6 @@ export function Sidebar({
           }}
         />
       )}
-    </aside>
+    </div>
   );
 }

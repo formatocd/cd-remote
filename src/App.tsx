@@ -30,6 +30,7 @@ import { ImportExportModal } from "./components/ImportExportModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { SessionWorkspace } from "./components/SessionWorkspace";
 import { SshTerminalWorkspace } from "./components/SshTerminalWorkspace";
+import { SshSftpSidebarPanel } from "./components/SshSftpSidebarPanel";
 import { ConflictModal } from "./components/ConflictModal";
 import { HomePage } from "./components/HomePage";
 import { AboutModal } from "./components/AboutModal";
@@ -60,6 +61,9 @@ export function App() {
     secondaryTabId,
     splitDirection,
     focusedPane,
+    sidebarMode,
+    sshRuntimeState,
+    sftpSidebarTabs,
     initialize,
     setSecurity,
     updateConfig,
@@ -69,6 +73,8 @@ export function App() {
     reorderTabs,
     setSplitDirection,
     setFocusedPane,
+    setSidebarMode,
+    openSftpSidebarForTab,
     appendSessionLog,
     conflictQueue,
     setTransfers,
@@ -84,6 +90,9 @@ export function App() {
       secondaryTabId: s.secondaryTabId,
       splitDirection: s.splitDirection,
       focusedPane: s.focusedPane,
+      sidebarMode: s.sidebarMode,
+      sshRuntimeState: s.sshRuntimeState,
+      sftpSidebarTabs: s.sftpSidebarTabs,
       initialize: s.initialize,
       setSecurity: s.setSecurity,
       updateConfig: s.updateConfig,
@@ -93,6 +102,8 @@ export function App() {
       reorderTabs: s.reorderTabs,
       setSplitDirection: s.setSplitDirection,
       setFocusedPane: s.setFocusedPane,
+      setSidebarMode: s.setSidebarMode,
+      openSftpSidebarForTab: s.openSftpSidebarForTab,
       appendSessionLog: s.appendSessionLog,
       conflictQueue: s.conflictQueue,
       setTransfers: s.setTransfers,
@@ -160,6 +171,57 @@ export function App() {
   const focusedTab = tabs.find((tab) => tab.tabId === focusedTabId) ?? null;
   const isTransferTabActive =
     focusedTab !== null && !isTerminalProtocol(focusedTab.session.protocol);
+  const focusedSshTab =
+    focusedTab !== null && focusedTab.session.protocol === "ssh"
+      ? focusedTab
+      : null;
+  const canShowSftpSidebar =
+    focusedSshTab !== null &&
+    (Boolean(sshRuntimeState[focusedSshTab.tabId]?.connected) ||
+      Boolean(sftpSidebarTabs[focusedSshTab.tabId]));
+  const effectiveSidebarMode =
+    canShowSftpSidebar &&
+    focusedSshTab !== null &&
+    sidebarMode === "sftp" &&
+    Boolean(sftpSidebarTabs[focusedSshTab.tabId])
+      ? "sftp"
+      : "sessions";
+
+  // Resizable left sidebar width (220..520px, persisted)
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    const saved = Number(readStorageItem("cd-remote-sidebar-width"));
+    return Number.isFinite(saved) && saved >= 220 && saved <= 520 ? saved : 272;
+  });
+
+  const handleStartSidebarResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    activePointerCleanupRef.current?.();
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
+    let latestWidth = startWidth;
+
+    const onMove = (moveEvent: PointerEvent) => {
+      latestWidth = Math.min(520, Math.max(220, startWidth + (moveEvent.clientX - startX)));
+      setSidebarWidth(latestWidth);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (activePointerCleanupRef.current === cleanup) {
+        activePointerCleanupRef.current = null;
+      }
+      writeStorageItem("cd-remote-sidebar-width", String(Math.round(latestWidth)));
+    };
+
+    const onUp = () => cleanup();
+
+    activePointerCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
 
   // Tab drag-to-reorder state (pointer-event based for WebView2 compatibility)
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
@@ -556,25 +618,91 @@ export function App() {
       {/* Main Content Area */}
       <div className="flex-1 min-h-0 flex">
         {config.ui_show_sidebar && (
-          <Sidebar
-            onNewSession={(folderId, sessionKind) =>
-              setSessionModal({ mode: "create", sessionKind, folderId })
-            }
-            onEditSession={(session) =>
-              setSessionModal({
-                mode: "edit",
-                sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
-                session,
-              })
-            }
-            onDuplicateSession={(session) =>
-              setSessionModal({
-                mode: "duplicate",
-                sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
-                session,
-              })
-            }
-          />
+          <>
+            <aside
+              style={{ width: `${sidebarWidth}px` }}
+              className="shrink-0 h-full flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60"
+            >
+              {canShowSftpSidebar && focusedSshTab && (
+                <div className="p-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/80 grid grid-cols-2 gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarMode("sessions")}
+                    className={`flex items-center justify-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                      effectiveSidebarMode === "sessions"
+                        ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs"
+                        : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                    }`}
+                  >
+                    <PanelLeft className="w-3.5 h-3.5" />
+                    {t("sidebar.title")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openSftpSidebarForTab(focusedSshTab.tabId)}
+                    className={`flex items-center justify-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                      effectiveSidebarMode === "sftp"
+                        ? "bg-sky-600 text-white shadow-xs"
+                        : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                    }`}
+                  >
+                    <FolderTree className="w-3.5 h-3.5" />
+                    SFTP
+                  </button>
+                </div>
+              )}
+
+              <div
+                className={
+                  effectiveSidebarMode === "sessions"
+                    ? "flex-1 min-h-0 flex flex-col"
+                    : "hidden"
+                }
+              >
+                <Sidebar
+                  onNewSession={(folderId, sessionKind) =>
+                    setSessionModal({ mode: "create", sessionKind, folderId })
+                  }
+                  onEditSession={(session) =>
+                    setSessionModal({
+                      mode: "edit",
+                      sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
+                      session,
+                    })
+                  }
+                  onDuplicateSession={(session) =>
+                    setSessionModal({
+                      mode: "duplicate",
+                      sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
+                      session,
+                    })
+                  }
+                />
+              </div>
+
+              {tabs
+                .filter(
+                  (tab) =>
+                    tab.session.protocol === "ssh" &&
+                    Boolean(sftpSidebarTabs[tab.tabId])
+                )
+                .map((tab) => (
+                  <SshSftpSidebarPanel
+                    key={tab.tabId}
+                    tab={tab}
+                    isVisible={
+                      effectiveSidebarMode === "sftp" &&
+                      focusedSshTab?.tabId === tab.tabId
+                    }
+                  />
+                ))}
+            </aside>
+            <div
+              role="separator"
+              onPointerDown={handleStartSidebarResize}
+              className="w-1 shrink-0 bg-transparent hover:bg-indigo-500/60 active:bg-indigo-500 transition-colors cursor-col-resize -ml-0.5 z-10"
+            />
+          </>
         )}
 
         <main className="flex-1 min-w-0 flex flex-col">
