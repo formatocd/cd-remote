@@ -15,6 +15,7 @@ import {
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { TERMINAL_THEME_PRESETS, resolveTerminalTheme } from "../utils/terminalThemes";
+import { ConfirmActionModal } from "./FileActionModals";
 import {
   extractErrorMessage,
   type AppConfig,
@@ -106,6 +107,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [knownHosts, setKnownHosts] = useState<KnownHost[]>([]);
   const [loadingHosts, setLoadingHosts] = useState(false);
   const [hostsErr, setHostsErr] = useState<string | null>(null);
+  const [confirmClearHosts, setConfirmClearHosts] = useState(false);
 
   const loadKnownHosts = useCallback(async () => {
     setLoadingHosts(true);
@@ -137,6 +139,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   };
 
   const handleClearAllKnownHosts = async () => {
+    setConfirmClearHosts(false);
     setHostsErr(null);
     try {
       for (const h of knownHosts) {
@@ -152,23 +155,27 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const handleSaveGeneral = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavedMsg(null);
-    await updateConfig({
-      theme,
-      language,
-      max_concurrent_transfers: Math.max(1, Number(maxConcurrent) || 1),
-      upload_limit_kbps: Math.max(0, Number(uploadLimit) || 0),
-      download_limit_kbps: Math.max(0, Number(downloadLimit) || 0),
-      terminal_font_family:
-        terminalFontFamily.trim() ||
-        "Cascadia Code, Consolas, ui-monospace, monospace",
-      terminal_font_size: Math.min(28, Math.max(10, Number(terminalFontSize) || 13)),
-      terminal_copy_on_select: terminalCopyOnSelect,
-      terminal_theme: terminalTheme,
-      terminal_bg_color: terminalBgColor,
-      terminal_fg_color: terminalFgColor,
-      terminal_cursor_color: terminalCursorColor,
-    });
-    setSavedMsg(t("settings.saved"));
+    try {
+      await updateConfig({
+        theme,
+        language,
+        max_concurrent_transfers: Math.max(1, Number(maxConcurrent) || 1),
+        upload_limit_kbps: Math.max(0, Number(uploadLimit) || 0),
+        download_limit_kbps: Math.max(0, Number(downloadLimit) || 0),
+        terminal_font_family:
+          terminalFontFamily.trim() ||
+          "Cascadia Code, Consolas, ui-monospace, monospace",
+        terminal_font_size: Math.min(28, Math.max(10, Number(terminalFontSize) || 13)),
+        terminal_copy_on_select: terminalCopyOnSelect,
+        terminal_theme: terminalTheme,
+        terminal_bg_color: terminalBgColor,
+        terminal_fg_color: terminalFgColor,
+        terminal_cursor_color: terminalCursorColor,
+      });
+      setSavedMsg(t("settings.saved"));
+    } catch (err) {
+      setSavedMsg(extractErrorMessage(err));
+    }
   };
 
   const handleSecurityChange = async (e: React.FormEvent) => {
@@ -602,7 +609,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                   {knownHosts.length > 0 && (
                     <button
                       type="button"
-                      onClick={handleClearAllKnownHosts}
+                      onClick={() => setConfirmClearHosts(true)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/70 cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -666,6 +673,14 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           )}
         </div>
       </div>
+      {confirmClearHosts && (
+        <ConfirmActionModal
+          title={t("settings.known_hosts_title")}
+          message={t("settings.known_hosts_desc")}
+          onConfirm={handleClearAllKnownHosts}
+          onCancel={() => setConfirmClearHosts(false)}
+        />
+      )}
     </div>
   );
 }

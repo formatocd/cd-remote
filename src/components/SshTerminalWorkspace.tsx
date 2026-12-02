@@ -37,13 +37,23 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+function isSafeRemotePath(candidate: string): boolean {
+  if (!candidate || /[\x00-\x1f\x7f]/.test(candidate)) return false;
+  if (candidate.split("/").includes("..")) return false;
+  return (
+    candidate.startsWith("/") ||
+    candidate === "~" ||
+    candidate.startsWith("~/")
+  );
+}
+
 function parseOsc7Path(data: string): string | null {
   // Expected format: file://hostname/path/to/dir (percent-encoded)
   try {
     const url = new URL(data);
     if (url.protocol !== "file:") return null;
     const decoded = decodeURIComponent(url.pathname);
-    return decoded.startsWith("/") ? decoded : null;
+    return decoded.startsWith("/") && isSafeRemotePath(decoded) ? decoded : null;
   } catch {
     return null;
   }
@@ -54,10 +64,7 @@ function parseTitlePath(title: string): string | null {
   const match = title.match(/^[^:\r\n]+:\s*(.+)$/);
   if (!match) return null;
   const candidate = match[1].trim();
-  if (candidate.startsWith("/") || candidate === "~" || candidate.startsWith("~/")) {
-    return candidate;
-  }
-  return null;
+  return isSafeRemotePath(candidate) ? candidate : null;
 }
 
 function parsePromptPath(line: string): string | null {
@@ -66,10 +73,7 @@ function parsePromptPath(line: string): string | null {
   const match = trimmed.match(/^[^\s@]+@[^\s:]+:((?:~|\/)[^\r\n$#%]*?)\s*[$#%]$/);
   if (!match) return null;
   const candidate = match[1].trim();
-  if (candidate.startsWith("/") || candidate === "~" || candidate.startsWith("~/")) {
-    return candidate;
-  }
-  return null;
+  return isSafeRemotePath(candidate) ? candidate : null;
 }
 
 export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProps) {
@@ -227,6 +231,9 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       remoteCwdRef.current = null;
       hasOsc7Ref.current = false;
       hasTitleCwdRef.current = false;
+      if (!isLocalShell) {
+        setSshRuntimeState(tabId, { remoteCwd: null });
+      }
 
       const term = termRef.current;
       const fit = fitRef.current;
@@ -498,6 +505,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   // Listen to backend SSH output & close events
   useEffect(() => {
     let cancelled = false;
+    let promptTimer: number | null = null;
     const unlisteners: Array<() => void> = [];
 
     listen<SshDataEvent>("ssh-data", (event) => {
@@ -507,14 +515,21 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       if (!term) return;
       term.write(bytes, () => {
         if (isLocalShell || hasOsc7Ref.current || hasTitleCwdRef.current) return;
-        const buf = term.buffer.active;
-        const line = buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true);
-        if (!line) return;
-        const parsed = parsePromptPath(line);
-        if (parsed && parsed !== remoteCwdRef.current) {
-          remoteCwdRef.current = parsed;
-          useAppStore.getState().setSshRuntimeState(tabId, { remoteCwd: parsed });
-        }
+        if (promptTimer !== null) window.clearTimeout(promptTimer);
+        promptTimer = window.setTimeout(() => {
+          promptTimer = null;
+          if (cancelled || hasOsc7Ref.current || hasTitleCwdRef.current) return;
+          const activeTerm = termRef.current;
+          if (!activeTerm) return;
+          const buf = activeTerm.buffer.active;
+          const line = buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true);
+          if (!line) return;
+          const parsed = parsePromptPath(line);
+          if (parsed && parsed !== remoteCwdRef.current) {
+            remoteCwdRef.current = parsed;
+            useAppStore.getState().setSshRuntimeState(tabId, { remoteCwd: parsed });
+          }
+        }, 120);
       });
     }).then((fn) => {
       if (cancelled) fn();
@@ -539,9 +554,10 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
     return () => {
       cancelled = true;
+      if (promptTimer !== null) window.clearTimeout(promptTimer);
       for (const fn of unlisteners) fn();
     };
-  }, [tabId, t]);
+  }, [tabId, isLocalShell, t]);
 
   return (
     <div className={`flex-1 min-h-0 flex flex-col ${isActive ? "" : "hidden"}`}>

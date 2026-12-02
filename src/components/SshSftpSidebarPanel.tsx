@@ -109,11 +109,21 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const [modal, setModal] = useState<ModalState>(null);
   const [osDragOver, setOsDragOver] = useState(false);
 
+  const panelRef = useRef<HTMLDivElement>(null);
   const lastDownloadDirRef = useRef<string | null>(session.local_initial_path || null);
   const homeDirRef = useRef<string | null>(null);
   const hasConnectedRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
+  const loadSeqRef = useRef<number>(0);
   const remotePathRef = useRef<string>(remotePath);
   remotePathRef.current = remotePath;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const linkedCred = credentials.find((c) => c.id === session.credential_id);
 
@@ -126,17 +136,22 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
 
   const loadRemoteDir = useCallback(
     async (targetPath: string) => {
+      const seq = ++loadSeqRef.current;
       setLoading(true);
       setListError(null);
       try {
         const list = await api.remoteListDir(sftpTabId, targetPath);
+        if (!mountedRef.current || seq !== loadSeqRef.current) return;
         setRemotePath(targetPath);
         setPathInput(targetPath);
         setEntries(list);
       } catch (err) {
+        if (!mountedRef.current || seq !== loadSeqRef.current) return;
         setListError(extractErrorMessage(err));
       } finally {
-        setLoading(false);
+        if (mountedRef.current && seq === loadSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [sftpTabId]
@@ -254,20 +269,41 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     };
   }, [sftpTabId, loadRemoteDir]);
 
-  // Native OS Drag & Drop upload when this panel is visible and connected
+  // Native OS Drag & Drop upload scoped strictly to this sidebar panel's bounds
   useEffect(() => {
     if (!isVisible || connState !== "connected") return;
     let cancelled = false;
     let unlisten: (() => void) | null = null;
+
+    const isInsidePanel = (pos?: { x: number; y: number }): boolean => {
+      const rect = panelRef.current?.getBoundingClientRect();
+      if (!rect || !pos) return false;
+      const dpr = window.devicePixelRatio || 1;
+      const lx = pos.x / dpr;
+      const ly = pos.y / dpr;
+      const matchLogical =
+        lx >= rect.left && lx <= rect.right && ly >= rect.top && ly <= rect.bottom;
+      if (matchLogical) return true;
+      // Fallback for platforms reporting logical coordinates directly
+      return (
+        dpr !== 1 &&
+        pos.x >= rect.left &&
+        pos.x <= rect.right &&
+        pos.y >= rect.top &&
+        pos.y <= rect.bottom
+      );
+    };
+
     getCurrentWebview()
       .onDragDropEvent((event) => {
         if (cancelled) return;
         if (event.payload.type === "over" || event.payload.type === "enter") {
-          setOsDragOver(true);
+          setOsDragOver(isInsidePanel(event.payload.position));
         } else if (event.payload.type === "leave") {
           setOsDragOver(false);
         } else if (event.payload.type === "drop") {
           setOsDragOver(false);
+          if (!isInsidePanel(event.payload.position)) return;
           const paths = event.payload.paths;
           if (paths.length === 0) return;
           const items = paths.map((p) => {
@@ -410,13 +446,18 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
 
   const executeDelete = async (targetEntries: FileEntry[]) => {
     setModal(null);
+    let deletedAny = false;
     try {
       for (const entry of targetEntries) {
         await api.remoteDelete(sftpTabId, entry.path, entry.is_dir);
+        deletedAny = true;
       }
-      await loadRemoteDir(remotePath);
     } catch (err) {
       setListError(extractErrorMessage(err));
+    } finally {
+      if (deletedAny) {
+        await loadRemoteDir(remotePath);
+      }
     }
   };
 
@@ -496,6 +537,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
 
   return (
     <div
+      ref={panelRef}
       className={`relative flex-1 min-h-0 flex flex-col ${
         isVisible ? "" : "hidden"
       }`}
@@ -626,6 +668,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
             type="text"
             value={pathInput}
             disabled={disabled}
+            aria-label={t("workspace.props_path")}
             onChange={(e) => setPathInput(e.target.value)}
             className="w-full px-2 py-1 text-[11px] font-mono rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-50"
           />

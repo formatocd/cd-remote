@@ -617,92 +617,94 @@ export function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-h-0 flex">
-        {config.ui_show_sidebar && (
-          <>
-            <aside
-              style={{ width: `${sidebarWidth}px` }}
-              className="shrink-0 h-full flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60"
-            >
-              {canShowSftpSidebar && focusedSshTab && (
-                <div className="p-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/80 grid grid-cols-2 gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setSidebarMode("sessions")}
-                    className={`flex items-center justify-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
-                      effectiveSidebarMode === "sessions"
-                        ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs"
-                        : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-                    }`}
-                  >
-                    <PanelLeft className="w-3.5 h-3.5" />
-                    {t("sidebar.title")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openSftpSidebarForTab(focusedSshTab.tabId)}
-                    className={`flex items-center justify-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
-                      effectiveSidebarMode === "sftp"
-                        ? "bg-sky-600 text-white shadow-xs"
-                        : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-                    }`}
-                  >
-                    <FolderTree className="w-3.5 h-3.5" />
-                    SFTP
-                  </button>
-                </div>
-              )}
-
-              <div
-                className={
+        <aside
+          style={{ width: `${sidebarWidth}px` }}
+          className={`shrink-0 h-full flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 ${
+            config.ui_show_sidebar ? "" : "hidden"
+          }`}
+        >
+          {canShowSftpSidebar && focusedSshTab && (
+            <div className="p-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/80 grid grid-cols-2 gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSidebarMode("sessions")}
+                className={`flex items-center justify-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
                   effectiveSidebarMode === "sessions"
-                    ? "flex-1 min-h-0 flex flex-col"
-                    : "hidden"
-                }
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs"
+                    : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                }`}
               >
-                <Sidebar
-                  onNewSession={(folderId, sessionKind) =>
-                    setSessionModal({ mode: "create", sessionKind, folderId })
-                  }
-                  onEditSession={(session) =>
-                    setSessionModal({
-                      mode: "edit",
-                      sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
-                      session,
-                    })
-                  }
-                  onDuplicateSession={(session) =>
-                    setSessionModal({
-                      mode: "duplicate",
-                      sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
-                      session,
-                    })
-                  }
-                />
-              </div>
+                <PanelLeft className="w-3.5 h-3.5" />
+                {t("sidebar.title")}
+              </button>
+              <button
+                type="button"
+                onClick={() => openSftpSidebarForTab(focusedSshTab.tabId)}
+                className={`flex items-center justify-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                  effectiveSidebarMode === "sftp"
+                    ? "bg-sky-600 text-white shadow-xs"
+                    : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                }`}
+              >
+                <FolderTree className="w-3.5 h-3.5" />
+                SFTP
+              </button>
+            </div>
+          )}
 
-              {tabs
-                .filter(
-                  (tab) =>
-                    tab.session.protocol === "ssh" &&
-                    Boolean(sftpSidebarTabs[tab.tabId])
-                )
-                .map((tab) => (
-                  <SshSftpSidebarPanel
-                    key={tab.tabId}
-                    tab={tab}
-                    isVisible={
-                      effectiveSidebarMode === "sftp" &&
-                      focusedSshTab?.tabId === tab.tabId
-                    }
-                  />
-                ))}
-            </aside>
-            <div
-              role="separator"
-              onPointerDown={handleStartSidebarResize}
-              className="w-1 shrink-0 bg-transparent hover:bg-indigo-500/60 active:bg-indigo-500 transition-colors cursor-col-resize -ml-0.5 z-10"
+          <div
+            className={
+              effectiveSidebarMode === "sessions"
+                ? "flex-1 min-h-0 flex flex-col"
+                : "hidden"
+            }
+          >
+            <Sidebar
+              onNewSession={(folderId, sessionKind) =>
+                setSessionModal({ mode: "create", sessionKind, folderId })
+              }
+              onEditSession={(session) =>
+                setSessionModal({
+                  mode: "edit",
+                  sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
+                  session,
+                })
+              }
+              onDuplicateSession={(session) =>
+                setSessionModal({
+                  mode: "duplicate",
+                  sessionKind: isTerminalProtocol(session.protocol) ? "ssh" : "transfer",
+                  session,
+                })
+              }
             />
-          </>
+          </div>
+
+          {tabs
+            .filter(
+              (tab) =>
+                tab.session.protocol === "ssh" &&
+                Boolean(sftpSidebarTabs[tab.tabId])
+            )
+            .map((tab) => (
+              <SshSftpSidebarPanel
+                key={tab.tabId}
+                tab={tab}
+                isVisible={
+                  config.ui_show_sidebar &&
+                  effectiveSidebarMode === "sftp" &&
+                  focusedSshTab?.tabId === tab.tabId
+                }
+              />
+            ))}
+        </aside>
+        {config.ui_show_sidebar && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            onPointerDown={handleStartSidebarResize}
+            className="w-1 shrink-0 bg-transparent hover:bg-indigo-500/60 active:bg-indigo-500 transition-colors cursor-col-resize -ml-0.5 z-10"
+          />
         )}
 
         <main className="flex-1 min-w-0 flex flex-col">
@@ -922,6 +924,7 @@ export function App() {
               {splitDirection !== "none" && (
                 <div
                   role="separator"
+                  aria-orientation={splitDirection === "vertical" ? "horizontal" : "vertical"}
                   onPointerDown={handleStartSplitResize}
                   style={{ order: 2 }}
                   className={`shrink-0 bg-zinc-200 dark:bg-zinc-800 hover:bg-indigo-500 dark:hover:bg-indigo-500 transition-colors ${

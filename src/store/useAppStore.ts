@@ -140,11 +140,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setSecurity: (security) => {
     set({ security });
     if (!security.unlocked) {
-      // Screen-lock mode: clear sensitive vault metadata but preserve active tabs & connections
-      set({
-        folders: [],
-        sessions: [],
-        credentials: [],
+      // Screen-lock mode: clear sensitive vault metadata & transient auth secrets while preserving active tabs
+      set((state) => {
+        const scrubbedRuntime: Record<string, SshTabRuntimeState> = {};
+        for (const [id, entry] of Object.entries(state.sshRuntimeState)) {
+          scrubbedRuntime[id] = { ...entry, runtimeAuth: null };
+        }
+        return {
+          folders: [],
+          sessions: [],
+          credentials: [],
+          tabs: state.tabs.map((tab) =>
+            tab.transientAuth ? { ...tab, transientAuth: undefined } : tab
+          ),
+          sshRuntimeState: scrubbedRuntime,
+        };
       });
     }
   },
