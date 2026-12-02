@@ -220,7 +220,11 @@
     "new_password": "Nuova password principale",
     "migrate_button": "Applica modifica di sicurezza",
     "migrate_success": "Modalità di sicurezza aggiornata e cassaforte ricifrata con successo.",
-    "saved": "Impostazioni salvate."
+    "saved": "Impostazioni salvate.",
+    "known_hosts_title": "Host conosciuti (SSH / SFTP)",
+    "known_hosts_desc": "Chiavi dei server attendibili salvate alla prima connessione. Elimina una voce per verificarla nuovamente alla prossima connessione.",
+    "known_hosts_empty": "Nessuna chiave di host conosciuto salvata.",
+    "known_hosts_clear_all": "Elimina tutte"
   },
   "workspace": {
     "welcome_title": "Pronto per connettersi",
@@ -289,6 +293,13 @@
     "drop_to_upload": "Trascina qui file o cartelle per caricare",
     "drop_to_download": "Trascina qui file o cartelle per scaricare",
     "open_ssh_here": "Apri terminale SSH",
+    "open_sftp_here": "Apri SFTP",
+    "open_sftp_tab_tooltip": "Apri scheda SFTP completa",
+    "sftp_panel": "Pannello SFTP",
+    "sftp_panel_tooltip": "Mostra o nascondi il browser SFTP nella barra laterale",
+    "sftp_follow_terminal": "Segui cartella del terminale",
+    "sftp_sync_terminal": "Sincronizza con la directory corrente del terminale",
+    "sftp_download_pick_dir": "Seleziona la cartella di destinazione per il download",
     "ssh_disconnected_hint": "Premi [R] per riconnetterti o [Invio] per chiudere la scheda...",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Registrazione",

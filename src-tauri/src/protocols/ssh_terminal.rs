@@ -25,7 +25,7 @@ fn build_initial_cd_command(initial_dir: Option<&str>) -> Option<String> {
         return None;
     }
     let escaped = dir.replace('\'', "'\\''");
-    Some(format!("cd '{escaped}'\n"))
+    Some(format!("cd -- '{escaped}'\n"))
 }
 
 /// Strips ANSI escape sequences (CSI, OSC, and 2-byte ESC sequences) for clean plain-text logs.
@@ -399,7 +399,11 @@ mod tests {
         assert_eq!(build_initial_cd_command(Some("  ")), None);
         assert_eq!(
             build_initial_cd_command(Some("/var/www/my'site")),
-            Some("cd '/var/www/my'\\''site'\n".to_string())
+            Some("cd -- '/var/www/my'\\''site'\n".to_string())
+        );
+        assert_eq!(
+            build_initial_cd_command(Some("-P")),
+            Some("cd -- '-P'\n".to_string())
         );
         assert_eq!(build_initial_cd_command(Some("/tmp\nrm -rf /")), None);
         assert_eq!(build_initial_cd_command(Some("/tmp\rwhoami")), None);

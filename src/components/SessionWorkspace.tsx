@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { listen } from "@tauri-apps/api/event";
@@ -47,17 +47,19 @@ export function SessionWorkspace({
   isFocused = true,
 }: SessionWorkspaceProps) {
   const { t } = useTranslation();
-  const { config, credentials, openSessionTab } = useAppStore(
+  const { config, credentials, openSessionTab, closeTab } = useAppStore(
     useShallow((s) => ({
       config: s.config,
       credentials: s.credentials,
       openSessionTab: s.openSessionTab,
+      closeTab: s.closeTab,
     }))
   );
   const { session, tabId, transientAuth } = tab;
 
   // Connection state
   const [connState, setConnState] = useState<ConnectionState>("idle");
+  const hasConnectedRef = useRef<boolean>(false);
   const [connError, setConnError] = useState<string | null>(null);
   const [hostKeyPrompt, setHostKeyPrompt] = useState<HostKeyPromptInfo | null>(null);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
@@ -153,6 +155,7 @@ export function SessionWorkspace({
           return;
         }
 
+        hasConnectedRef.current = true;
         setConnState("connected");
         const startDir = res.current_dir || "/";
         await loadRemoteDir(startDir);
@@ -600,7 +603,12 @@ export function SessionWorkspace({
           onTrust={() =>
             connect({ expectedHostKeyFingerprint: hostKeyPrompt.fingerprint })
           }
-          onCancel={() => setHostKeyPrompt(null)}
+          onCancel={() => {
+            setHostKeyPrompt(null);
+            if (!hasConnectedRef.current) {
+              closeTab(tabId);
+            }
+          }}
         />
       )}
 
@@ -616,7 +624,12 @@ export function SessionWorkspace({
             setRuntimeAuth(auth);
             connect({ overrideAuth: auth });
           }}
-          onCancel={() => setShowAuthPrompt(false)}
+          onCancel={() => {
+            setShowAuthPrompt(false);
+            if (!hasConnectedRef.current) {
+              closeTab(tabId);
+            }
+          }}
         />
       )}
     </div>

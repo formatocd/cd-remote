@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
+### Added
+- **Swappable SFTP Sidebar Panel:** Connected SSH terminals can toggle an integrated SFTP file browser directly in the left sidebar (switching cleanly between **Sessions** and **SFTP** with a resizable width handle). Opens on demand, preserves connections while switching views/tabs, supports OS drag-and-drop uploads, file picker uploads, folder-picker downloads (remembering the last destination), file actions (`mkdir`, `rename`, `delete`, `chmod`), mini active-transfer progress, and one-click pop-out to a full SFTP tab.
+- **Follow Terminal Folder & Sync Button:** Automatic remote directory synchronization for SSH terminals using OSC 7, window title (`OSC 0/2`), and standard shell prompt fallback (including `~` and `~/...` expansion), paired with a manual **Sync with terminal** button.
+- **Open SFTP Button in SSH Terminals:** Added an **Open SFTP** action button in connected SSH terminal status bars (mirroring **Open SSH Terminal** in SFTP tabs) to launch a full dual-pane SFTP tab reusing the active session's host, credentials, and detected directory.
+- **Known Hosts Manager in Settings:** Added a **Known Hosts (SSH / SFTP)** section under **Settings → Vault Security** to inspect saved server host keys (`host:port`, key type, SHA-256 fingerprint) and delete individual or all entries with confirmation.
+
+### Fixed
+- **Auto-Close Cancelled Initial Connections:** Cancelling the host-key verification modal (`HostKeyModal`) or authentication prompt (`AuthPromptModal`) on a fresh SSH, SFTP, or FTP connection now automatically closes the empty tab (or SFTP sidebar panel) instead of leaving it stuck in a disconnected state.
+- **Sidebar Lifecycle & Race Conditions:** Prevented `Ctrl + B` sidebar toggling from unmounting active SFTP sidebar connections, added request-ordering and unmount guards in `SshSftpSidebarPanel`, refreshed directory listings after partial multi-delete errors, debounced prompt-line fallback parsing, and added confirmation and error handling in `SettingsModal`.
+
+### Security
+- **Vault-Lock Enforcement on Remote & Transfer Commands:** Enforced an unlocked vault (`get_master_key()`) across all `remote_*` (SFTP/FTP) and `transfer` IPC commands, matching SSH and local filesystem commands.
+- **SSH Initial `cd` & Terminal CWD Hardening:** Added `--` end-of-options separator in `build_initial_cd_command` (`cd -- '...'`) to prevent option injection on paths starting with `-`, and rejected control characters and `..` traversal segments in OSC 7 / title / prompt CWD parsers.
+- **Plaintext Auth Scrubbing on Lock & Scoped OS Drop Target:** Cleared transient `runtimeAuth` / `transientAuth` passwords from Zustand store memory when locking the vault, and restricted `SshSftpSidebarPanel` OS drag-and-drop handling to drops inside the panel's bounding box (preventing accidental terminal drops and Split View double-uploads).
+
 ## [1.2.0] - 2026-11-28
 
 ### Added
@@ -33,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.1] - 2026-11-25
 
 ### Added
-- **FileZilla-Style Quick Connect Bar:** Inline quick-connect bar below the toolbar with protocol selector (`SFTP`, `FTP`, `FTPS`, `SSH`), host, username, password, port, a wide recent-connections dropdown (persisted without passwords), and one-click *"Save to connections tree"* (`BookmarkPlus`) both on the bar and on each history entry.
+- **Inline Quick Connect Bar:** Inline quick-connect bar below the toolbar with protocol selector (`SFTP`, `FTP`, `FTPS`, `SSH`), host, username, password, port, a wide recent-connections dropdown (persisted without passwords), and one-click *"Save to connections tree"* (`BookmarkPlus`) both on the bar and on each history entry.
 - **Native Save/Open Dialogs for Backups:** Export now opens the native *"Save As..."* dialog (suggested filename `cd-remote-backup-YYYY-MM-DD.json`) and Import uses the native *"Open File..."* dialog.
 - **Automated Test Suites:** Added Rust unit tests (`cargo test`) and frontend Vitest suites (`pnpm test`) covering security validators, cryptography, protocol parsers, path utilities, and tab lifecycle logic.
 
@@ -79,7 +96,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asynchronous Transfer Queue:** Recursive uploads/downloads with real-time progress, speed, ETA, byte-level pause/resume, bandwidth limits, conflict resolution modal, and bidirectional + OS drag-and-drop transfers.
 - **Themes & Localization:** Light, Dark, and System themes with English and Spanish UI translations.
 
-[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/formatocd/cd-remote/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/formatocd/cd-remote/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/formatocd/cd-remote/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/formatocd/cd-remote/compare/v1.0.0...v1.1.0

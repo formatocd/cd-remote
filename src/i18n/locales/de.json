@@ -220,7 +220,11 @@
     "new_password": "Neues Master-Passwort",
     "migrate_button": "Sicherheitsänderung anwenden",
     "migrate_success": "Sicherheitsmodus aktualisiert und Tresor erfolgreich neu verschlüsselt.",
-    "saved": "Einstellungen gespeichert."
+    "saved": "Einstellungen gespeichert.",
+    "known_hosts_title": "Bekannte Hosts (SSH / SFTP)",
+    "known_hosts_desc": "Vertrauenswürdige Server-Schlüssel, die bei der ersten Verbindung gespeichert wurden. Lösche einen Eintrag, um ihn beim nächsten Verbinden erneut zu prüfen.",
+    "known_hosts_empty": "Noch keine bekannten Host-Schlüssel gespeichert.",
+    "known_hosts_clear_all": "Alle löschen"
   },
   "workspace": {
     "welcome_title": "Bereit zum Verbinden",
@@ -289,6 +293,13 @@
     "drop_to_upload": "Dateien oder Ordner zum Hochladen hier ablegen",
     "drop_to_download": "Dateien oder Ordner zum Herunterladen hier ablegen",
     "open_ssh_here": "SSH-Terminal öffnen",
+    "open_sftp_here": "SFTP öffnen",
+    "open_sftp_tab_tooltip": "Vollständigen SFTP-Tab öffnen",
+    "sftp_panel": "SFTP-Panel",
+    "sftp_panel_tooltip": "SFTP-Dateibrowser in der Seitenleiste umschalten",
+    "sftp_follow_terminal": "Terminal-Ordner folgen",
+    "sftp_sync_terminal": "Mit aktuellem Terminal-Verzeichnis synchronisieren",
+    "sftp_download_pick_dir": "Zielordner für den Download auswählen",
     "ssh_disconnected_hint": "Drücke [R] zum erneuten Verbinden oder [Enter] zum Schließen des Tabs...",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Aufnahme",

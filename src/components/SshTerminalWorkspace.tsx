@@ -7,7 +7,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
-import { Plug, Unplug, Trash2, FileText, Square, AlertTriangle } from "lucide-react";
+import { Plug, Unplug, Trash2, FileText, Square, AlertTriangle, FolderTree, PanelLeft } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { resolveTerminalTheme } from "../utils/terminalThemes";
@@ -37,13 +37,66 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+function isSafeRemotePath(candidate: string): boolean {
+  if (!candidate || /[\x00-\x1f\x7f]/.test(candidate)) return false;
+  if (candidate.split("/").includes("..")) return false;
+  return (
+    candidate.startsWith("/") ||
+    candidate === "~" ||
+    candidate.startsWith("~/")
+  );
+}
+
+function parseOsc7Path(data: string): string | null {
+  // Expected format: file://hostname/path/to/dir (percent-encoded)
+  try {
+    const url = new URL(data);
+    if (url.protocol !== "file:") return null;
+    const decoded = decodeURIComponent(url.pathname);
+    return decoded.startsWith("/") && isSafeRemotePath(decoded) ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseTitlePath(title: string): string | null {
+  // Common Linux shell title formats: "user@host: /abs/path", "user@host:~/dir", "user@host:~"
+  const match = title.match(/^[^:\r\n]+:\s*(.+)$/);
+  if (!match) return null;
+  const candidate = match[1].trim();
+  return isSafeRemotePath(candidate) ? candidate : null;
+}
+
+function parsePromptPath(line: string): string | null {
+  // Common shell prompts: "user@host:~$ ", "user@host:~/dir$ ", "root@host:/etc# "
+  const trimmed = line.trimEnd();
+  const match = trimmed.match(/^[^\s@]+@[^\s:]+:((?:~|\/)[^\r\n$#%]*?)\s*[$#%]$/);
+  if (!match) return null;
+  const candidate = match[1].trim();
+  return isSafeRemotePath(candidate) ? candidate : null;
+}
+
 export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProps) {
   const { t } = useTranslation();
-  const { config, credentials, closeTab } = useAppStore(
+  const {
+    config,
+    credentials,
+    closeTab,
+    openSessionTab,
+    sidebarMode,
+    sftpSidebarTabs,
+    setSshRuntimeState,
+    toggleSftpSidebarForTab,
+  } = useAppStore(
     useShallow((s) => ({
       config: s.config,
       credentials: s.credentials,
       closeTab: s.closeTab,
+      openSessionTab: s.openSessionTab,
+      sidebarMode: s.sidebarMode,
+      sftpSidebarTabs: s.sftpSidebarTabs,
+      setSshRuntimeState: s.setSshRuntimeState,
+      toggleSftpSidebarForTab: s.toggleSftpSidebarForTab,
     }))
   );
   const { session, tabId, transientAuth } = tab;
@@ -69,6 +122,19 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const closeTabRef = useRef<() => void>(() => {});
   const copyOnSelectRef = useRef<boolean>(config.terminal_copy_on_select);
   const handlePasteTextRef = useRef<(text: string) => void>(() => {});
+  const remoteCwdRef = useRef<string | null>(null);
+  const hasOsc7Ref = useRef<boolean>(false);
+  const hasTitleCwdRef = useRef<boolean>(false);
+  const hasConnectedRef = useRef<boolean>(false);
+
+  // Sync SSH connection state and runtime auth to global store for the SFTP sidebar
+  useEffect(() => {
+    if (isLocalShell) return;
+    setSshRuntimeState(tabId, {
+      connected: connState === "connected",
+      runtimeAuth,
+    });
+  }, [isLocalShell, tabId, connState, runtimeAuth, setSshRuntimeState]);
 
   const handlePasteText = useCallback(
     (text: string) => {
@@ -162,6 +228,12 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       setConnError(null);
       setHostKeyPrompt(null);
       setShowAuthPrompt(false);
+      remoteCwdRef.current = null;
+      hasOsc7Ref.current = false;
+      hasTitleCwdRef.current = false;
+      if (!isLocalShell) {
+        setSshRuntimeState(tabId, { remoteCwd: null });
+      }
 
       const term = termRef.current;
       const fit = fitRef.current;
@@ -212,6 +284,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           return;
         }
 
+        hasConnectedRef.current = true;
         setConnState("connected");
         term?.focus();
       } catch (err) {
@@ -309,6 +382,30 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       }
     });
 
+    const osc7Disposable = isLocalShell
+      ? null
+      : term.parser.registerOscHandler(7, (data) => {
+          const parsed = parseOsc7Path(data);
+          if (parsed) {
+            hasOsc7Ref.current = true;
+            remoteCwdRef.current = parsed;
+            useAppStore.getState().setSshRuntimeState(tabId, { remoteCwd: parsed });
+          }
+          return false;
+        });
+
+    const titleDisposable = isLocalShell
+      ? null
+      : term.onTitleChange((title) => {
+          if (hasOsc7Ref.current) return;
+          const parsed = parseTitlePath(title);
+          if (parsed) {
+            hasTitleCwdRef.current = true;
+            remoteCwdRef.current = parsed;
+            useAppStore.getState().setSshRuntimeState(tabId, { remoteCwd: parsed });
+          }
+        });
+
     const dataDisposable = term.onData((data) => {
       if (connStateRef.current === "disconnected" || connStateRef.current === "error") {
         if (data === "r" || data === "R") {
@@ -354,6 +451,8 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       container.removeEventListener("paste", onDomPaste, true);
       resizeObserver.disconnect();
       selectionDisposable.dispose();
+      osc7Disposable?.dispose();
+      titleDisposable?.dispose();
       dataDisposable.dispose();
       term.dispose();
       termRef.current = null;
@@ -406,12 +505,32 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   // Listen to backend SSH output & close events
   useEffect(() => {
     let cancelled = false;
+    let promptTimer: number | null = null;
     const unlisteners: Array<() => void> = [];
 
     listen<SshDataEvent>("ssh-data", (event) => {
       if (cancelled || event.payload.tab_id !== tabId) return;
       const bytes = base64ToBytes(event.payload.data_b64);
-      termRef.current?.write(bytes);
+      const term = termRef.current;
+      if (!term) return;
+      term.write(bytes, () => {
+        if (isLocalShell || hasOsc7Ref.current || hasTitleCwdRef.current) return;
+        if (promptTimer !== null) window.clearTimeout(promptTimer);
+        promptTimer = window.setTimeout(() => {
+          promptTimer = null;
+          if (cancelled || hasOsc7Ref.current || hasTitleCwdRef.current) return;
+          const activeTerm = termRef.current;
+          if (!activeTerm) return;
+          const buf = activeTerm.buffer.active;
+          const line = buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true);
+          if (!line) return;
+          const parsed = parsePromptPath(line);
+          if (parsed && parsed !== remoteCwdRef.current) {
+            remoteCwdRef.current = parsed;
+            useAppStore.getState().setSshRuntimeState(tabId, { remoteCwd: parsed });
+          }
+        }, 120);
+      });
     }).then((fn) => {
       if (cancelled) fn();
       else unlisteners.push(fn);
@@ -435,9 +554,10 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
     return () => {
       cancelled = true;
+      if (promptTimer !== null) window.clearTimeout(promptTimer);
       for (const fn of unlisteners) fn();
     };
-  }, [tabId, t]);
+  }, [tabId, isLocalShell, t]);
 
   return (
     <div className={`flex-1 min-h-0 flex flex-col ${isActive ? "" : "hidden"}`}>
@@ -473,6 +593,49 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {!isLocalShell && connState === "connected" && (
+            <>
+              <button
+                type="button"
+                title={t("workspace.sftp_panel_tooltip")}
+                onClick={() => toggleSftpSidebarForTab(tabId)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                  config.ui_show_sidebar &&
+                  sidebarMode === "sftp" &&
+                  sftpSidebarTabs[tabId]
+                    ? "border-sky-500 dark:border-sky-500 bg-sky-600 text-white hover:bg-sky-700"
+                    : "border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70"
+                }`}
+              >
+                <PanelLeft className="w-3.5 h-3.5" />
+                {t("workspace.sftp_panel")}
+              </button>
+              <button
+                type="button"
+                title={t("workspace.open_sftp_tab_tooltip")}
+                onClick={() => {
+                  const baseName = session.name.replace(/\s*\(SSH\)$/, "");
+                  openSessionTab(
+                    {
+                      ...session,
+                      id: `sftp-from-${session.id}`,
+                      name: `${baseName} (SFTP)`,
+                      protocol: "sftp",
+                      remote_initial_path:
+                        remoteCwdRef.current?.startsWith("/")
+                          ? remoteCwdRef.current
+                          : session.remote_initial_path,
+                    },
+                    runtimeAuth ?? undefined
+                  );
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 cursor-pointer"
+              >
+                <FolderTree className="w-3.5 h-3.5" />
+                {t("workspace.open_sftp_here")}
+              </button>
+            </>
+          )}
           <button
             type="button"
             title={
@@ -545,7 +708,15 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           onTrust={() =>
             connect({ expectedHostKeyFingerprint: hostKeyPrompt.fingerprint })
           }
-          onCancel={() => setHostKeyPrompt(null)}
+          onCancel={() => {
+            setHostKeyPrompt(null);
+            if (!hasConnectedRef.current) {
+              closeTab(tabId);
+            } else {
+              termRef.current?.writeln(`\r\n\x1b[33m[${t("app.cancel")}]\x1b[0m`);
+              termRef.current?.writeln(`\x1b[90m${t("workspace.ssh_disconnected_hint")}\x1b[0m`);
+            }
+          }}
         />
       )}
 
@@ -560,7 +731,15 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
             setRuntimeAuth(auth);
             connect({ overrideAuth: auth });
           }}
-          onCancel={() => setShowAuthPrompt(false)}
+          onCancel={() => {
+            setShowAuthPrompt(false);
+            if (!hasConnectedRef.current) {
+              closeTab(tabId);
+            } else {
+              termRef.current?.writeln(`\r\n\x1b[33m[${t("app.cancel")}]\x1b[0m`);
+              termRef.current?.writeln(`\x1b[90m${t("workspace.ssh_disconnected_hint")}\x1b[0m`);
+            }
+          }}
         />
       )}
 

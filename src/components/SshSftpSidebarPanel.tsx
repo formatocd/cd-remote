@@ -1,0 +1,964 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open } from "@tauri-apps/plugin-dialog";
+import {
+  AlertCircle,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpFromLine,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FolderPlus,
+  Loader2,
+  LocateFixed,
+  Plug,
+  RefreshCw,
+  Upload,
+  X,
+} from "lucide-react";
+import { api } from "../services/tauri";
+import { useAppStore } from "../store/useAppStore";
+import { formatBytes } from "../utils/format";
+import { joinPath, parentRemotePath } from "../utils/paths";
+import { FileIcon } from "./FileIcon";
+import { FileContextMenu, type ContextMenuState } from "./FileContextMenu";
+import {
+  ConfirmDeleteModal,
+  PropertiesModal,
+  TextPromptModal,
+} from "./FileActionModals";
+import { HostKeyModal } from "./HostKeyModal";
+import { AuthPromptModal } from "./AuthPromptModal";
+import {
+  extractErrorMessage,
+  type FileEntry,
+  type HostKeyPromptInfo,
+  type OpenTab,
+} from "../types";
+
+interface SshSftpSidebarPanelProps {
+  tab: OpenTab;
+  isVisible: boolean;
+}
+
+type ConnectionState = "idle" | "connecting" | "connected" | "disconnected" | "error";
+
+type ModalState =
+  | { kind: "mkdir" }
+  | { kind: "rename"; entry: FileEntry }
+  | { kind: "delete"; entries: FileEntry[] }
+  | { kind: "properties"; entry: FileEntry }
+  | null;
+
+function isEntryHidden(entry: FileEntry): boolean {
+  return Boolean(entry.is_hidden || entry.name.startsWith("."));
+}
+
+function resolveRemoteCwd(
+  rawCwd: string | null | undefined,
+  homeDir: string | null
+): string | null {
+  if (!rawCwd) return null;
+  if (rawCwd.startsWith("/")) return rawCwd;
+  if (rawCwd === "~") return homeDir;
+  if (rawCwd.startsWith("~/")) {
+    return homeDir ? joinPath(homeDir, rawCwd.slice(2), false) : null;
+  }
+  return null;
+}
+
+export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps) {
+  const { t } = useTranslation();
+  const { session, tabId, transientAuth } = tab;
+  const sftpTabId = `${tabId}:sftp`;
+
+  const { credentials, transfers, sshRuntime, openSessionTab, closeSftpSidebarForTab } = useAppStore(
+    useShallow((s) => ({
+      credentials: s.credentials,
+      transfers: s.transfers,
+      sshRuntime: s.sshRuntimeState[tabId],
+      openSessionTab: s.openSessionTab,
+      closeSftpSidebarForTab: s.closeSftpSidebarForTab,
+    }))
+  );
+
+  const [connState, setConnState] = useState<ConnectionState>("idle");
+  const [connError, setConnError] = useState<string | null>(null);
+  const [hostKeyPrompt, setHostKeyPrompt] = useState<HostKeyPromptInfo | null>(null);
+  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
+  const [runtimeAuth, setRuntimeAuth] = useState<{ username: string; password?: string } | null>(
+    sshRuntime?.runtimeAuth ?? transientAuth ?? null
+  );
+
+  const [remotePath, setRemotePath] = useState<string>("/");
+  const [pathInput, setPathInput] = useState<string>("/");
+  const [entries, setEntries] = useState<FileEntry[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+
+  const [followTerminal, setFollowTerminal] = useState(true);
+  const [showHidden, setShowHidden] = useState(false);
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+  const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [modal, setModal] = useState<ModalState>(null);
+  const [osDragOver, setOsDragOver] = useState(false);
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  const lastDownloadDirRef = useRef<string | null>(session.local_initial_path || null);
+  const homeDirRef = useRef<string | null>(null);
+  const hasConnectedRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
+  const loadSeqRef = useRef<number>(0);
+  const remotePathRef = useRef<string>(remotePath);
+  remotePathRef.current = remotePath;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const linkedCred = credentials.find((c) => c.id === session.credential_id);
+
+  // Sync runtimeAuth from SSH terminal if it arrived after mount
+  useEffect(() => {
+    if (sshRuntime?.runtimeAuth && !runtimeAuth) {
+      setRuntimeAuth(sshRuntime.runtimeAuth);
+    }
+  }, [sshRuntime?.runtimeAuth, runtimeAuth]);
+
+  const loadRemoteDir = useCallback(
+    async (targetPath: string) => {
+      const seq = ++loadSeqRef.current;
+      setLoading(true);
+      setListError(null);
+      try {
+        const list = await api.remoteListDir(sftpTabId, targetPath);
+        if (!mountedRef.current || seq !== loadSeqRef.current) return;
+        setRemotePath(targetPath);
+        setPathInput(targetPath);
+        setEntries(list);
+      } catch (err) {
+        if (!mountedRef.current || seq !== loadSeqRef.current) return;
+        setListError(extractErrorMessage(err));
+      } finally {
+        if (mountedRef.current && seq === loadSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [sftpTabId]
+  );
+
+  const connect = useCallback(
+    async (opts?: {
+      expectedHostKeyFingerprint?: string;
+      overrideAuth?: { username: string; password?: string };
+    }) => {
+      setConnState("connecting");
+      setConnError(null);
+      setHostKeyPrompt(null);
+      setShowAuthPrompt(false);
+
+      const authToUse =
+        opts?.overrideAuth ?? runtimeAuth ?? sshRuntime?.runtimeAuth ?? transientAuth;
+      const initialRemotePath =
+        sshRuntime?.remoteCwd?.startsWith("/")
+          ? sshRuntime.remoteCwd
+          : session.remote_initial_path || null;
+
+      try {
+        const res = await api.connectSession({
+          tab_id: sftpTabId,
+          protocol: "sftp",
+          host: session.host,
+          port: session.port,
+          credential_id: session.credential_id,
+          username: authToUse?.username ?? null,
+          password: authToUse?.password ?? null,
+          remote_initial_path: initialRemotePath,
+          passive_mode: session.passive_mode,
+          accept_invalid_certs: session.accept_invalid_certs,
+          expected_host_key_fingerprint: opts?.expectedHostKeyFingerprint ?? null,
+        });
+
+        if (res.status === "host_key_prompt" && res.host_key_info) {
+          setConnState("disconnected");
+          setHostKeyPrompt(res.host_key_info);
+          return;
+        }
+        if (res.status === "auth_required") {
+          setConnState("disconnected");
+          setShowAuthPrompt(true);
+          return;
+        }
+
+        const pwd = await api.remotePwd(sftpTabId).catch(() => null);
+        if (pwd && pwd.startsWith("/")) {
+          homeDirRef.current = pwd;
+        }
+
+        hasConnectedRef.current = true;
+        setConnState("connected");
+        const resolvedTerminalCwd = resolveRemoteCwd(
+          sshRuntime?.remoteCwd,
+          homeDirRef.current
+        );
+        const startDir = resolvedTerminalCwd || res.current_dir || "/";
+        await loadRemoteDir(startDir);
+      } catch (err) {
+        setConnState("error");
+        setConnError(extractErrorMessage(err));
+      }
+    },
+    [sftpTabId, session, runtimeAuth, sshRuntime?.runtimeAuth, sshRuntime?.remoteCwd, transientAuth, loadRemoteDir]
+  );
+
+  // Connect once on mount
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      connect();
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Follow terminal folder automatically when remoteCwd updates
+  useEffect(() => {
+    if (!followTerminal || connState !== "connected") return;
+    const resolved = resolveRemoteCwd(sshRuntime?.remoteCwd, homeDirRef.current);
+    if (!resolved || resolved === remotePathRef.current) return;
+    loadRemoteDir(resolved);
+  }, [followTerminal, connState, sshRuntime?.remoteCwd, loadRemoteDir]);
+
+  // Reset selection when directory changes
+  useEffect(() => {
+    setSelectedPaths(new Set());
+    setAnchorIndex(null);
+    setContextMenu(null);
+  }, [remotePath]);
+
+  // Auto-refresh when an upload finishes for this SFTP sidebar
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    listen<{ tab_id: string; direction: "upload" | "download" }>(
+      "transfer-completed",
+      (event) => {
+        if (cancelled || event.payload.tab_id !== sftpTabId) return;
+        if (event.payload.direction === "upload") {
+          loadRemoteDir(remotePathRef.current);
+        }
+      }
+    ).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [sftpTabId, loadRemoteDir]);
+
+  // Native OS Drag & Drop upload scoped strictly to this sidebar panel's bounds
+  useEffect(() => {
+    if (!isVisible || connState !== "connected") return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+
+    const isInsidePanel = (pos?: { x: number; y: number }): boolean => {
+      const rect = panelRef.current?.getBoundingClientRect();
+      if (!rect || !pos) return false;
+      const dpr = window.devicePixelRatio || 1;
+      const lx = pos.x / dpr;
+      const ly = pos.y / dpr;
+      const matchLogical =
+        lx >= rect.left && lx <= rect.right && ly >= rect.top && ly <= rect.bottom;
+      if (matchLogical) return true;
+      // Fallback for platforms reporting logical coordinates directly
+      return (
+        dpr !== 1 &&
+        pos.x >= rect.left &&
+        pos.x <= rect.right &&
+        pos.y >= rect.top &&
+        pos.y <= rect.bottom
+      );
+    };
+
+    getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (cancelled) return;
+        if (event.payload.type === "over" || event.payload.type === "enter") {
+          setOsDragOver(isInsidePanel(event.payload.position));
+        } else if (event.payload.type === "leave") {
+          setOsDragOver(false);
+        } else if (event.payload.type === "drop") {
+          setOsDragOver(false);
+          if (!isInsidePanel(event.payload.position)) return;
+          const paths = event.payload.paths;
+          if (paths.length === 0) return;
+          const items = paths.map((p) => {
+            const name = p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+            return {
+              local_path: p,
+              remote_path: joinPath(remotePathRef.current, name, false),
+              is_dir: false,
+            };
+          });
+          api
+            .enqueueTransfers({
+              tab_id: sftpTabId,
+              direction: "upload",
+              items,
+            })
+            .catch((err) => setListError(extractErrorMessage(err)));
+        }
+      })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      });
+    return () => {
+      cancelled = true;
+      setOsDragOver(false);
+      unlisten?.();
+    };
+  }, [isVisible, connState, sftpTabId]);
+
+  const sortedEntries = useMemo(() => {
+    const visible = showHidden
+      ? [...entries]
+      : entries.filter((e) => !isEntryHidden(e));
+    visible.sort((a, b) => {
+      if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    return visible;
+  }, [entries, showHidden]);
+
+  const selectedEntries = useMemo(
+    () => sortedEntries.filter((e) => selectedPaths.has(e.path)),
+    [sortedEntries, selectedPaths]
+  );
+
+  const activeTransfers = useMemo(
+    () =>
+      transfers.filter(
+        (item) =>
+          item.tab_id === sftpTabId &&
+          (item.status === "queued" ||
+            item.status === "in_progress" ||
+            item.status === "paused" ||
+            item.status === "waiting_conflict")
+      ),
+    [transfers, sftpTabId]
+  );
+
+  // Actions
+  const handleUploadPick = async () => {
+    if (connState !== "connected") return;
+    try {
+      const picked = await open({ multiple: true });
+      if (!picked) return;
+      const paths = Array.isArray(picked) ? picked : [picked];
+      if (paths.length === 0) return;
+      await api.enqueueTransfers({
+        tab_id: sftpTabId,
+        direction: "upload",
+        items: paths.map((p) => {
+          const name = p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+          return {
+            local_path: p,
+            remote_path: joinPath(remotePath, name, false),
+            is_dir: false,
+          };
+        }),
+      });
+    } catch (err) {
+      setListError(extractErrorMessage(err));
+    }
+  };
+
+  const handleDownloadEntries = useCallback(
+    async (targetEntries: FileEntry[]) => {
+      if (connState !== "connected" || targetEntries.length === 0) return;
+      try {
+        const defaultPath =
+          lastDownloadDirRef.current ||
+          (await api.getDefaultLocalDir().catch(() => undefined));
+        const destDir = await open({
+          directory: true,
+          multiple: false,
+          defaultPath: defaultPath || undefined,
+          title: t("workspace.sftp_download_pick_dir"),
+        });
+        if (!destDir || Array.isArray(destDir)) return;
+        lastDownloadDirRef.current = destDir;
+        await api.enqueueTransfers({
+          tab_id: sftpTabId,
+          direction: "download",
+          items: targetEntries.map((e) => ({
+            local_path: joinPath(destDir, e.name, true),
+            remote_path: e.path,
+            is_dir: e.is_dir,
+          })),
+        });
+      } catch (err) {
+        setListError(extractErrorMessage(err));
+      }
+    },
+    [connState, sftpTabId, t]
+  );
+
+  const executeMkdir = async (name: string) => {
+    setModal(null);
+    try {
+      await api.remoteMkdir(sftpTabId, joinPath(remotePath, name, false));
+      await loadRemoteDir(remotePath);
+    } catch (err) {
+      setListError(extractErrorMessage(err));
+    }
+  };
+
+  const executeRename = async (entry: FileEntry, nextName: string) => {
+    setModal(null);
+    if (nextName === entry.name) return;
+    try {
+      await api.remoteRename(
+        sftpTabId,
+        entry.path,
+        joinPath(remotePath, nextName, false)
+      );
+      await loadRemoteDir(remotePath);
+    } catch (err) {
+      setListError(extractErrorMessage(err));
+    }
+  };
+
+  const executeDelete = async (targetEntries: FileEntry[]) => {
+    setModal(null);
+    let deletedAny = false;
+    try {
+      for (const entry of targetEntries) {
+        await api.remoteDelete(sftpTabId, entry.path, entry.is_dir);
+        deletedAny = true;
+      }
+    } catch (err) {
+      setListError(extractErrorMessage(err));
+    } finally {
+      if (deletedAny) {
+        await loadRemoteDir(remotePath);
+      }
+    }
+  };
+
+  const executeChmod = async (entry: FileEntry, mode: number) => {
+    try {
+      await api.remoteChmod(sftpTabId, entry.path, mode);
+      await loadRemoteDir(remotePath);
+    } catch (err) {
+      setListError(extractErrorMessage(err));
+    }
+  };
+
+  const handleRowClick = (e: React.MouseEvent, entry: FileEntry, index: number) => {
+    if (e.shiftKey && anchorIndex !== null) {
+      const start = Math.min(anchorIndex, index);
+      const end = Math.max(anchorIndex, index);
+      const range = new Set<string>();
+      for (let i = start; i <= end; i++) {
+        range.add(sortedEntries[i].path);
+      }
+      setSelectedPaths(range);
+    } else if (e.ctrlKey || e.metaKey) {
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        if (next.has(entry.path)) next.delete(entry.path);
+        else next.add(entry.path);
+        return next;
+      });
+      setAnchorIndex(index);
+    } else {
+      setSelectedPaths(new Set([entry.path]));
+      setAnchorIndex(index);
+    }
+  };
+
+  const handleRowDoubleClick = (entry: FileEntry) => {
+    if (entry.is_dir) {
+      loadRemoteDir(entry.path);
+    } else {
+      handleDownloadEntries([entry]);
+    }
+  };
+
+  const handleRowContextMenu = (e: React.MouseEvent, entry: FileEntry, index: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!selectedPaths.has(entry.path)) {
+      setSelectedPaths(new Set([entry.path]));
+      setAnchorIndex(index);
+    }
+    setContextMenu({ x: e.clientX, y: e.clientY, target: entry });
+  };
+
+  const handleOpenFullSftpTab = () => {
+    const baseName = session.name.replace(/\s*\(SSH\)$/, "");
+    openSessionTab(
+      {
+        ...session,
+        id: `sftp-from-${session.id}`,
+        name: `${baseName} (SFTP)`,
+        protocol: "sftp",
+        remote_initial_path: remotePath || session.remote_initial_path,
+      },
+      runtimeAuth ?? sshRuntime?.runtimeAuth ?? transientAuth ?? undefined
+    );
+  };
+
+  const disabled = connState !== "connected";
+  const resolvedTerminalCwd = resolveRemoteCwd(
+    sshRuntime?.remoteCwd,
+    homeDirRef.current
+  );
+  const isOutOfSync =
+    !disabled &&
+    resolvedTerminalCwd !== null &&
+    resolvedTerminalCwd !== remotePath;
+
+  return (
+    <div
+      ref={panelRef}
+      className={`relative flex-1 min-h-0 flex flex-col ${
+        isVisible ? "" : "hidden"
+      }`}
+    >
+      {/* Session Header */}
+      <div className="px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              connState === "connected"
+                ? "bg-emerald-500"
+                : connState === "connecting"
+                ? "bg-amber-500 animate-pulse"
+                : connState === "error"
+                ? "bg-red-500"
+                : "bg-zinc-400"
+            }`}
+          />
+          <span
+            title={`sftp://${session.host}:${session.port}`}
+            className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate"
+          >
+            {session.name}
+          </span>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {connState !== "connected" && (
+            <button
+              type="button"
+              disabled={connState === "connecting"}
+              onClick={() => connect()}
+              title={t("workspace.reconnect")}
+              className="p-1 rounded-md bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white cursor-pointer"
+            >
+              <Plug className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleOpenFullSftpTab}
+            title={t("workspace.open_sftp_tab_tooltip")}
+            className="p-1 rounded-md hover:bg-zinc-200 dark:hover:bg-zinc-800 text-sky-600 dark:text-sky-400 cursor-pointer"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Action Toolbar */}
+      <div className="px-2 py-1.5 border-b border-zinc-200/70 dark:border-zinc-800/70 flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          disabled={disabled || remotePath === "/"}
+          onClick={() => loadRemoteDir(parentRemotePath(remotePath))}
+          title={t("workspace.parent_dir")}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
+        >
+          <ArrowUp className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={disabled || loading}
+          onClick={() => loadRemoteDir(remotePath)}
+          title={t("workspace.refresh")}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setModal({ kind: "mkdir" })}
+          title={t("workspace.new_folder")}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
+        >
+          <FolderPlus className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-800 mx-0.5" />
+
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={handleUploadPick}
+          title={t("workspace.ctx_upload")}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-sky-600 dark:text-sky-400 disabled:opacity-40 cursor-pointer"
+        >
+          <Upload className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={disabled || selectedEntries.length === 0}
+          onClick={() => handleDownloadEntries(selectedEntries)}
+          title={t("workspace.ctx_download")}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-emerald-600 dark:text-emerald-400 disabled:opacity-40 cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="flex-1" />
+
+        <button
+          type="button"
+          onClick={() => setShowHidden((v) => !v)}
+          title={showHidden ? t("workspace.hide_hidden") : t("workspace.show_hidden")}
+          className={`p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer ${
+            showHidden
+              ? "text-indigo-600 dark:text-indigo-400"
+              : "text-zinc-500 dark:text-zinc-400"
+          }`}
+        >
+          {showHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+
+      {/* Path Input + Follow Terminal Folder */}
+      <div className="px-2 py-1.5 border-b border-zinc-200/70 dark:border-zinc-800/70 space-y-1.5 shrink-0">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = pathInput.trim();
+            if (trimmed && !disabled) {
+              loadRemoteDir(trimmed);
+            }
+          }}
+        >
+          <input
+            type="text"
+            value={pathInput}
+            disabled={disabled}
+            aria-label={t("workspace.props_path")}
+            onChange={(e) => setPathInput(e.target.value)}
+            className="w-full px-2 py-1 text-[11px] font-mono rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-50"
+          />
+        </form>
+        <div className="flex items-center justify-between gap-1.5">
+          <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 select-none cursor-pointer min-w-0">
+            <input
+              type="checkbox"
+              checked={followTerminal}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setFollowTerminal(checked);
+                if (checked && connState === "connected") {
+                  const resolved = resolveRemoteCwd(
+                    sshRuntime?.remoteCwd,
+                    homeDirRef.current
+                  );
+                  if (resolved && resolved !== remotePath) {
+                    loadRemoteDir(resolved);
+                  }
+                }
+              }}
+              className="rounded border-zinc-300 dark:border-zinc-700 text-sky-600 focus:ring-sky-500"
+            />
+            <span className="truncate">{t("workspace.sftp_follow_terminal")}</span>
+          </label>
+          <button
+            type="button"
+            disabled={disabled || !resolvedTerminalCwd}
+            onClick={() => {
+              if (resolvedTerminalCwd) {
+                loadRemoteDir(resolvedTerminalCwd);
+              }
+            }}
+            title={t("workspace.sftp_sync_terminal")}
+            className={`p-1 rounded transition-colors disabled:opacity-40 cursor-pointer shrink-0 ${
+              isOutOfSync
+                ? "text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-950"
+                : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+            }`}
+          >
+            <LocateFixed className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Error banner */}
+      {(connError || listError) && (
+        <div className="px-2.5 py-1.5 bg-red-50 dark:bg-red-950/50 border-b border-red-200 dark:border-red-900 flex items-start gap-1.5 text-[11px] text-red-700 dark:text-red-300 shrink-0">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span className="flex-1 break-words">{connError ?? listError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setConnError(null);
+              setListError(null);
+            }}
+            className="p-0.5 rounded hover:bg-red-200/50 dark:hover:bg-red-900/50 cursor-pointer"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+
+      {/* File List */}
+      <div
+        className="flex-1 min-h-0 overflow-y-auto px-1 py-1 select-none"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setSelectedPaths(new Set());
+            setAnchorIndex(null);
+          }
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (disabled) return;
+          setContextMenu({ x: e.clientX, y: e.clientY, target: null });
+        }}
+      >
+        {connState === "connecting" || (loading && entries.length === 0) ? (
+          <div className="h-24 flex items-center justify-center gap-2 text-xs text-zinc-500">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>
+              {connState === "connecting"
+                ? t("workspace.status_connecting")
+                : t("app.loading")}
+            </span>
+          </div>
+        ) : sortedEntries.length === 0 ? (
+          <div className="py-8 text-center text-xs text-zinc-400">
+            {t("workspace.empty_dir")}
+          </div>
+        ) : (
+          <div className="space-y-0.5">
+            {sortedEntries.map((entry, idx) => {
+              const isSelected = selectedPaths.has(entry.path);
+              return (
+                <div
+                  key={entry.path}
+                  onClick={(e) => handleRowClick(e, entry, idx)}
+                  onDoubleClick={() => handleRowDoubleClick(entry)}
+                  onContextMenu={(e) => handleRowContextMenu(e, entry, idx)}
+                  title={`${entry.name}${
+                    !entry.is_dir ? ` (${formatBytes(entry.size)})` : ""
+                  }`}
+                  className={`flex items-center gap-1.5 px-1.5 py-1 rounded-md text-xs cursor-default transition-colors ${
+                    isSelected
+                      ? "bg-sky-100/90 dark:bg-sky-950/60 text-sky-950 dark:text-sky-100 ring-1 ring-sky-400/50"
+                      : "hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 text-zinc-800 dark:text-zinc-200"
+                  }`}
+                >
+                  <FileIcon entry={entry} />
+                  <span className="flex-1 min-w-0 truncate">{entry.name}</span>
+                  {!entry.is_dir && (
+                    <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 shrink-0">
+                      {formatBytes(entry.size)}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Mini Active Transfers Bar */}
+      {activeTransfers.length > 0 && (
+        <div className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/80 px-2 py-1.5 space-y-1 max-h-28 overflow-y-auto shrink-0">
+          {activeTransfers.slice(0, 3).map((item) => {
+            const pct =
+              item.total_bytes > 0
+                ? Math.min(
+                    100,
+                    Math.round((item.transferred_bytes / item.total_bytes) * 100)
+                  )
+                : 0;
+            const fileName =
+              item.remote_path.split("/").filter(Boolean).pop() || item.remote_path;
+            return (
+              <div key={item.id} className="space-y-0.5">
+                <div className="flex items-center gap-1 text-[10px] text-zinc-700 dark:text-zinc-300">
+                  {item.direction === "upload" ? (
+                    <ArrowUpFromLine className="w-3 h-3 text-sky-500 shrink-0" />
+                  ) : (
+                    <ArrowDownToLine className="w-3 h-3 text-emerald-500 shrink-0" />
+                  )}
+                  <span className="flex-1 truncate">{fileName}</span>
+                  <span className="font-mono text-zinc-500 shrink-0">{pct}%</span>
+                  <button
+                    type="button"
+                    onClick={() => api.cancelTransfer(item.id).catch(() => {})}
+                    className="p-0.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 hover:text-red-500 cursor-pointer"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </div>
+                <div className="h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                  <div
+                    style={{ width: `${pct}%` }}
+                    className={`h-full transition-all ${
+                      item.direction === "upload" ? "bg-sky-500" : "bg-emerald-500"
+                    }`}
+                  />
+                </div>
+              </div>
+            );
+          })}
+          {activeTransfers.length > 3 && (
+            <div className="text-[10px] text-zinc-500 text-center">
+              +{activeTransfers.length - 3}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Footer count */}
+      <div className="px-2.5 py-1 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center justify-between text-[10px] text-zinc-500 shrink-0">
+        <span>
+          {selectedEntries.length > 0
+            ? t("workspace.selected_count", { count: selectedEntries.length })
+            : t("workspace.items_count", { count: sortedEntries.length })}
+        </span>
+        <span className="font-mono truncate max-w-[120px]">{session.host}</span>
+      </div>
+
+      {/* OS Drag & Drop Upload Overlay */}
+      {osDragOver && (
+        <div className="pointer-events-none absolute inset-0 z-30 bg-sky-500/15 ring-2 ring-inset ring-sky-500 flex items-center justify-center p-3 text-center">
+          <div className="px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-medium shadow-lg">
+            {t("workspace.drop_to_upload")}
+          </div>
+        </div>
+      )}
+
+      {/* Context Menu */}
+      {contextMenu && (
+        <FileContextMenu
+          menu={contextMenu}
+          selectedEntries={selectedEntries}
+          isRemote={true}
+          currentPath={remotePath}
+          onClose={() => setContextMenu(null)}
+          onOpenFolder={(entry) => loadRemoteDir(entry.path)}
+          onNewFolder={() => setModal({ kind: "mkdir" })}
+          onRename={(entry) => setModal({ kind: "rename", entry })}
+          onDelete={(list) => setModal({ kind: "delete", entries: list })}
+          onProperties={(entry) => setModal({ kind: "properties", entry })}
+          onCopyPath={(p) => navigator.clipboard.writeText(p).catch(() => {})}
+          onRefresh={() => loadRemoteDir(remotePath)}
+          onSelectAll={() =>
+            setSelectedPaths(new Set(sortedEntries.map((e) => e.path)))
+          }
+          onTransfer={(list) => handleDownloadEntries(list)}
+        />
+      )}
+
+      {/* Action Modals */}
+      {modal?.kind === "mkdir" && (
+        <TextPromptModal
+          title={t("workspace.new_folder")}
+          label={t("workspace.new_folder_prompt")}
+          confirmLabel={t("app.create")}
+          onConfirm={executeMkdir}
+          onCancel={() => setModal(null)}
+        />
+      )}
+
+      {modal?.kind === "rename" && (
+        <TextPromptModal
+          title={t("workspace.rename")}
+          label={t("workspace.rename_prompt")}
+          initialValue={modal.entry.name}
+          confirmLabel={t("app.save")}
+          selectStem={!modal.entry.is_dir}
+          onConfirm={(nextName) => executeRename(modal.entry, nextName)}
+          onCancel={() => setModal(null)}
+        />
+      )}
+
+      {modal?.kind === "delete" && (
+        <ConfirmDeleteModal
+          entries={modal.entries}
+          onConfirm={() => executeDelete(modal.entries)}
+          onCancel={() => setModal(null)}
+        />
+      )}
+
+      {modal?.kind === "properties" && (
+        <PropertiesModal
+          entry={modal.entry}
+          isRemote={true}
+          onApplyChmod={(mode) => executeChmod(modal.entry, mode)}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {hostKeyPrompt && (
+        <HostKeyModal
+          info={hostKeyPrompt}
+          onTrust={() =>
+            connect({ expectedHostKeyFingerprint: hostKeyPrompt.fingerprint })
+          }
+          onCancel={() => {
+            setHostKeyPrompt(null);
+            if (!hasConnectedRef.current) {
+              closeSftpSidebarForTab(tabId);
+            }
+          }}
+        />
+      )}
+
+      {showAuthPrompt && (
+        <AuthPromptModal
+          host={session.host}
+          port={session.port}
+          protocol="sftp"
+          initialUsername={linkedCred?.username ?? ""}
+          onSubmit={(username, password) => {
+            const auth = { username, password };
+            setRuntimeAuth(auth);
+            connect({ overrideAuth: auth });
+          }}
+          onCancel={() => {
+            setShowAuthPrompt(false);
+            if (!hasConnectedRef.current) {
+              closeSftpSidebarForTab(tabId);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}

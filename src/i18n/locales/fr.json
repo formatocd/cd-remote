@@ -220,7 +220,11 @@
     "new_password": "Nouveau mot de passe principal",
     "migrate_button": "Appliquer le changement de sécurité",
     "migrate_success": "Mode de sécurité mis à jour et coffre-fort rechiffré avec succès.",
-    "saved": "Paramètres enregistrés."
+    "saved": "Paramètres enregistrés.",
+    "known_hosts_title": "Hôtes connus (SSH / SFTP)",
+    "known_hosts_desc": "Clés de serveur approuvées enregistrées lors de la première connexion. Supprimez une entrée pour la vérifier à nouveau à la prochaine connexion.",
+    "known_hosts_empty": "Aucune clé d'hôte connu enregistrée.",
+    "known_hosts_clear_all": "Tout supprimer"
   },
   "workspace": {
     "welcome_title": "Prêt à se connecter",
@@ -289,6 +293,13 @@
     "drop_to_upload": "Déposez ici des fichiers ou dossiers pour envoyer",
     "drop_to_download": "Déposez ici des fichiers ou dossiers pour télécharger",
     "open_ssh_here": "Ouvrir un terminal SSH",
+    "open_sftp_here": "Ouvrir SFTP",
+    "open_sftp_tab_tooltip": "Ouvrir un onglet SFTP complet",
+    "sftp_panel": "Panneau SFTP",
+    "sftp_panel_tooltip": "Afficher ou masquer l'explorateur SFTP dans la barre latérale",
+    "sftp_follow_terminal": "Suivre le dossier du terminal",
+    "sftp_sync_terminal": "Synchroniser avec le répertoire actuel du terminal",
+    "sftp_download_pick_dir": "Sélectionner le dossier de destination du téléchargement",
     "ssh_disconnected_hint": "Appuyez sur [R] pour reconnecter ou [Entrée] pour fermer l'onglet...",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Enregistrement",

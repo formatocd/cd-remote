@@ -8,7 +8,7 @@
 
 **CD Remote** is a modern, open-source cross-platform **file transfer, SSH, and local terminal client** for **Windows**, **macOS**, and **Linux**, developed by [formatocd](https://github.com/formatocd).
 
-Built with **Rust**, **Tauri v2**, **React**, **TypeScript**, and **TailwindCSS**, CD Remote pairs a tiny ~4 MB installer and native Rust performance with a clean, modular interface and strong local encryption — no Electron bloat, no cloud accounts required.
+Built with **Rust**, **Tauri v2**, **React**, **TypeScript**, and **TailwindCSS**, CD Remote pairs a tiny ~4 MB installer and native Rust performance with a clean, modular interface and strong local encryption — lightweight native footprint, 100% local, and no cloud accounts required.
 
 <p align="center">
   <img src="https://cdn.jsdelivr.net/gh/formatocd/formatocd-assets@main/cd-remote/cd-remote-hero.webp" alt="CD Remote — Dual-pane SFTP file manager and integrated SSH terminal" width="880" />
@@ -27,22 +27,22 @@ Built with **Rust**, **Tauri v2**, **React**, **TypeScript**, and **TailwindCSS*
 
 ---
 
-## Why CD Remote?
+## At a Glance
 
-| Feature | CD Remote | FileZilla | WinSCP | Termius |
-| :--- | :---: | :---: | :---: | :---: |
-| **Cross-Platform** (Win / macOS / Linux) | Yes | Yes | Windows only | Yes |
-| **License** | MIT (Open Source) | GPLv2 (Free) / Pro | GPLv3 | Proprietary |
-| **Architecture** | Rust + Tauri v2 | C++ (wxWidgets) | C++ (VCL) | Electron |
-| **Integrated SSH & Local Terminal** | Yes (`@xterm/xterm` + Local PTY) | No | External (PuTTY) | Yes |
-| **Protocols** | FTP, FTPS, SFTP, SSH, Local Shell | FTP, FTPS, SFTP | FTP, FTPS, SFTP, SCP, WebDAV | SSH, SFTP, Mosh |
-| **Local Encrypted Vault** | Argon2id + AES-256-GCM | Optional Master Password | Optional Master Password | Cloud-centric |
-| **100% Local / No Account Required** | Yes | Yes | Yes | Account required |
-| **Portable Encrypted JSON Backup** | Yes (dedicated password) | Plain XML export | INI / Registry | Cloud sync (paid) |
-| **Installer Size** | **~4 MB** | ~12 MB | ~11 MB | ~150+ MB |
-| **Idle RAM (Windows)** | **~105 MB**\* | ~40 MB | ~30 MB | ~250+ MB |
+| Aspect | Details |
+| :--- | :--- |
+| **Cross-Platform** | Windows, macOS & Linux |
+| **License** | MIT (Open Source) |
+| **Architecture** | Rust + Tauri v2 |
+| **Integrated SSH & Local Terminal** | Built-in (`@xterm/xterm` + Local PTY) with swappable SFTP sidebar |
+| **Protocols** | FTP, FTPS, SFTP, SSH, Local Shell |
+| **Local Encrypted Vault** | Argon2id + AES-256-GCM |
+| **100% Local / No Account Required** | Yes |
+| **Portable Encrypted JSON Backup** | Yes (dedicated password) |
+| **Installer Size** | **~4 MB** |
+| **Idle RAM (Windows)** | **~105 MB**\* |
 
-<sub>*Measured on a Windows release build (Private Working Set at idle): <strong>4.4 MB</strong> for the native Rust core (<code>cd-remote.exe</code>) plus ~100 MB for the shared OS WebView2 runtime (no bundled Chromium/Electron binary).</sub>
+<sub>*Measured on a Windows release build (Private Working Set at idle): <strong>4.4 MB</strong> for the native Rust core (<code>cd-remote.exe</code>) plus ~100 MB for the shared OS WebView2 runtime.</sub>
 
 ---
 
@@ -59,20 +59,20 @@ Pre-built installers for **Windows**, **macOS**, and **Linux** are available on 
 - **Multi-Protocol Support**
   - **FTP** (plain), **FTPS** (Explicit `AUTH TLS` & Implicit `990` with `rustls`), **SFTP** (pure Rust via `russh` + `russh-sftp`), **SSH Terminal** (interactive PTY + `@xterm/xterm`), and **Local Terminal** (native PTY via `portable-pty` with auto-detection of WSL distros, Git Bash, PowerShell, CMD on Windows, and `$SHELL`/Bash/Zsh/Fish on Linux/macOS, plus custom shell paths).
   - Passive/Active mode for FTP and optional per-session self-signed TLS certificate acceptance for FTPS.
-  - **TOFU Host Key Verification** (`known_hosts` stored in SQLite) with mismatch warnings for SFTP and SSH.
+  - **TOFU Host Key Verification** (`known_hosts` stored in SQLite) with mismatch warnings for SFTP and SSH, plus a **Known Hosts Manager** under **Settings → Vault Security** to inspect and remove saved host keys.
 - **Encrypted Local Vault & Flexible Security**
   - **Mode A (Master Password):** Key derived via **Argon2id**, secrets encrypted with **AES-256-GCM**, master key kept strictly in volatile memory and securely wiped (`zeroize`).
   - **Mode B (Transparent Encryption):** Zero-prompt startup using a locally generated high-entropy key.
   - Seamless migration between Mode A and Mode B with transactional re-encryption.
-  - **Reusable Credentials Manager** (password, SSH private key with optional passphrase, SSH agent) plus manual per-session credentials.
+  - **Reusable Credentials Manager** (password and SSH private key with optional passphrase) plus manual per-session credentials.
 - **Portable Backup & Sharing**
   - Export folders, sessions, and credentials to JSON with granular control over whether to include usernames and/or encrypted secrets protected by a dedicated export password (independent of your local master password).
   - Interactive editable import preview with conflict detection, plus **restore directly from JSON** on first launch.
 - **Modern Modular Workspace**
-  - Interactive Homepage with Quick Connect, instant session/host search, and recently opened sessions.
-  - Collapsible hierarchical session tree with nested folders, Drag & Drop organization, multi-selection (`Ctrl` / `Shift` + click) with bulk context menu actions, folder-aware creation, and customizable icon colors.
+  - Inline **Quick Connect Bar** with protocol selector, recent-connections history (without storing passwords), and one-click save to the connections tree, paired with an interactive Homepage featuring instant search and recently opened sessions.
+  - Resizable, collapsible left sidebar with a hierarchical session tree (nested folders, Drag & Drop organization, `Ctrl` / `Shift` + click multi-selection with bulk context menu actions, folder-aware creation, and customizable icon colors) that swaps cleanly into an integrated **SFTP file browser** when working in an SSH terminal.
   - Multi-tab simultaneous sessions with split-screen view (side-by-side or top/bottom), resizable panels (`react-resizable-panels`), and independent toggleable Local Explorer, Directory Tree, Console, and Transfer Queue panels.
-  - Virtualized file tables (`@tanstack/react-virtual`) capable of smoothly rendering 10,000+ entries, Material-style extension icons, Windows Explorer-style multi-selection, right-click context menus, editable breadcrumb bars, per-panel hidden files & folders toggle (hidden by default, including Windows `HIDDEN` attribute support), and interactive `chmod` modal.
+  - Virtualized file tables (`@tanstack/react-virtual`) capable of smoothly rendering 10,000+ entries, extension-based file icons, standard desktop multi-selection, right-click context menus, editable breadcrumb bars, per-panel hidden files & folders toggle (hidden by default, including Windows `HIDDEN` attribute support), and interactive `chmod` modal.
   - Tabbed Settings (**General**, **SSH Terminal**, **Vault Security**), Light/Dark/System themes, and multi-language UI (**English**, **Spanish**, **Italian**, **French**, and **German**).
 - **Asynchronous Transfer Queue & Drag & Drop**
   - Recursive directory uploads and downloads with real-time progress, speed, and ETA.
@@ -81,7 +81,8 @@ Pre-built installers for **Windows**, **macOS**, and **Linux** are available on 
   - Bidirectional internal Drag & Drop (Local ↔ Remote) and native OS-to-App Drag & Drop uploads.
 - **Integrated SSH & Local Terminal Emulator**
   - Full ANSI/256-color PTY terminal (`@xterm/xterm`) with **independent terminal color schemes** (10 built-in presets including Dark, Light, Dracula, Monokai, Nord, Solarized, Gruvbox, Tokyo Night, Retro Green, plus custom background/text/cursor colors — decoupled from the app's Light/Dark theme).
-  - Customizable font family (including Nerd Fonts), font size, copy-on-select toggle, multiline paste confirmation, session output logging to file, and one-click **"Open SSH Terminal"** from any active SFTP tab.
+  - Customizable font family (including Nerd Fonts), font size, copy-on-select toggle, multiline paste confirmation, and manual plain-text session logging to file.
+  - Seamless SSH ↔ SFTP workflow: one-click **"Open SSH Terminal"** from any active SFTP tab, one-click **"Open SFTP"** (full dual-pane tab) from any connected SSH terminal, and an on-demand **swappable SFTP sidebar panel** with automatic **"Follow terminal folder"** synchronization (OSC 7, window title, and prompt fallback), manual sync button, OS drag-and-drop uploads, folder-picker downloads, and file operations.
 
 ---
 
@@ -89,7 +90,7 @@ Pre-built installers for **Windows**, **macOS**, and **Linux** are available on 
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl + B` | Toggle sessions sidebar |
+| `Ctrl + B` | Toggle left sidebar (Sessions / SFTP) |
 | `Ctrl + 1` | Toggle local file explorer |
 | `Ctrl + 2` | Toggle console / session log |
 | `Ctrl + 3` | Toggle transfer queue |
@@ -127,13 +128,18 @@ pnpm install
 pnpm tauri dev
 ```
 
-### Build Native Production Installers
+### Run Tests
 ```bash
-pnpm build
-pnpm tauri build
+pnpm test
+cd src-tauri && cargo test
 ```
 
-Generated installers will be placed under `src-tauri/target/release/bundle/`.
+### Build Native Production Installers
+```bash
+pnpm build:release
+```
+
+`tauri.conf.json` runs the frontend build (`pnpm build`) automatically before bundling. Generated installers will be placed under `src-tauri/target/release/bundle/`.
 
 ---
 

@@ -160,6 +160,7 @@ pub async fn disconnect_session(
 
 #[tauri::command]
 pub async fn remote_pwd(state: State<'_, AppState>, tab_id: String) -> AppResult<String> {
+    let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     client.pwd().await
@@ -171,6 +172,7 @@ pub async fn remote_list_dir(
     tab_id: String,
     path: String,
 ) -> AppResult<Vec<FileEntry>> {
+    let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     client.list_dir(&path).await
@@ -182,6 +184,7 @@ pub async fn remote_mkdir(
     tab_id: String,
     path: String,
 ) -> AppResult<()> {
+    let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     client.mkdir(&path).await
@@ -194,6 +197,7 @@ pub async fn remote_rename(
     from: String,
     to: String,
 ) -> AppResult<()> {
+    let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     client.rename(&from, &to).await
@@ -206,6 +210,7 @@ pub async fn remote_delete(
     path: String,
     is_dir: bool,
 ) -> AppResult<()> {
+    let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     if is_dir {
@@ -222,6 +227,7 @@ pub async fn remote_chmod(
     path: String,
     mode: u32,
 ) -> AppResult<()> {
+    let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     client.chmod(&path, mode).await
@@ -233,6 +239,7 @@ pub async fn remote_stat(
     tab_id: String,
     path: String,
 ) -> AppResult<FileEntry> {
+    let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     client.stat(&path).await
@@ -244,6 +251,7 @@ pub async fn send_raw_command(
     tab_id: String,
     command: String,
 ) -> AppResult<String> {
+    let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     client.send_raw_command(&command).await
