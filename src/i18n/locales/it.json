@@ -220,7 +220,11 @@
     "new_password": "Nuova password principale",
     "migrate_button": "Applica modifica di sicurezza",
     "migrate_success": "Modalità di sicurezza aggiornata e cassaforte ricifrata con successo.",
-    "saved": "Impostazioni salvate."
+    "saved": "Impostazioni salvate.",
+    "known_hosts_title": "Host conosciuti (SSH / SFTP)",
+    "known_hosts_desc": "Chiavi dei server attendibili salvate alla prima connessione. Elimina una voce per verificarla nuovamente alla prossima connessione.",
+    "known_hosts_empty": "Nessuna chiave di host conosciuto salvata.",
+    "known_hosts_clear_all": "Elimina tutte"
   },
   "workspace": {
     "welcome_title": "Pronto per connettersi",

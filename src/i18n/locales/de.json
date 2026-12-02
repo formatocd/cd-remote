@@ -220,7 +220,11 @@
     "new_password": "Neues Master-Passwort",
     "migrate_button": "Sicherheitsänderung anwenden",
     "migrate_success": "Sicherheitsmodus aktualisiert und Tresor erfolgreich neu verschlüsselt.",
-    "saved": "Einstellungen gespeichert."
+    "saved": "Einstellungen gespeichert.",
+    "known_hosts_title": "Bekannte Hosts (SSH / SFTP)",
+    "known_hosts_desc": "Vertrauenswürdige Server-Schlüssel, die bei der ersten Verbindung gespeichert wurden. Lösche einen Eintrag, um ihn beim nächsten Verbinden erneut zu prüfen.",
+    "known_hosts_empty": "Noch keine bekannten Host-Schlüssel gespeichert.",
+    "known_hosts_clear_all": "Alle löschen"
   },
   "workspace": {
     "welcome_title": "Bereit zum Verbinden",

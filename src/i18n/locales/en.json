@@ -220,7 +220,11 @@
     "new_password": "New master password",
     "migrate_button": "Apply security change",
     "migrate_success": "Security mode updated and vault re-encrypted successfully.",
-    "saved": "Settings saved."
+    "saved": "Settings saved.",
+    "known_hosts_title": "Known Hosts (SSH / SFTP)",
+    "known_hosts_desc": "Trusted server host keys saved on first connection. Delete an entry to verify its key again next time you connect.",
+    "known_hosts_empty": "No known host keys saved yet.",
+    "known_hosts_clear_all": "Delete all"
   },
   "workspace": {
     "welcome_title": "Ready to connect",

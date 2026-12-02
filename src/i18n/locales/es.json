@@ -220,7 +220,11 @@
     "new_password": "Nueva contraseña maestra",
     "migrate_button": "Aplicar cambio de seguridad",
     "migrate_success": "Modo de seguridad actualizado y bóveda re-cifrada correctamente.",
-    "saved": "Ajustes guardados."
+    "saved": "Ajustes guardados.",
+    "known_hosts_title": "Hosts conocidos (SSH / SFTP)",
+    "known_hosts_desc": "Claves de servidor confiables guardadas al conectar por primera vez. Elimina una entrada para volver a verificarla en la próxima conexión.",
+    "known_hosts_empty": "Aún no hay claves de hosts conocidos guardadas.",
+    "known_hosts_clear_all": "Borrar todas"
   },
   "workspace": {
     "welcome_title": "Listo para conectar",

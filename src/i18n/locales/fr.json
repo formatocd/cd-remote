@@ -220,7 +220,11 @@
     "new_password": "Nouveau mot de passe principal",
     "migrate_button": "Appliquer le changement de sécurité",
     "migrate_success": "Mode de sécurité mis à jour et coffre-fort rechiffré avec succès.",
-    "saved": "Paramètres enregistrés."
+    "saved": "Paramètres enregistrés.",
+    "known_hosts_title": "Hôtes connus (SSH / SFTP)",
+    "known_hosts_desc": "Clés de serveur approuvées enregistrées lors de la première connexion. Supprimez une entrée pour la vérifier à nouveau à la prochaine connexion.",
+    "known_hosts_empty": "Aucune clé d'hôte connu enregistrée.",
+    "known_hosts_clear_all": "Tout supprimer"
   },
   "workspace": {
     "welcome_title": "Prêt à se connecter",
