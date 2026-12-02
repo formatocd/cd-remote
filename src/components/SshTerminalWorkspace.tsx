@@ -121,6 +121,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const remoteCwdRef = useRef<string | null>(null);
   const hasOsc7Ref = useRef<boolean>(false);
   const hasTitleCwdRef = useRef<boolean>(false);
+  const hasConnectedRef = useRef<boolean>(false);
 
   // Sync SSH connection state and runtime auth to global store for the SFTP sidebar
   useEffect(() => {
@@ -276,6 +277,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           return;
         }
 
+        hasConnectedRef.current = true;
         setConnState("connected");
         term?.focus();
       } catch (err) {
@@ -690,7 +692,15 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           onTrust={() =>
             connect({ expectedHostKeyFingerprint: hostKeyPrompt.fingerprint })
           }
-          onCancel={() => setHostKeyPrompt(null)}
+          onCancel={() => {
+            setHostKeyPrompt(null);
+            if (!hasConnectedRef.current) {
+              closeTab(tabId);
+            } else {
+              termRef.current?.writeln(`\r\n\x1b[33m[${t("app.cancel")}]\x1b[0m`);
+              termRef.current?.writeln(`\x1b[90m${t("workspace.ssh_disconnected_hint")}\x1b[0m`);
+            }
+          }}
         />
       )}
 
@@ -705,7 +715,15 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
             setRuntimeAuth(auth);
             connect({ overrideAuth: auth });
           }}
-          onCancel={() => setShowAuthPrompt(false)}
+          onCancel={() => {
+            setShowAuthPrompt(false);
+            if (!hasConnectedRef.current) {
+              closeTab(tabId);
+            } else {
+              termRef.current?.writeln(`\r\n\x1b[33m[${t("app.cancel")}]\x1b[0m`);
+              termRef.current?.writeln(`\x1b[90m${t("workspace.ssh_disconnected_hint")}\x1b[0m`);
+            }
+          }}
         />
       )}
 

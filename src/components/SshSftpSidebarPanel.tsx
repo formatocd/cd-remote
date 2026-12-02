@@ -77,12 +77,13 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const { session, tabId, transientAuth } = tab;
   const sftpTabId = `${tabId}:sftp`;
 
-  const { credentials, transfers, sshRuntime, openSessionTab } = useAppStore(
+  const { credentials, transfers, sshRuntime, openSessionTab, closeSftpSidebarForTab } = useAppStore(
     useShallow((s) => ({
       credentials: s.credentials,
       transfers: s.transfers,
       sshRuntime: s.sshRuntimeState[tabId],
       openSessionTab: s.openSessionTab,
+      closeSftpSidebarForTab: s.closeSftpSidebarForTab,
     }))
   );
 
@@ -110,6 +111,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
 
   const lastDownloadDirRef = useRef<string | null>(session.local_initial_path || null);
   const homeDirRef = useRef<string | null>(null);
+  const hasConnectedRef = useRef<boolean>(false);
   const remotePathRef = useRef<string>(remotePath);
   remotePathRef.current = remotePath;
 
@@ -188,6 +190,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
           homeDirRef.current = pwd;
         }
 
+        hasConnectedRef.current = true;
         setConnState("connected");
         const resolvedTerminalCwd = resolveRemoteCwd(
           sshRuntime?.remoteCwd,
@@ -885,7 +888,12 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
           onTrust={() =>
             connect({ expectedHostKeyFingerprint: hostKeyPrompt.fingerprint })
           }
-          onCancel={() => setHostKeyPrompt(null)}
+          onCancel={() => {
+            setHostKeyPrompt(null);
+            if (!hasConnectedRef.current) {
+              closeSftpSidebarForTab(tabId);
+            }
+          }}
         />
       )}
 
@@ -900,7 +908,12 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
             setRuntimeAuth(auth);
             connect({ overrideAuth: auth });
           }}
-          onCancel={() => setShowAuthPrompt(false)}
+          onCancel={() => {
+            setShowAuthPrompt(false);
+            if (!hasConnectedRef.current) {
+              closeSftpSidebarForTab(tabId);
+            }
+          }}
         />
       )}
     </div>
