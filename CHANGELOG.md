@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.3.0] - 2026-12-02
 
 ### Added
-- **Swappable SFTP Sidebar Panel (MobaXterm-style):** Connected SSH terminals can toggle an integrated SFTP file browser directly in the left sidebar (switching cleanly between **Sessions** and **SFTP** with a resizable width handle). Opens on demand, preserves connections while switching views/tabs, supports OS drag-and-drop uploads, file picker uploads, folder-picker downloads (remembering the last destination), file actions (`mkdir`, `rename`, `delete`, `chmod`), mini active-transfer progress, and one-click pop-out to a full SFTP tab.
+- **Swappable SFTP Sidebar Panel:** Connected SSH terminals can toggle an integrated SFTP file browser directly in the left sidebar (switching cleanly between **Sessions** and **SFTP** with a resizable width handle). Opens on demand, preserves connections while switching views/tabs, supports OS drag-and-drop uploads, file picker uploads, folder-picker downloads (remembering the last destination), file actions (`mkdir`, `rename`, `delete`, `chmod`), mini active-transfer progress, and one-click pop-out to a full SFTP tab.
 - **Follow Terminal Folder & Sync Button:** Automatic remote directory synchronization for SSH terminals using OSC 7, window title (`OSC 0/2`), and standard shell prompt fallback (including `~` and `~/...` expansion), paired with a manual **Sync with terminal** button.
 - **Open SFTP Button in SSH Terminals:** Added an **Open SFTP** action button in connected SSH terminal status bars (mirroring **Open SSH Terminal** in SFTP tabs) to launch a full dual-pane SFTP tab reusing the active session's host, credentials, and detected directory.
 - **Known Hosts Manager in Settings:** Added a **Known Hosts (SSH / SFTP)** section under **Settings → Vault Security** to inspect saved server host keys (`host:port`, key type, SHA-256 fingerprint) and delete individual or all entries with confirmation.
@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.1] - 2026-11-25
 
 ### Added
-- **FileZilla-Style Quick Connect Bar:** Inline quick-connect bar below the toolbar with protocol selector (`SFTP`, `FTP`, `FTPS`, `SSH`), host, username, password, port, a wide recent-connections dropdown (persisted without passwords), and one-click *"Save to connections tree"* (`BookmarkPlus`) both on the bar and on each history entry.
+- **Inline Quick Connect Bar:** Inline quick-connect bar below the toolbar with protocol selector (`SFTP`, `FTP`, `FTPS`, `SSH`), host, username, password, port, a wide recent-connections dropdown (persisted without passwords), and one-click *"Save to connections tree"* (`BookmarkPlus`) both on the bar and on each history entry.
 - **Native Save/Open Dialogs for Backups:** Export now opens the native *"Save As..."* dialog (suggested filename `cd-remote-backup-YYYY-MM-DD.json`) and Import uses the native *"Open File..."* dialog.
 - **Automated Test Suites:** Added Rust unit tests (`cargo test`) and frontend Vitest suites (`pnpm test`) covering security validators, cryptography, protocol parsers, path utilities, and tab lifecycle logic.
 

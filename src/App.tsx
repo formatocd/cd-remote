@@ -607,7 +607,7 @@ export function App() {
         </div>
       </header>
 
-      {/* Quick Connect Bar (FileZilla-style) */}
+      {/* Quick Connect Bar */}
       {showQuickConnect && (
         <QuickConnectBar
           preset={quickPreset}
