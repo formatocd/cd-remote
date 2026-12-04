@@ -9,6 +9,8 @@ import type {
   EnqueueTransferRequest,
   ExportOptions,
   ExportSummary,
+  ExternalImportCommitRequest,
+  ExternalImportPreview,
   FileEntry,
   Folder,
   FolderInput,
@@ -104,6 +106,13 @@ export const api = {
     }),
   commitImport: (request: ImportCommitRequest) =>
     invoke<ImportResult>("commit_import", { request }),
+  previewExternalImport: (filename: string, content: string) =>
+    invoke<ExternalImportPreview>("preview_external_import", {
+      filename,
+      content,
+    }),
+  commitExternalImport: (request: ExternalImportCommitRequest) =>
+    invoke<ImportResult>("commit_external_import", { request }),
   inspectExportBundle: (rawJson: string) =>
     invoke<ExportSummary>("inspect_export_bundle", { rawJson }),
   setupFromJson: (

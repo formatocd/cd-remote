@@ -7,11 +7,13 @@ use uuid::Uuid;
 use crate::crypto;
 use crate::db;
 use crate::error::{AppError, AppResult};
+use crate::importers;
 use crate::models::{
-    CredentialRow, CredentialSecretPayload, ExportBundle, ExportCredential, ExportFolder,
-    ExportOptions, ExportSession, ExportSummary, Folder, ImportAction, ImportCommitRequest,
-    ImportPreview, ImportPreviewCredential, ImportPreviewFolder, ImportPreviewSession,
-    ImportResult, SecurityMode, SecurityStatus, Session,
+    AuthType, CredentialRow, CredentialSecretPayload, ExportBundle, ExportCredential,
+    ExportFolder, ExportOptions, ExportSession, ExportSummary, ExternalImportCommitRequest,
+    ExternalImportPreview, ExternalSessionCredentialChoice, Folder, ImportAction,
+    ImportCommitRequest, ImportPreview, ImportPreviewCredential, ImportPreviewFolder,
+    ImportPreviewSession, ImportResult, SecurityMode, SecurityStatus, Session,
 };
 use crate::state::AppState;
 
@@ -705,4 +707,265 @@ pub fn read_backup_file(state: State<'_, AppState>, path: String) -> AppResult<S
         ));
     }
     Ok(std::fs::read_to_string(trimmed)?)
+}
+
+#[tauri::command]
+pub fn preview_external_import(
+    state: State<'_, AppState>,
+    filename: String,
+    content: String,
+) -> AppResult<ExternalImportPreview> {
+    let _ = state.get_master_key()?;
+    importers::parse_external_import(&filename, &content)
+}
+
+#[tauri::command]
+pub fn commit_external_import(
+    state: State<'_, AppState>,
+    request: ExternalImportCommitRequest,
+) -> AppResult<ImportResult> {
+    let local_key = state.get_master_key()?;
+    let root_name = request.root_folder_name.trim();
+    if root_name.is_empty() {
+        return Err(AppError::Validation(
+            "Root import folder name cannot be empty".into(),
+        ));
+    }
+
+    let mut conn = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+
+    let existing_folders = db::list_folders(&conn)?;
+    let existing_cred_ids: HashSet<String> = db::list_credential_rows(&conn)?
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+
+    let tx = conn.transaction()?;
+    let mut folders_imported = 0usize;
+    let mut credentials_imported = 0usize;
+    let mut sessions_imported = 0usize;
+
+    // Track (parent_id, lowercase_name) -> folder_id for reuse/merging
+    let mut folder_lookup: HashMap<(Option<String>, String), String> = existing_folders
+        .iter()
+        .map(|f| ((f.parent_id.clone(), f.name.trim().to_lowercase()), f.id.clone()))
+        .collect();
+
+    // 1. Ensure root import folder exists at root (parent_id = None)
+    let root_key = (None, root_name.to_lowercase());
+    let root_folder_id = if let Some(existing_id) = folder_lookup.get(&root_key) {
+        existing_id.clone()
+    } else {
+        let id = Uuid::new_v4().to_string();
+        let next_sort = existing_folders
+            .iter()
+            .filter(|f| f.parent_id.is_none())
+            .map(|f| f.sort_order)
+            .max()
+            .unwrap_or(-1)
+            + 1;
+        let root_folder = Folder {
+            id: id.clone(),
+            parent_id: None,
+            name: root_name.to_string(),
+            sort_order: next_sort,
+            icon_color: None,
+        };
+        db::insert_folder(&tx, &root_folder)?;
+        folder_lookup.insert(root_key, id.clone());
+        folders_imported += 1;
+        id
+    };
+
+    // 2. Ensure subfolders exist topologically underneath root_folder_id
+    let mut folder_id_map: HashMap<String, String> = HashMap::new();
+    let mut remaining = request.folders;
+    let max_passes = remaining.len() + 1;
+    for _ in 0..max_passes {
+        if remaining.is_empty() {
+            break;
+        }
+        let mut next_remaining = Vec::new();
+        for f in remaining {
+            let mapped_parent = match &f.parent_id {
+                None => Some(root_folder_id.clone()),
+                Some(pid) => match folder_id_map.get(pid) {
+                    Some(mapped) => Some(mapped.clone()),
+                    None => {
+                        next_remaining.push(f);
+                        continue;
+                    }
+                },
+            };
+
+            let clean_name = f.name.trim();
+            if clean_name.is_empty() {
+                continue;
+            }
+
+            let key = (mapped_parent.clone(), clean_name.to_lowercase());
+            if let Some(existing_id) = folder_lookup.get(&key) {
+                folder_id_map.insert(f.id, existing_id.clone());
+            } else {
+                let new_id = Uuid::new_v4().to_string();
+                let folder = Folder {
+                    id: new_id.clone(),
+                    parent_id: mapped_parent,
+                    name: clean_name.to_string(),
+                    sort_order: f.sort_order,
+                    icon_color: None,
+                };
+                db::insert_folder(&tx, &folder)?;
+                folder_lookup.insert(key, new_id.clone());
+                folder_id_map.insert(f.id, new_id);
+                folders_imported += 1;
+            }
+        }
+        remaining = next_remaining;
+    }
+
+    // 3. Create any newly defined reusable credentials from the import dialog
+    let now = Utc::now().to_rfc3339();
+    let mut new_cred_id_map: HashMap<String, String> = HashMap::new();
+    for nc in request.new_reusable_credentials {
+        let cred_name = nc.name.trim();
+        if cred_name.is_empty() {
+            return Err(AppError::Validation(
+                "Reusable credential name cannot be empty".into(),
+            ));
+        }
+        let payload = CredentialSecretPayload {
+            password: nc.password.filter(|s| !s.is_empty()),
+            private_key: nc.private_key.filter(|s| !s.trim().is_empty()),
+            passphrase: nc.passphrase.filter(|s| !s.is_empty()),
+            tls_cert: None,
+            tls_key: None,
+        };
+        let serialized = serde_json::to_vec(&payload)?;
+        let (ct, nonce) = crypto::encrypt(&local_key, &serialized)?;
+        let new_id = Uuid::new_v4().to_string();
+        let row = CredentialRow {
+            id: new_id.clone(),
+            name: cred_name.to_string(),
+            username: nc.username.trim().to_string(),
+            auth_type: nc.auth_type,
+            encrypted_secret: ct,
+            nonce,
+            has_passphrase: payload.passphrase.is_some(),
+            reusable: true,
+            created_at: now.clone(),
+            updated_at: now.clone(),
+        };
+        db::insert_credential(&tx, &row)?;
+        new_cred_id_map.insert(nc.temp_id, new_id);
+        credentials_imported += 1;
+    }
+
+    // 4. Insert sessions and per-session exclusive credentials
+    for s in request.sessions {
+        if s.action == ImportAction::Skip {
+            continue;
+        }
+        let session_name = s.name.trim();
+        let host = s.host.trim();
+        if session_name.is_empty() || host.is_empty() {
+            continue;
+        }
+
+        let resolved_cred_id = match s.credential {
+            ExternalSessionCredentialChoice::None => None,
+            ExternalSessionCredentialChoice::ExistingReusable { credential_id } => {
+                if !credential_id.is_empty() && existing_cred_ids.contains(&credential_id) {
+                    Some(credential_id)
+                } else {
+                    None
+                }
+            }
+            ExternalSessionCredentialChoice::NewReusable { temp_credential_id } => {
+                new_cred_id_map.get(&temp_credential_id).cloned()
+            }
+            ExternalSessionCredentialChoice::Exclusive {
+                username,
+                auth_type,
+                password,
+                private_key,
+                passphrase,
+            } => {
+                let clean_user = username.trim().to_string();
+                let clean_pass = password.filter(|p| !p.is_empty());
+                let clean_key = private_key.filter(|k| !k.trim().is_empty());
+                let clean_passphrase = passphrase.filter(|p| !p.is_empty());
+
+                if clean_user.is_empty()
+                    && clean_pass.is_none()
+                    && clean_key.is_none()
+                    && auth_type != AuthType::SshAgent
+                {
+                    None
+                } else {
+                    let payload = CredentialSecretPayload {
+                        password: clean_pass,
+                        private_key: clean_key,
+                        passphrase: clean_passphrase,
+                        tls_cert: None,
+                        tls_key: None,
+                    };
+                    let serialized = serde_json::to_vec(&payload)?;
+                    let (ct, nonce) = crypto::encrypt(&local_key, &serialized)?;
+                    let cred_id = Uuid::new_v4().to_string();
+                    let row = CredentialRow {
+                        id: cred_id.clone(),
+                        name: session_name.to_string(),
+                        username: clean_user,
+                        auth_type,
+                        encrypted_secret: ct,
+                        nonce,
+                        has_passphrase: payload.passphrase.is_some(),
+                        reusable: false,
+                        created_at: now.clone(),
+                        updated_at: now.clone(),
+                    };
+                    db::insert_credential(&tx, &row)?;
+                    credentials_imported += 1;
+                    Some(cred_id)
+                }
+            }
+        };
+
+        let mapped_folder = s
+            .folder_id
+            .as_ref()
+            .and_then(|fid| folder_id_map.get(fid).cloned())
+            .unwrap_or_else(|| root_folder_id.clone());
+
+        let session = Session {
+            id: Uuid::new_v4().to_string(),
+            folder_id: Some(mapped_folder),
+            credential_id: resolved_cred_id,
+            name: session_name.to_string(),
+            protocol: s.protocol,
+            host: host.to_string(),
+            port: s.port,
+            remote_initial_path: s.remote_initial_path,
+            local_initial_path: s.local_initial_path,
+            passive_mode: s.passive_mode,
+            accept_invalid_certs: s.accept_invalid_certs,
+            sort_order: s.sort_order,
+            icon_color: None,
+            last_opened_at: None,
+        };
+        db::insert_session(&tx, &session)?;
+        sessions_imported += 1;
+    }
+
+    tx.commit()?;
+
+    Ok(ImportResult {
+        folders_imported,
+        credentials_imported,
+        sessions_imported,
+    })
 }

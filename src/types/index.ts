@@ -198,6 +198,95 @@ export interface ExportSummary {
   sessions_count: number;
 }
 
+export type ExternalImportSource = "mobaxterm" | "rdm";
+
+export interface ExternalImportFolder {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  path: string;
+  sort_order: number;
+}
+
+export interface ExternalImportSkipped {
+  name: string;
+  original_type: string;
+  reason: string;
+}
+
+export interface ExternalPreviewSession {
+  id: string;
+  folder_id: string | null;
+  folder_path: string;
+  name: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  remote_initial_path: string;
+  local_initial_path: string;
+  passive_mode: boolean;
+  accept_invalid_certs: boolean;
+  sort_order: number;
+  detected_username: string;
+  detected_password: string | null;
+  detected_auth_type: AuthType;
+  detected_key_path: string | null;
+  action: ImportAction;
+}
+
+export interface ExternalImportPreview {
+  source: ExternalImportSource;
+  default_root_folder: string;
+  folders: ExternalImportFolder[];
+  sessions: ExternalPreviewSession[];
+  skipped: ExternalImportSkipped[];
+}
+
+export interface ExternalNewReusableCredential {
+  temp_id: string;
+  name: string;
+  username: string;
+  auth_type: AuthType;
+  password?: string;
+  private_key?: string;
+  passphrase?: string;
+}
+
+export type ExternalSessionCredentialChoice =
+  | { mode: "none" }
+  | { mode: "existing_reusable"; credential_id: string }
+  | { mode: "new_reusable"; temp_credential_id: string }
+  | {
+      mode: "exclusive";
+      username: string;
+      auth_type: AuthType;
+      password?: string;
+      private_key?: string;
+      passphrase?: string;
+    };
+
+export interface ExternalCommitSession {
+  folder_id: string | null;
+  name: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  remote_initial_path: string;
+  local_initial_path: string;
+  passive_mode: boolean;
+  accept_invalid_certs: boolean;
+  sort_order: number;
+  action: ImportAction;
+  credential: ExternalSessionCredentialChoice;
+}
+
+export interface ExternalImportCommitRequest {
+  root_folder_name: string;
+  folders: ExternalImportFolder[];
+  new_reusable_credentials: ExternalNewReusableCredential[];
+  sessions: ExternalCommitSession[];
+}
+
 export interface TransientAuth {
   username: string;
   password?: string;

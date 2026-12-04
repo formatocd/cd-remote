@@ -2,6 +2,7 @@ mod commands;
 mod crypto;
 mod db;
 mod error;
+mod importers;
 mod models;
 mod protocols;
 mod state;
@@ -91,6 +92,8 @@ pub fn run() {
             commands::portability::read_backup_file,
             commands::portability::preview_import,
             commands::portability::commit_import,
+            commands::portability::preview_external_import,
+            commands::portability::commit_external_import,
             commands::portability::inspect_export_bundle,
             commands::portability::setup_from_json,
             commands::local_fs::get_default_local_dir,
