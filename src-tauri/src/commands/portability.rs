@@ -1,8 +1,10 @@
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use chrono::Utc;
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use tauri::State;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use crate::crypto;
 use crate::db;
@@ -150,6 +152,11 @@ pub fn preview_import(
     import_password: Option<String>,
 ) -> AppResult<ImportPreview> {
     let _ = state.get_master_key()?;
+    if raw_json.len() as u64 > MAX_BACKUP_FILE_BYTES {
+        return Err(AppError::Validation(
+            "Import payload exceeds maximum allowed size (50 MiB)".into(),
+        ));
+    }
     let bundle: ExportBundle = serde_json::from_str(&raw_json)?;
     let _ = derive_import_key(&bundle, import_password.as_deref())?;
 
@@ -265,6 +272,11 @@ pub fn commit_import(
     request: ImportCommitRequest,
 ) -> AppResult<ImportResult> {
     let local_key = state.get_master_key()?;
+    if request.raw_json.len() as u64 > MAX_BACKUP_FILE_BYTES {
+        return Err(AppError::Validation(
+            "Import payload exceeds maximum allowed size (50 MiB)".into(),
+        ));
+    }
     let bundle: ExportBundle = serde_json::from_str(&request.raw_json)?;
     let import_key = derive_import_key(&bundle, request.import_password.as_deref())?;
 
@@ -399,7 +411,7 @@ pub fn commit_import(
                     .get(&c.id)
                     .cloned()
                     .unwrap_or_default();
-                let serialized = serde_json::to_vec(&payload)?;
+                let serialized = Zeroizing::new(serde_json::to_vec(&payload)?);
                 let (ct, nonce) = crypto::encrypt(&local_key, &serialized)?;
 
                 let row = CredentialRow {
@@ -484,6 +496,11 @@ pub fn commit_import(
 
 #[tauri::command]
 pub fn inspect_export_bundle(raw_json: String) -> AppResult<ExportSummary> {
+    if raw_json.len() as u64 > MAX_BACKUP_FILE_BYTES {
+        return Err(AppError::Validation(
+            "Import payload exceeds maximum allowed size (50 MiB)".into(),
+        ));
+    }
     let bundle: ExportBundle = serde_json::from_str(&raw_json)?;
     if bundle.app != "cd-remote" && bundle.app != "cd-connector" {
         return Err(AppError::Validation(
@@ -608,7 +625,7 @@ pub fn setup_from_json(
     let mut inserted_creds: HashSet<String> = HashSet::new();
     for c in bundle.credentials {
         let payload = decrypted_secrets.get(&c.id).cloned().unwrap_or_default();
-        let serialized = serde_json::to_vec(&payload)?;
+        let serialized = Zeroizing::new(serde_json::to_vec(&payload)?);
         let (ct, nonce) = crypto::encrypt(&local_key, &serialized)?;
         let row = CredentialRow {
             id: c.id.clone(),
@@ -663,6 +680,34 @@ pub fn setup_from_json(
 
 const MAX_BACKUP_FILE_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 
+fn assert_safe_backup_path(app_data_dir: &Path, target: &Path) -> AppResult<()> {
+    if let Ok(meta) = std::fs::symlink_metadata(target) {
+        if meta.file_type().is_symlink() {
+            return Err(AppError::Validation(
+                "Refusing to access symbolic link as backup file".into(),
+            ));
+        }
+    }
+    if let Ok(canon_app) = std::fs::canonicalize(app_data_dir) {
+        if let Ok(canon_target) = std::fs::canonicalize(target) {
+            if canon_target.starts_with(&canon_app) {
+                return Err(AppError::Validation(
+                    "Refusing to access files inside application vault directory".into(),
+                ));
+            }
+        } else if let Some(parent) = target.parent() {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                if canon_parent.starts_with(&canon_app) {
+                    return Err(AppError::Validation(
+                        "Refusing to access files inside application vault directory".into(),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn write_backup_file(
     state: State<'_, AppState>,
@@ -674,6 +719,7 @@ pub fn write_backup_file(
     if trimmed.is_empty() {
         return Err(AppError::Validation("Backup file path cannot be empty".into()));
     }
+    assert_safe_backup_path(&state.app_data_dir, Path::new(trimmed))?;
     #[cfg(unix)]
     {
         use std::io::Write;
@@ -700,6 +746,7 @@ pub fn read_backup_file(state: State<'_, AppState>, path: String) -> AppResult<S
     if trimmed.is_empty() {
         return Err(AppError::Validation("Backup file path cannot be empty".into()));
     }
+    assert_safe_backup_path(&state.app_data_dir, Path::new(trimmed))?;
     let meta = std::fs::metadata(trimmed)?;
     if meta.len() > MAX_BACKUP_FILE_BYTES {
         return Err(AppError::Validation(
@@ -716,6 +763,11 @@ pub fn preview_external_import(
     content: String,
 ) -> AppResult<ExternalImportPreview> {
     let _ = state.get_master_key()?;
+    if content.len() as u64 > MAX_BACKUP_FILE_BYTES {
+        return Err(AppError::Validation(
+            "Import file exceeds maximum allowed size (50 MiB)".into(),
+        ));
+    }
     importers::parse_external_import(&filename, &content)
 }
 
@@ -844,7 +896,7 @@ pub fn commit_external_import(
             tls_cert: None,
             tls_key: None,
         };
-        let serialized = serde_json::to_vec(&payload)?;
+        let serialized = Zeroizing::new(serde_json::to_vec(&payload)?);
         let (ct, nonce) = crypto::encrypt(&local_key, &serialized)?;
         let new_id = Uuid::new_v4().to_string();
         let row = CredentialRow {
@@ -913,7 +965,7 @@ pub fn commit_external_import(
                         tls_cert: None,
                         tls_key: None,
                     };
-                    let serialized = serde_json::to_vec(&payload)?;
+                    let serialized = Zeroizing::new(serde_json::to_vec(&payload)?);
                     let (ct, nonce) = crypto::encrypt(&local_key, &serialized)?;
                     let cred_id = Uuid::new_v4().to_string();
                     let row = CredentialRow {

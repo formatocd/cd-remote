@@ -467,7 +467,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     const fit = fitRef.current;
     const term = termRef.current;
     if (fit && term) {
-      requestAnimationFrame(() => {
+      const rafId = requestAnimationFrame(() => {
         try {
           fit.fit();
           api.sshResize(tabId, term.cols, term.rows).catch(() => {});
@@ -476,6 +476,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           // ignore
         }
       });
+      return () => cancelAnimationFrame(rafId);
     }
   }, [isActive, tabId]);
 
@@ -491,7 +492,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       "Cascadia Code, Consolas, ui-monospace, monospace";
     term.options.fontSize = config.terminal_font_size || 13;
     if (fit) {
-      requestAnimationFrame(() => {
+      const rafId = requestAnimationFrame(() => {
         try {
           fit.fit();
           api.sshResize(tabId, term.cols, term.rows).catch(() => {});
@@ -499,6 +500,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           // ignore
         }
       });
+      return () => cancelAnimationFrame(rafId);
     }
   }, [activeTerminalTheme, config.terminal_font_family, config.terminal_font_size, tabId]);
 

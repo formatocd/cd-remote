@@ -77,6 +77,7 @@ impl std::fmt::Debug for CredentialSecretPayload {
             .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
             .field("private_key", &self.private_key.as_ref().map(|_| "[REDACTED]"))
             .field("passphrase", &self.passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field("tls_key", &self.tls_key.as_ref().map(|_| "[REDACTED]"))
             .finish()
     }
 }
@@ -113,7 +114,7 @@ pub struct CredentialRow {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct CredentialInput {
     pub name: String,
     pub username: String,
@@ -124,6 +125,20 @@ pub struct CredentialInput {
     pub keep_existing_secret: Option<bool>,
     pub clone_from_credential_id: Option<String>,
     pub reusable: Option<bool>,
+}
+
+impl std::fmt::Debug for CredentialInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CredentialInput")
+            .field("name", &self.name)
+            .field("username", &self.username)
+            .field("auth_type", &self.auth_type)
+            .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
+            .field("private_key", &self.private_key.as_ref().map(|_| "[REDACTED]"))
+            .field("passphrase", &self.passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field("reusable", &self.reusable)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

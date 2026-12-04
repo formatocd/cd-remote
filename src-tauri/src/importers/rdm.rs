@@ -396,7 +396,7 @@ pub fn parse_rdm_json(content: &str) -> AppResult<ExternalImportPreview> {
     }
 
     let mut raw_connections: Vec<RdmRawConnection> = Vec::new();
-    collect_rdm_json_connections(&root, "", &mut raw_connections);
+    collect_rdm_json_connections(&root, "", 0, &mut raw_connections);
 
     if raw_connections.is_empty() {
         return Err(AppError::Validation(
@@ -485,15 +485,21 @@ fn get_array_ci<'a>(obj: &'a serde_json::Map<String, Value>, key: &str) -> Optio
     None
 }
 
+const MAX_RDM_JSON_DEPTH: usize = 64;
+
 fn collect_rdm_json_connections(
     val: &Value,
     inherited_group: &str,
+    depth: usize,
     out: &mut Vec<RdmRawConnection>,
 ) {
+    if depth > MAX_RDM_JSON_DEPTH {
+        return;
+    }
     match val {
         Value::Array(items) => {
             for item in items {
-                collect_rdm_json_connections(item, inherited_group, out);
+                collect_rdm_json_connections(item, inherited_group, depth + 1, out);
             }
         }
         Value::Object(map) => {
@@ -604,12 +610,12 @@ fn collect_rdm_json_connections(
 
                 if let Some(children) = get_array_ci(map, "Connections") {
                     for child in children {
-                        collect_rdm_json_connections(child, &next_group, out);
+                        collect_rdm_json_connections(child, &next_group, depth + 1, out);
                     }
                 }
             } else if let Some(children) = get_array_ci(map, "Connections") {
                 for child in children {
-                    collect_rdm_json_connections(child, inherited_group, out);
+                    collect_rdm_json_connections(child, inherited_group, depth + 1, out);
                 }
             }
         }

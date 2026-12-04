@@ -30,6 +30,7 @@ impl FolderTreeBuilder {
             .split(['\\', '/'])
             .map(|s| s.trim())
             .filter(|s| !s.is_empty())
+            .take(64)
             .collect();
 
         if segments.is_empty() {

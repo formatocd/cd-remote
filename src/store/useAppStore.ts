@@ -123,6 +123,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       if (security.initialized && security.unlocked) {
         await get().refreshVaultData();
       }
+    } catch (err) {
+      console.error("Failed to initialize CD Remote:", err);
     } finally {
       set({ loading: false });
     }
@@ -160,12 +162,22 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   updateConfig: async (patch) => {
-    const next: AppConfig = { ...get().config, ...patch };
+    const previous = get().config;
+    const next: AppConfig = { ...previous, ...patch };
     set({ config: next });
     if (patch.language) {
       i18n.changeLanguage(patch.language);
     }
-    await api.updateAppConfig(next);
+    try {
+      const normalized = await api.updateAppConfig(next);
+      set({ config: normalized });
+    } catch (err) {
+      set({ config: previous });
+      if (patch.language) {
+        i18n.changeLanguage(previous.language);
+      }
+      throw err;
+    }
   },
 
   openSessionTab: (session, transientAuth) => {

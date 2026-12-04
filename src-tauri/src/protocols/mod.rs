@@ -196,7 +196,9 @@ pub fn join_remote_path(base: &str, name: &str) -> String {
     }
 }
 
-/// Returns true if `name` is a single normal path component without traversal or separators.
+/// Returns true if `name` is a single normal path component without traversal,
+/// separators, control characters, NTFS Alternate Data Streams (`:`), trailing dots/spaces,
+/// or Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`).
 pub fn is_safe_remote_entry_name(name: &str) -> bool {
     let trimmed = name.trim();
     if trimmed.is_empty()
@@ -205,7 +207,39 @@ pub fn is_safe_remote_entry_name(name: &str) -> bool {
         || name.contains('/')
         || name.contains('\\')
         || name.contains('\0')
+        || name.contains(':')
+        || name.chars().any(|c| (c as u32) < 0x20 || c == '\x7f')
+        || name.ends_with('.')
+        || name.ends_with(' ')
     {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    if matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    ) {
         return false;
     }
     let mut components = Path::new(name).components();

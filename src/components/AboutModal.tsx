@@ -66,7 +66,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
             <div className="flex justify-between gap-3">
               <span className="text-zinc-500">{t("about.protocols")}</span>
               <span className="font-mono text-zinc-900 dark:text-zinc-100">
-                FTP, FTPS, SFTP, SSH
+                FTP, FTPS, SFTP, SSH, Local Shell
               </span>
             </div>
             <div className="flex justify-between items-center gap-3 pt-1 border-t border-zinc-200 dark:border-zinc-800">

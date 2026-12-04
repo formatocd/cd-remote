@@ -104,7 +104,11 @@ pub async fn connect_session(
                 }
             }
         }
-        Protocol::Ssh | Protocol::LocalShell => unreachable!(),
+        Protocol::Ssh | Protocol::LocalShell => {
+            return Err(AppError::Validation(
+                "Terminal protocols must connect via SSH or local shell commands".into(),
+            ));
+        }
     };
 
     let current_dir = match request

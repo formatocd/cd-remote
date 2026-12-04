@@ -284,8 +284,8 @@ pub fn spawn_local_shell(
     cmd.env("COLORTERM", "truecolor");
 
     if let Some(dir) = initial_dir.map(str::trim).filter(|d| !d.is_empty()) {
-        // Reject UNC paths to avoid unintended outbound SMB/NTLM connections
-        if dir.starts_with(r"\\") || dir.starts_with("//") {
+        // Reject UNC paths (including mixed-slash variants like \/ or /\) to avoid unintended outbound SMB/NTLM connections
+        if dir.replace('\\', "/").starts_with("//") {
             return Err(AppError::Validation(
                 "Network UNC paths are not allowed as local shell initial directory".into(),
             ));

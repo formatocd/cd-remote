@@ -44,6 +44,15 @@
     }
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   function renderManual(lang) {
     const data = window.CD_MANUAL_LANGS[lang] || window.CD_MANUAL_LANGS.es;
     if (!data) return;
@@ -67,9 +76,9 @@
     tocEl.innerHTML = data.chapters
       .map(
         (ch, idx) =>
-          `<a href="#${ch.id}" data-target="${ch.id}"><span class="toc-num">${String(
+          `<a href="#${escapeHtml(ch.id)}" data-target="${escapeHtml(ch.id)}"><span class="toc-num">${String(
             idx + 1
-          ).padStart(2, "0")}</span><span>${ch.title}</span></a>`
+          ).padStart(2, "0")}</span><span>${escapeHtml(ch.title)}</span></a>`
       )
       .join("");
 
@@ -84,11 +93,11 @@
           (_, capId, caption) => {
             const svg = captures[capId] || "";
             if (!svg) return "";
-            return `<figure class="capture-figure"><div class="capture-stage">${svg}</div><figcaption>${caption}</figcaption></figure>`;
+            return `<figure class="capture-figure"><div class="capture-stage">${svg}</div><figcaption>${escapeHtml(caption)}</figcaption></figure>`;
           }
         );
-        return `<section class="chapter" id="${ch.id}" data-chapter-id="${ch.id}">
-          <h2 class="chapter-title"><span class="chapter-num">${idx + 1}</span><span>${ch.title}</span></h2>
+        return `<section class="chapter" id="${escapeHtml(ch.id)}" data-chapter-id="${escapeHtml(ch.id)}">
+          <h2 class="chapter-title"><span class="chapter-num">${idx + 1}</span><span>${escapeHtml(ch.title)}</span></h2>
           ${html}
         </section>`;
       })
