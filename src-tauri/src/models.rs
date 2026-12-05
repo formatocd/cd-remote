@@ -77,6 +77,7 @@ impl std::fmt::Debug for CredentialSecretPayload {
             .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
             .field("private_key", &self.private_key.as_ref().map(|_| "[REDACTED]"))
             .field("passphrase", &self.passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field("tls_key", &self.tls_key.as_ref().map(|_| "[REDACTED]"))
             .finish()
     }
 }
@@ -113,7 +114,7 @@ pub struct CredentialRow {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct CredentialInput {
     pub name: String,
     pub username: String,
@@ -124,6 +125,20 @@ pub struct CredentialInput {
     pub keep_existing_secret: Option<bool>,
     pub clone_from_credential_id: Option<String>,
     pub reusable: Option<bool>,
+}
+
+impl std::fmt::Debug for CredentialInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CredentialInput")
+            .field("name", &self.name)
+            .field("username", &self.username)
+            .field("auth_type", &self.auth_type)
+            .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
+            .field("private_key", &self.private_key.as_ref().map(|_| "[REDACTED]"))
+            .field("passphrase", &self.passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field("reusable", &self.reusable)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -451,6 +466,124 @@ pub struct ExportSummary {
     pub folders_count: usize,
     pub credentials_count: usize,
     pub sessions_count: usize,
+}
+
+// --- External Importers (MobaXterm, Devolutions RDM) ---
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalImportSource {
+    Mobaxterm,
+    Rdm,
+}
+
+impl ExternalImportSource {
+    pub fn default_root_folder(&self) -> &'static str {
+        match self {
+            ExternalImportSource::Mobaxterm => "MobaXterm_Import",
+            ExternalImportSource::Rdm => "RDM_Import",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalImportFolder {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub name: String,
+    pub path: String,
+    pub sort_order: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalImportSkipped {
+    pub name: String,
+    pub original_type: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalPreviewSession {
+    pub id: String,
+    pub folder_id: Option<String>,
+    pub folder_path: String,
+    pub name: String,
+    pub protocol: Protocol,
+    pub host: String,
+    pub port: u16,
+    pub remote_initial_path: String,
+    pub local_initial_path: String,
+    pub passive_mode: bool,
+    pub accept_invalid_certs: bool,
+    pub sort_order: i64,
+    pub detected_username: String,
+    pub detected_password: Option<String>,
+    pub detected_auth_type: AuthType,
+    pub detected_key_path: Option<String>,
+    pub action: ImportAction,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalImportPreview {
+    pub source: ExternalImportSource,
+    pub default_root_folder: String,
+    pub folders: Vec<ExternalImportFolder>,
+    pub sessions: Vec<ExternalPreviewSession>,
+    pub skipped: Vec<ExternalImportSkipped>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExternalNewReusableCredential {
+    pub temp_id: String,
+    pub name: String,
+    pub username: String,
+    pub auth_type: AuthType,
+    pub password: Option<String>,
+    pub private_key: Option<String>,
+    pub passphrase: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum ExternalSessionCredentialChoice {
+    None,
+    ExistingReusable {
+        credential_id: String,
+    },
+    NewReusable {
+        temp_credential_id: String,
+    },
+    Exclusive {
+        username: String,
+        auth_type: AuthType,
+        password: Option<String>,
+        private_key: Option<String>,
+        passphrase: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExternalCommitSession {
+    pub folder_id: Option<String>,
+    pub name: String,
+    pub protocol: Protocol,
+    pub host: String,
+    pub port: u16,
+    pub remote_initial_path: String,
+    pub local_initial_path: String,
+    pub passive_mode: bool,
+    pub accept_invalid_certs: bool,
+    pub sort_order: i64,
+    pub action: ImportAction,
+    pub credential: ExternalSessionCredentialChoice,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExternalImportCommitRequest {
+    pub root_folder_name: String,
+    pub folders: Vec<ExternalImportFolder>,
+    pub new_reusable_credentials: Vec<ExternalNewReusableCredential>,
+    pub sessions: Vec<ExternalCommitSession>,
 }
 
 // --- Phase 2: Protocol Engine, File Entries, Console & Known Hosts ---

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
+### Added
+- **External Session Importer (MobaXterm & Devolutions RDM):** Import connections directly from MobaXterm (`.mxtsessions`) and Devolutions Remote Desktop Manager (unencrypted `.rdm` XML and `.json`) inside the Import / Export modal. Includes automatic format detection, editable root import folder (`MobaXterm_Import` / `RDM_Import`), collapsible summary of skipped unsupported protocols (RDP, VNC, Telnet, etc.), inline reusable credential creation with one-click bulk apply, and per-connection credential assignment (Exclusive with auto-filled editable username, Reusable, or None).
+- **Multilingual HTML User Manual (`docs/manual.html`):** Comprehensive 13-chapter user manual in all 5 supported languages (Spanish, English, Italian, French, and German) with live search, light/dark mode, print/PDF styling, and vector UI captures.
+
+### Security & Reliability
+- **Recursive Transfer DoS & Symlink Protection:** Enforced maximum recursion depth (64) and expanded item cap (50,000), skipped symlinks during recursive directory expansion, and switched remote directory creation to non-blocking `tokio::fs::create_dir_all`.
+- **Consistent Path Guards (`app_data_dir` & Symlinks):** Blocked reading or writing inside `app_data_dir` (`vault.key`, `cd-remote.db`) and rejected symlinks in backup file I/O (`read_backup_file`, `write_backup_file`) and local filesystem mutations (`local_rename`, `local_delete`).
+- **Windows Remote Filename & UNC Hardening:** Rejected Windows NTFS Alternate Data Streams (`:`), control characters, trailing dots/spaces, and reserved DOS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`) on remote entries, plus mixed-slash UNC paths (`\/`, `/\`) in local shells.
+- **Import IPC Bounds & Secret Zeroization:** Added 50 MiB IPC size cap and recursion depth guards on import commands, wrapped serialized credential payloads in `Zeroizing`, and redacted `Debug` output on secret-bearing structs.
+- **React Lifecycle & Error Handling:** Cancelled `requestAnimationFrame` callbacks on unmount in `SshTerminalWorkspace`, added unmount guard in `SshSftpSidebarPanel`, and hardened `useAppStore` initialization and config normalization.
+
 ## [1.3.0] - 2026-12-02
 
 ### Added
@@ -96,7 +109,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asynchronous Transfer Queue:** Recursive uploads/downloads with real-time progress, speed, ETA, byte-level pause/resume, bandwidth limits, conflict resolution modal, and bidirectional + OS drag-and-drop transfers.
 - **Themes & Localization:** Light, Dark, and System themes with English and Spanish UI translations.
 
-[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/formatocd/cd-remote/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/formatocd/cd-remote/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/formatocd/cd-remote/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/formatocd/cd-remote/compare/v1.1.0...v1.1.1

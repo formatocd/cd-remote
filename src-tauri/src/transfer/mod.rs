@@ -112,6 +112,7 @@ impl TransferManager {
                             &req.tab_id,
                             &local_path,
                             &entry.remote_path,
+                            0,
                             &mut expanded,
                         )
                         .await?;
@@ -144,6 +145,7 @@ impl TransferManager {
                             &req.tab_id,
                             &entry.remote_path,
                             Path::new(&entry.local_path),
+                            0,
                             &mut expanded,
                         )
                         .await?;
@@ -824,27 +826,44 @@ async fn find_unique_remote_path(client_arc: &SharedClient, original: &str) -> S
     format!("{dir}/{stem}_copy{ext}")
 }
 
+const MAX_DIR_DEPTH: usize = 64;
+const MAX_EXPANDED_ITEMS: usize = 50_000;
+
 fn expand_local_dir<'a>(
     client: &'a SharedClient,
     tab_id: &'a str,
     local_dir: &'a Path,
     remote_dir: &'a str,
+    depth: usize,
     out: &'a mut Vec<TransferItem>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = AppResult<()>> + Send + 'a>> {
     Box::pin(async move {
+        if depth > MAX_DIR_DEPTH {
+            return Err(AppError::Validation(format!(
+                "Maximum directory recursion depth ({MAX_DIR_DEPTH}) exceeded"
+            )));
+        }
         {
             let mut c = client.lock().await;
             let _ = c.mkdir(remote_dir).await;
         }
         let entries = std::fs::read_dir(local_dir)?;
         for entry_res in entries {
+            if out.len() >= MAX_EXPANDED_ITEMS {
+                return Err(AppError::Validation(format!(
+                    "Maximum queued transfer items ({MAX_EXPANDED_ITEMS}) exceeded"
+                )));
+            }
             let Ok(entry) = entry_res else { continue };
             let path = entry.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
             let name = entry.file_name().to_string_lossy().to_string();
             let child_remote = join_remote_path(remote_dir, &name);
-            let Ok(meta) = entry.metadata() else { continue };
             if meta.is_dir() {
-                expand_local_dir(client, tab_id, &path, &child_remote, out).await?;
+                expand_local_dir(client, tab_id, &path, &child_remote, depth + 1, out).await?;
             } else {
                 out.push(TransferItem {
                     id: Uuid::new_v4().to_string(),
@@ -867,24 +886,12 @@ fn expand_local_dir<'a>(
 }
 
 fn validate_remote_entry_name(name: &str) -> AppResult<&str> {
-    let trimmed = name.trim();
-    if trimmed.is_empty()
-        || trimmed == "."
-        || trimmed == ".."
-        || name.contains('/')
-        || name.contains('\\')
-        || name.contains('\0')
-    {
-        return Err(AppError::Validation(format!(
+    if crate::protocols::is_safe_remote_entry_name(name) {
+        Ok(name)
+    } else {
+        Err(AppError::Validation(format!(
             "Unsafe remote entry name rejected: {name:?}"
-        )));
-    }
-    let mut components = Path::new(name).components();
-    match (components.next(), components.next()) {
-        (Some(std::path::Component::Normal(_)), None) => Ok(name),
-        _ => Err(AppError::Validation(format!(
-            "Unsafe remote entry name rejected: {name:?}"
-        ))),
+        )))
     }
 }
 
@@ -893,19 +900,34 @@ fn expand_remote_dir<'a>(
     tab_id: &'a str,
     remote_dir: &'a str,
     local_dir: &'a Path,
+    depth: usize,
     out: &'a mut Vec<TransferItem>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = AppResult<()>> + Send + 'a>> {
     Box::pin(async move {
-        std::fs::create_dir_all(local_dir)?;
+        if depth > MAX_DIR_DEPTH {
+            return Err(AppError::Validation(format!(
+                "Maximum directory recursion depth ({MAX_DIR_DEPTH}) exceeded"
+            )));
+        }
+        tokio::fs::create_dir_all(local_dir).await?;
         let entries = {
             let mut c = client.lock().await;
             c.list_dir(remote_dir).await?
         };
         for entry in entries {
+            if out.len() >= MAX_EXPANDED_ITEMS {
+                return Err(AppError::Validation(format!(
+                    "Maximum queued transfer items ({MAX_EXPANDED_ITEMS}) exceeded"
+                )));
+            }
+            if entry.is_symlink {
+                continue;
+            }
             let safe_name = validate_remote_entry_name(&entry.name)?;
             let child_local = local_dir.join(safe_name);
             if entry.is_dir {
-                expand_remote_dir(client, tab_id, &entry.path, &child_local, out).await?;
+                expand_remote_dir(client, tab_id, &entry.path, &child_local, depth + 1, out)
+                    .await?;
             } else {
                 out.push(TransferItem {
                     id: Uuid::new_v4().to_string(),

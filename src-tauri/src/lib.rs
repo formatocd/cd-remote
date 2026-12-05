@@ -2,11 +2,13 @@ mod commands;
 mod crypto;
 mod db;
 mod error;
+mod importers;
 mod models;
 mod protocols;
 mod state;
 mod transfer;
 
+#[cfg(not(debug_assertions))]
 use std::path::Path;
 use tauri::Manager;
 
@@ -14,6 +16,7 @@ use state::AppState;
 
 /// Migrates existing CD Connector database and vault key into the new CD Remote data directory
 /// if `cd-remote.db` does not exist yet.
+#[cfg(not(debug_assertions))]
 fn migrate_legacy_data_if_needed(app_data_dir: &Path, db_path: &Path) {
     if db_path.exists() {
         return;
@@ -48,9 +51,29 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let app_data_dir = app.path().app_data_dir()?;
+            let base_data_dir = app.path().app_data_dir()?;
+            #[cfg(debug_assertions)]
+            let app_data_dir = {
+                if let (Some(parent), Some(dir_name)) =
+                    (base_data_dir.parent(), base_data_dir.file_name().and_then(|n| n.to_str()))
+                {
+                    parent.join(format!("{dir_name}-dev"))
+                } else {
+                    base_data_dir.join("dev")
+                }
+            };
+            #[cfg(not(debug_assertions))]
+            let app_data_dir = base_data_dir;
+
             let db_path = app_data_dir.join("cd-remote.db");
+            #[cfg(not(debug_assertions))]
             migrate_legacy_data_if_needed(&app_data_dir, &db_path);
+
+            #[cfg(debug_assertions)]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_title("CD Remote [DEV]");
+            }
+
             let conn = db::init_db(&db_path)?;
             let initial_config = db::load_app_config(&conn).unwrap_or_default();
 
@@ -91,6 +114,8 @@ pub fn run() {
             commands::portability::read_backup_file,
             commands::portability::preview_import,
             commands::portability::commit_import,
+            commands::portability::preview_external_import,
+            commands::portability::commit_external_import,
             commands::portability::inspect_export_bundle,
             commands::portability::setup_from_json,
             commands::local_fs::get_default_local_dir,

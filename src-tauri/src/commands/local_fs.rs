@@ -144,11 +144,33 @@ pub fn local_mkdir(state: State<'_, AppState>, path: String) -> AppResult<()> {
     Ok(())
 }
 
+fn is_inside_app_data(app_data_dir: &Path, target: &Path) -> bool {
+    let Ok(canon_app) = fs::canonicalize(app_data_dir) else {
+        return false;
+    };
+    if let Ok(canon_target) = fs::canonicalize(target) {
+        return canon_target.starts_with(&canon_app);
+    }
+    if let Some(parent) = target.parent() {
+        if let Ok(canon_parent) = fs::canonicalize(parent) {
+            return canon_parent.starts_with(&canon_app);
+        }
+    }
+    false
+}
+
 #[tauri::command]
 pub fn local_rename(state: State<'_, AppState>, from: String, to: String) -> AppResult<()> {
     let _ = state.get_master_key()?;
     if from.trim().is_empty() || to.trim().is_empty() {
         return Err(AppError::Validation("Rename paths cannot be empty".into()));
+    }
+    if is_inside_app_data(&state.app_data_dir, Path::new(&from))
+        || is_inside_app_data(&state.app_data_dir, Path::new(&to))
+    {
+        return Err(AppError::Validation(
+            "Refusing to modify files inside application vault directory".into(),
+        ));
     }
     fs::rename(&from, &to)?;
     Ok(())
@@ -210,6 +232,11 @@ fn validate_deletable_path(path: &str) -> AppResult<&Path> {
 pub fn local_delete(state: State<'_, AppState>, path: String, is_dir: bool) -> AppResult<()> {
     let _ = state.get_master_key()?;
     let target = validate_deletable_path(&path)?;
+    if is_inside_app_data(&state.app_data_dir, target) {
+        return Err(AppError::Validation(
+            "Refusing to delete files inside application vault directory".into(),
+        ));
+    }
     if is_dir {
         fs::remove_dir_all(target)?;
     } else {

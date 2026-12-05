@@ -12,9 +12,12 @@ import {
 } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
+import { ExternalImportPreviewView } from "./ExternalImportPreview";
 import {
   extractErrorMessage,
   type BackendError,
+  type ExternalImportCommitRequest,
+  type ExternalImportPreview,
   type ImportAction,
   type ImportPreview,
   type ImportResult,
@@ -41,6 +44,8 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
   const [needsPassword, setNeedsPassword] = useState(false);
   const [importPassword, setImportPassword] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [externalPreview, setExternalPreview] =
+    useState<ExternalImportPreview | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,27 +114,79 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
     }
   };
 
+  const isNativeCdRemoteJson = (content: string): boolean => {
+    try {
+      const parsed = JSON.parse(content.replace(/^\uFEFF/, ""));
+      return (
+        parsed &&
+        typeof parsed === "object" &&
+        (parsed.app === "cd-remote" || parsed.app === "cd-connector")
+      );
+    } catch {
+      return false;
+    }
+  };
+
   const handleSelectImportFile = async () => {
     setError(null);
     try {
       const selected = await open({
         multiple: false,
         directory: false,
-        filters: [{ name: "JSON", extensions: ["json"] }],
+        filters: [
+          {
+            name: "Supported Imports",
+            extensions: ["json", "mxtsessions", "rdm"],
+          },
+          { name: "JSON (CD Remote / RDM)", extensions: ["json"] },
+          { name: "MobaXterm", extensions: ["mxtsessions"] },
+          { name: "Devolutions RDM", extensions: ["rdm"] },
+        ],
       });
       if (!selected || typeof selected !== "string") return;
 
       setFileName(selected);
       setPreview(null);
+      setExternalPreview(null);
       setNeedsPassword(false);
       setImportPassword("");
       setImportResult(null);
 
       const content = await api.readBackupFile(selected);
-      setRawJson(content);
-      await analyzeImport(content);
+      const lower = selected.toLowerCase();
+
+      if (lower.endsWith(".json") && isNativeCdRemoteJson(content)) {
+        setRawJson(content);
+        await analyzeImport(content);
+      } else {
+        setRawJson("");
+        setBusy(true);
+        try {
+          const extResult = await api.previewExternalImport(selected, content);
+          setExternalPreview(extResult);
+        } finally {
+          setBusy(false);
+        }
+      }
     } catch (err) {
       setError(extractErrorMessage(err));
+    }
+  };
+
+  const handleCommitExternalImport = async (
+    request: ExternalImportCommitRequest
+  ) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await api.commitExternalImport(request);
+      setImportResult(res);
+      setExternalPreview(null);
+      await refreshVaultData();
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -292,24 +349,29 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
             </form>
           ) : (
             <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleSelectImportFile}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer shrink-0"
-                >
-                  <Upload className="w-4 h-4" />
-                  {t("portability.import_select_file")}
-                </button>
-                {fileName && (
-                  <span
-                    title={fileName}
-                    className="text-xs font-mono text-zinc-500 dark:text-zinc-400 truncate"
+              <div className="space-y-2">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleSelectImportFile}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer shrink-0"
                   >
-                    {fileName}
-                  </span>
-                )}
+                    <Upload className="w-4 h-4" />
+                    {t("portability.import_select_file")}
+                  </button>
+                  {fileName && (
+                    <span
+                      title={fileName}
+                      className="text-xs font-mono text-zinc-500 dark:text-zinc-400 truncate"
+                    >
+                      {fileName}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {t("portability.import_supported_hint")}
+                </p>
               </div>
 
               {needsPassword && (
@@ -352,6 +414,15 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
                     sessions: importResult.sessions_imported,
                   })}
                 </div>
+              )}
+
+              {externalPreview && (
+                <ExternalImportPreviewView
+                  key={fileName}
+                  preview={externalPreview}
+                  busy={busy}
+                  onCommit={handleCommitExternalImport}
+                />
               )}
 
               {preview && (

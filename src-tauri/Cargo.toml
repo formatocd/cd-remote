@@ -1,11 +1,11 @@
 [package]
 name = "cd-remote"
-version = "1.3.0"
+version = "1.4.0"
 description = "Cross-platform FTP, FTPS, SFTP & SSH remote client"
 authors = ["Carlos Durán <formatocd>"]
 license = "MIT"
 repository = "https://github.com/formatocd/cd-remote"
-homepage = "https://github.com/formatocd/cd-remote"
+homepage = "https://formatocd.es/cd-remote"
 edition = "2021"
 
 [lib]
@@ -39,6 +39,7 @@ webpki-roots = "0.26"
 russh = { version = "0.63", default-features = false, features = ["ring", "flate2", "rsa"] }
 russh-sftp = "3.0"
 portable-pty = "0.9"
+quick-xml = "0.37"
 
 [profile.release]
 panic = "abort"
