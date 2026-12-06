@@ -37,10 +37,7 @@ fn row_to_summary(row: &CredentialRow, key: &crypto::MasterKey) -> CredentialSum
 #[tauri::command]
 pub fn list_credentials(state: State<'_, AppState>) -> AppResult<Vec<CredentialSummary>> {
     let key = state.get_master_key()?;
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     let rows = db::list_credential_rows(&conn)?;
     Ok(rows.iter().map(|r| row_to_summary(r, &key)).collect())
 }
@@ -158,9 +155,6 @@ pub fn update_credential(
 #[tauri::command]
 pub fn delete_credential(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let _ = state.get_master_key()?;
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     db::delete_credential(&conn, &id)
 }

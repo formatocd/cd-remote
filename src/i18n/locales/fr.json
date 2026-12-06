@@ -41,6 +41,13 @@
     "yes": "Oui",
     "no": "Non"
   },
+  "password_strength": {
+    "label": "Force du mot de passe",
+    "weak": "Faible",
+    "fair": "Moyen",
+    "good": "Bon",
+    "strong": "Fort"
+  },
   "unlock": {
     "title": "Coffre-fort verrouillé",
     "subtitle": "Saisissez votre mot de passe principal pour déverrouiller vos identifiants et sessions.",
@@ -328,7 +335,34 @@
     "ssh_log_stop_tooltip": "Arrêter l'enregistrement ({{path}})",
     "multiline_paste_title": "Confirmer le collage multiligne",
     "multiline_paste_message": "Vous êtes sur le point de coller {{count}} lignes dans le terminal. Vérifiez le contenu avant de continuer :",
-    "multiline_paste_confirm": "Coller"
+    "multiline_paste_confirm": "Coller",
+    "new_file": "Nouveau fichier",
+    "new_file_prompt": "Nom du nouveau fichier :",
+    "nav_back": "Précédent (Alt+Gauche)",
+    "nav_forward": "Suivant (Alt+Droite)",
+    "path_copied": "Chemin copié",
+    "quick_filter_tooltip": "Filtre rapide (Ctrl+F)",
+    "filter_placeholder": "Filtrer les fichiers et dossiers...",
+    "delete_recursive_warning": "Les dossiers sélectionnés et tout leur contenu seront supprimés définitivement.",
+    "delete_recursive_remote_warning": "Les dossiers distants sélectionnés et tout leur contenu seront supprimés récursivement (les liens symboliques sont supprimés sans les suivre).",
+    "terminal_search_tooltip": "Rechercher dans le terminal (Ctrl+Shift+F)",
+    "terminal_search_placeholder": "Rechercher dans le terminal...",
+    "terminal_search_case": "Respecter la casse",
+    "terminal_search_regex": "Utiliser une expression régulière",
+    "terminal_search_prev": "Occurrence précédente (Shift+Entrée)",
+    "terminal_search_next": "Occurrence suivante (Entrée)"
+  },
+  "command_palette": {
+    "open_tooltip": "Palette de commandes (Ctrl+K)",
+    "trigger_label": "Rechercher...",
+    "placeholder": "Rechercher des sessions, onglets ouverts ou actions...",
+    "empty": "Aucune session ou action correspondante.",
+    "category_tabs": "Onglets ouverts",
+    "category_sessions": "Sessions enregistrées",
+    "category_actions": "Actions rapides",
+    "active_tab": "Actif",
+    "hint_navigate": "naviguer",
+    "hint_select": "ouvrir"
   },
   "tabs": {
     "duplicate": "Dupliquer l'onglet",

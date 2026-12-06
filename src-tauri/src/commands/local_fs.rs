@@ -140,7 +140,32 @@ pub fn local_mkdir(state: State<'_, AppState>, path: String) -> AppResult<()> {
     if trimmed.is_empty() {
         return Err(AppError::Validation("Path cannot be empty".into()));
     }
+    if is_inside_app_data(&state.app_data_dir, Path::new(trimmed)) {
+        return Err(AppError::Validation(
+            "Refusing to create directory inside application vault directory".into(),
+        ));
+    }
     fs::create_dir_all(trimmed)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn local_create_file(state: State<'_, AppState>, path: String) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Path cannot be empty".into()));
+    }
+    let target = Path::new(trimmed);
+    if is_inside_app_data(&state.app_data_dir, target) {
+        return Err(AppError::Validation(
+            "Refusing to create files inside application vault directory".into(),
+        ));
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)?;
     Ok(())
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { listen } from "@tauri-apps/api/event";
@@ -17,10 +17,12 @@ import {
   HelpCircle,
   Square,
   Zap,
+  Search,
 } from "lucide-react";
 import { api } from "./services/tauri";
 import { useAppStore } from "./store/useAppStore";
-import { isTerminalProtocol } from "./utils/protocols";
+import { isTerminalProtocol, protocolLabel } from "./utils/protocols";
+import { CommandPalette, type CommandPaletteItem } from "./components/CommandPalette";
 import { SetupWizard } from "./components/SetupWizard";
 import { UnlockModal } from "./components/UnlockModal";
 import { Sidebar } from "./components/Sidebar";
@@ -56,6 +58,7 @@ export function App() {
     loading,
     security,
     config,
+    sessions,
     tabs,
     activeTabId,
     secondaryTabId,
@@ -67,6 +70,7 @@ export function App() {
     initialize,
     setSecurity,
     updateConfig,
+    openSessionTab,
     setActiveTab,
     closeTab,
     duplicateTab,
@@ -85,6 +89,7 @@ export function App() {
       loading: s.loading,
       security: s.security,
       config: s.config,
+      sessions: s.sessions,
       tabs: s.tabs,
       activeTabId: s.activeTabId,
       secondaryTabId: s.secondaryTabId,
@@ -96,6 +101,7 @@ export function App() {
       initialize: s.initialize,
       setSecurity: s.setSecurity,
       updateConfig: s.updateConfig,
+      openSessionTab: s.openSessionTab,
       setActiveTab: s.setActiveTab,
       closeTab: s.closeTab,
       duplicateTab: s.duplicateTab,
@@ -116,6 +122,7 @@ export function App() {
   const [showImportExport, setShowImportExport] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showQuickConnect, setShowQuickConnect] = useState(
     () => readStorageItem("cd-remote-show-quick-bar") !== "false"
   );
@@ -379,6 +386,14 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!security.unlocked) return;
 
+      // Ctrl+K / Cmd+K: toggle Command Palette (works anywhere, including inside xterm)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowCommandPalette((prev) => !prev);
+        return;
+      }
+
       // Ctrl+Tab / Ctrl+Shift+Tab: switch between open tabs (works even inside xterm)
       if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === "Tab") {
         if (tabs.length > 1) {
@@ -449,6 +464,127 @@ export function App() {
     return () => media.removeEventListener("change", applyTheme);
   }, [config.theme]);
 
+  const commandPaletteItems = useMemo<CommandPaletteItem[]>(() => {
+    const items: CommandPaletteItem[] = [];
+
+    for (const tab of tabs) {
+      const proto = protocolLabel(tab.session.protocol);
+      items.push({
+        id: `tab:${tab.tabId}`,
+        category: "tab",
+        title: tab.session.name,
+        subtitle:
+          tab.session.protocol === "local_shell"
+            ? `local://${tab.session.host || "auto"}`
+            : `${tab.session.protocol}://${tab.session.host}:${tab.session.port}`,
+        badge: proto,
+        active: tab.tabId === focusedTabId,
+        keywords: "tab open switch",
+        onSelect: () => setActiveTab(tab.tabId),
+      });
+    }
+
+    for (const s of sessions) {
+      const proto = protocolLabel(s.protocol);
+      items.push({
+        id: `session:${s.id}`,
+        category: "session",
+        title: s.name,
+        subtitle:
+          s.protocol === "local_shell"
+            ? `local://${s.host || "auto"}`
+            : `${s.protocol}://${s.host}:${s.port}`,
+        badge: proto,
+        keywords: `connect open ${s.host}`,
+        onSelect: () => openSessionTab(s),
+      });
+    }
+
+    items.push(
+      {
+        id: "action:quick-connect",
+        category: "action",
+        title: t("toolbar.quick_connect"),
+        subtitle: t("quick_bar.toggle_tooltip"),
+        keywords: "quick connect bar ftp sftp ssh",
+        onSelect: () => {
+          setShowQuickConnect((prev) => {
+            const next = !prev;
+            writeStorageItem("cd-remote-show-quick-bar", String(next));
+            return next;
+          });
+        },
+      },
+      {
+        id: "action:new-ssh",
+        category: "action",
+        title: t("sidebar.new_ssh"),
+        keywords: "create add terminal ssh",
+        onSelect: () => setSessionModal({ mode: "create", sessionKind: "ssh" }),
+      },
+      {
+        id: "action:new-transfer",
+        category: "action",
+        title: t("sidebar.new_transfer"),
+        keywords: "create add ftp ftps sftp transfer",
+        onSelect: () => setSessionModal({ mode: "create", sessionKind: "transfer" }),
+      },
+      {
+        id: "action:toggle-sidebar",
+        category: "action",
+        title: t("toolbar.toggle_sidebar"),
+        keywords: "sidebar panel sessions tree",
+        onSelect: () => updateConfig({ ui_show_sidebar: !config.ui_show_sidebar }),
+      },
+      {
+        id: "action:credentials",
+        category: "action",
+        title: t("toolbar.credentials"),
+        keywords: "keys passwords vault secrets",
+        onSelect: () => setShowCredentials(true),
+      },
+      {
+        id: "action:import-export",
+        category: "action",
+        title: t("toolbar.import_export"),
+        keywords: "backup restore json mobaxterm rdm",
+        onSelect: () => setShowImportExport(true),
+      },
+      {
+        id: "action:settings",
+        category: "action",
+        title: t("toolbar.settings"),
+        keywords: "preferences theme language terminal",
+        onSelect: () => setShowSettings(true),
+      }
+    );
+
+    if (security.mode === "master_password") {
+      items.push({
+        id: "action:lock-vault",
+        category: "action",
+        title: t("toolbar.lock_vault"),
+        keywords: "security lock password",
+        onSelect: () => {
+          api.lockVault().then(setSecurity).catch(() => {});
+        },
+      });
+    }
+
+    return items;
+  }, [
+    tabs,
+    focusedTabId,
+    sessions,
+    config.ui_show_sidebar,
+    security.mode,
+    setActiveTab,
+    openSessionTab,
+    updateConfig,
+    setSecurity,
+    t,
+  ]);
+
   if (loading) {
     return (
       <div className="h-full w-full flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-500">
@@ -506,6 +642,19 @@ export function App() {
           >
             <Zap className="w-3.5 h-3.5" />
             {t("toolbar.quick_connect")}
+          </button>
+
+          <button
+            type="button"
+            title={t("command_palette.open_tooltip")}
+            onClick={() => setShowCommandPalette(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/70 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 transition-colors cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">{t("command_palette.trigger_label")}</span>
+            <kbd className="text-[10px] font-mono px-1 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
+              Ctrl+K
+            </kbd>
           </button>
         </div>
 
@@ -982,6 +1131,12 @@ export function App() {
       )}
 
       {/* Modals */}
+      {showCommandPalette && (
+        <CommandPalette
+          items={commandPaletteItems}
+          onClose={() => setShowCommandPalette(false)}
+        />
+      )}
       {showCredentials && (
         <CredentialsModal onClose={() => setShowCredentials(false)} />
       )}

@@ -14,8 +14,9 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use crate::error::{AppError, AppResult};
 use crate::models::{FileEntry, Protocol};
 use crate::protocols::{
-    is_safe_remote_entry_name, join_remote_path, sort_entries, ExistingFileInfo,
-    FileTransferClient, LogEmitter, ResolvedAuth, TransferControl, TransferOutcome,
+    is_safe_remote_entry_name, join_remote_path, sort_entries, validate_deletable_remote_path,
+    ExistingFileInfo, FileTransferClient, LogEmitter, ResolvedAuth, TransferControl,
+    TransferOutcome, MAX_RECURSIVE_DELETE_DEPTH,
 };
 
 fn validate_ftp_arg(arg: &str) -> AppResult<()> {
@@ -281,6 +282,38 @@ impl FileTransferClient for FtpClient {
         Ok(())
     }
 
+    async fn create_file(&mut self, path: &str) -> AppResult<()> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() || trimmed.ends_with('/') {
+            return Err(AppError::Validation("Invalid remote file path".into()));
+        }
+        validate_ftp_arg(trimmed)?;
+        if self.exists_info(trimmed).await?.is_some() {
+            return Err(AppError::Validation(format!(
+                "File already exists: {trimmed}"
+            )));
+        }
+        self.stream
+            .transfer_type(FileType::Binary)
+            .await
+            .map_err(|e| AppError::Protocol(e.to_string()))?;
+        self.logger.command(format!("STOR {trimmed}"));
+        let data_stream = self
+            .stream
+            .put_with_stream(trimmed)
+            .await
+            .map_err(|e| {
+                self.logger.error(format!("STOR error: {e}"));
+                AppError::Protocol(e.to_string())
+            })?;
+        data_stream.finish().await.map_err(|e| {
+            self.logger.error(format!("Create file finalize error: {e}"));
+            AppError::Protocol(e.to_string())
+        })?;
+        self.logger.response(format!("226 Created file {trimmed}"));
+        Ok(())
+    }
+
     async fn rename(&mut self, from: &str, to: &str) -> AppResult<()> {
         validate_ftp_arg(from)?;
         validate_ftp_arg(to)?;
@@ -313,6 +346,65 @@ impl FileTransferClient for FtpClient {
             AppError::Protocol(e.to_string())
         })?;
         self.logger.response("250 Directory removed");
+        Ok(())
+    }
+
+    async fn delete_dir_recursive(&mut self, path: &str) -> AppResult<()> {
+        validate_deletable_remote_path(path)?;
+        validate_ftp_arg(path)?;
+        self.logger.info(format!("FTP recursive delete: {path}"));
+
+        let orig_pwd = self.stream.pwd().await.ok();
+        let mut stack: Vec<(String, usize, bool)> = vec![(path.to_string(), 0, false)];
+
+        while let Some((curr_dir, depth, expanded)) = stack.pop() {
+            if expanded {
+                // Move out of curr_dir before RMD because many FTP servers reject RMD on CWD.
+                let parent = curr_dir
+                    .trim_end_matches('/')
+                    .rsplit_once('/')
+                    .map(|(p, _)| if p.is_empty() { "/" } else { p })
+                    .unwrap_or("/");
+                let _ = self.stream.cwd(parent).await;
+
+                self.logger.command(format!("RMD {curr_dir}"));
+                self.stream.rmdir(&curr_dir).await.map_err(|e| {
+                    self.logger.error(format!("RMD error ({curr_dir}): {e}"));
+                    AppError::Protocol(e.to_string())
+                })?;
+                continue;
+            }
+
+            if depth > MAX_RECURSIVE_DELETE_DEPTH {
+                return Err(AppError::Validation(format!(
+                    "Maximum recursive delete depth ({MAX_RECURSIVE_DELETE_DEPTH}) exceeded at {curr_dir}"
+                )));
+            }
+
+            stack.push((curr_dir.clone(), depth, true));
+
+            let entries = self.list_dir(&curr_dir).await?;
+            for entry in entries {
+                if entry.is_symlink || !entry.is_dir {
+                    validate_ftp_arg(&entry.path)?;
+                    self.logger.command(format!("DELE {}", entry.path));
+                    self.stream.rm(&entry.path).await.map_err(|e| {
+                        self.logger.error(format!("DELE error ({}): {e}", entry.path));
+                        AppError::Protocol(e.to_string())
+                    })?;
+                } else {
+                    stack.push((entry.path, depth + 1, false));
+                }
+            }
+        }
+
+        if let Some(pwd) = orig_pwd {
+            if !pwd.starts_with(path) {
+                let _ = self.stream.cwd(&pwd).await;
+            }
+        }
+
+        self.logger.response(format!("250 Recursively removed {path}"));
         Ok(())
     }
 

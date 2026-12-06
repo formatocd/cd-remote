@@ -7,17 +7,23 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   AlertCircle,
   ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ArrowUpFromLine,
+  Check,
+  Copy,
   Download,
   ExternalLink,
   Eye,
   EyeOff,
+  FilePlus,
   FolderPlus,
   Loader2,
   LocateFixed,
   Plug,
   RefreshCw,
+  Search,
   Upload,
   X,
 } from "lucide-react";
@@ -25,6 +31,7 @@ import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { formatBytes } from "../utils/format";
 import { joinPath, parentRemotePath } from "../utils/paths";
+import { useNavHistory } from "../utils/navHistory";
 import { FileIcon } from "./FileIcon";
 import { FileContextMenu, type ContextMenuState } from "./FileContextMenu";
 import {
@@ -50,6 +57,7 @@ type ConnectionState = "idle" | "connecting" | "connected" | "disconnected" | "e
 
 type ModalState =
   | { kind: "mkdir" }
+  | { kind: "new_file" }
   | { kind: "rename"; entry: FileEntry }
   | { kind: "delete"; entries: FileEntry[] }
   | { kind: "properties"; entry: FileEntry }
@@ -108,8 +116,14 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
   const [osDragOver, setOsDragOver] = useState(false);
+  const [showFilter, setShowFilter] = useState(false);
+  const [filterQuery, setFilterQuery] = useState("");
+  const [copiedPath, setCopiedPath] = useState(false);
+  const navHistory = useNavHistory();
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const lastDownloadDirRef = useRef<string | null>(session.local_initial_path || null);
   const homeDirRef = useRef<string | null>(null);
   const hasConnectedRef = useRef<boolean>(false);
@@ -122,6 +136,9 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
     };
   }, []);
 
@@ -135,7 +152,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   }, [sshRuntime?.runtimeAuth, runtimeAuth]);
 
   const loadRemoteDir = useCallback(
-    async (targetPath: string) => {
+    async (targetPath: string, recordHistory = true) => {
       const seq = ++loadSeqRef.current;
       setLoading(true);
       setListError(null);
@@ -145,6 +162,9 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
         setRemotePath(targetPath);
         setPathInput(targetPath);
         setEntries(list);
+        if (recordHistory) {
+          navHistory.push(targetPath);
+        }
       } catch (err) {
         if (!mountedRef.current || seq !== loadSeqRef.current) return;
         setListError(extractErrorMessage(err));
@@ -154,7 +174,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
         }
       }
     },
-    [sftpTabId]
+    [sftpTabId, navHistory]
   );
 
   const connect = useCallback(
@@ -240,11 +260,12 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     loadRemoteDir(resolved);
   }, [followTerminal, connState, sshRuntime?.remoteCwd, loadRemoteDir]);
 
-  // Reset selection when directory changes
+  // Reset selection and quick filter when directory changes
   useEffect(() => {
     setSelectedPaths(new Set());
     setAnchorIndex(null);
     setContextMenu(null);
+    setFilterQuery("");
   }, [remotePath]);
 
   // Auto-refresh when an upload finishes for this SFTP sidebar
@@ -334,16 +355,22 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     };
   }, [isVisible, connState, sftpTabId]);
 
+  const visibleBaseEntries = useMemo(
+    () => (showHidden ? entries : entries.filter((e) => !isEntryHidden(e))),
+    [entries, showHidden]
+  );
+
   const sortedEntries = useMemo(() => {
-    const visible = showHidden
-      ? [...entries]
-      : entries.filter((e) => !isEntryHidden(e));
+    const q = filterQuery.trim().toLowerCase();
+    const visible = q
+      ? visibleBaseEntries.filter((e) => e.name.toLowerCase().includes(q))
+      : [...visibleBaseEntries];
     visible.sort((a, b) => {
       if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
       return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
     });
     return visible;
-  }, [entries, showHidden]);
+  }, [visibleBaseEntries, filterQuery]);
 
   const selectedEntries = useMemo(
     () => sortedEntries.filter((e) => selectedPaths.has(e.path)),
@@ -423,7 +450,17 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     setModal(null);
     try {
       await api.remoteMkdir(sftpTabId, joinPath(remotePath, name, false));
-      await loadRemoteDir(remotePath);
+      await loadRemoteDir(remotePath, false);
+    } catch (err) {
+      setListError(extractErrorMessage(err));
+    }
+  };
+
+  const executeCreateFile = async (name: string) => {
+    setModal(null);
+    try {
+      await api.remoteCreateFile(sftpTabId, joinPath(remotePath, name, false));
+      await loadRemoteDir(remotePath, false);
     } catch (err) {
       setListError(extractErrorMessage(err));
     }
@@ -449,14 +486,15 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     let deletedAny = false;
     try {
       for (const entry of targetEntries) {
-        await api.remoteDelete(sftpTabId, entry.path, entry.is_dir);
+        const recursive = entry.is_dir && !entry.is_symlink;
+        await api.remoteDelete(sftpTabId, entry.path, entry.is_dir, recursive);
         deletedAny = true;
       }
     } catch (err) {
       setListError(extractErrorMessage(err));
     } finally {
       if (deletedAny) {
-        await loadRemoteDir(remotePath);
+        await loadRemoteDir(remotePath, false);
       }
     }
   };
@@ -535,10 +573,54 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     resolvedTerminalCwd !== null &&
     resolvedTerminalCwd !== remotePath;
 
+  const handleCopyCurrentPath = () => {
+    if (!remotePath) return;
+    navigator.clipboard
+      .writeText(remotePath)
+      .then(() => {
+        setCopiedPath(true);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => setCopiedPath(false), 1500);
+      })
+      .catch(() => {});
+  };
+
+  const openFilterBar = () => {
+    setShowFilter(true);
+    window.setTimeout(() => {
+      filterInputRef.current?.focus();
+      filterInputRef.current?.select();
+    }, 0);
+  };
+
+  const closeFilterBar = () => {
+    setShowFilter(false);
+    setFilterQuery("");
+  };
+
   return (
     <div
       ref={panelRef}
-      className={`relative flex-1 min-h-0 flex flex-col ${
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (disabled) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+          e.preventDefault();
+          e.stopPropagation();
+          openFilterBar();
+        } else if (e.altKey && e.key === "ArrowLeft" && navHistory.canGoBack) {
+          e.preventDefault();
+          const target = navHistory.back();
+          if (target) loadRemoteDir(target, false);
+        } else if (e.altKey && e.key === "ArrowRight" && navHistory.canGoForward) {
+          e.preventDefault();
+          const target = navHistory.forward();
+          if (target) loadRemoteDir(target, false);
+        }
+      }}
+      className={`relative flex-1 min-h-0 flex flex-col focus:outline-none ${
         isVisible ? "" : "hidden"
       }`}
     >
@@ -587,7 +669,31 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
       </div>
 
       {/* Action Toolbar */}
-      <div className="px-2 py-1.5 border-b border-zinc-200/70 dark:border-zinc-800/70 flex items-center gap-1 shrink-0">
+      <div className="px-2 py-1.5 border-b border-zinc-200/70 dark:border-zinc-800/70 flex items-center gap-0.5 shrink-0 flex-wrap">
+        <button
+          type="button"
+          disabled={disabled || !navHistory.canGoBack}
+          onClick={() => {
+            const target = navHistory.back();
+            if (target) loadRemoteDir(target, false);
+          }}
+          title={t("workspace.nav_back")}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-35 cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={disabled || !navHistory.canGoForward}
+          onClick={() => {
+            const target = navHistory.forward();
+            if (target) loadRemoteDir(target, false);
+          }}
+          title={t("workspace.nav_forward")}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-35 cursor-pointer"
+        >
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
         <button
           type="button"
           disabled={disabled || remotePath === "/"}
@@ -600,11 +706,20 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
         <button
           type="button"
           disabled={disabled || loading}
-          onClick={() => loadRemoteDir(remotePath)}
+          onClick={() => loadRemoteDir(remotePath, false)}
           title={t("workspace.refresh")}
           className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setModal({ kind: "new_file" })}
+          title={t("workspace.new_file")}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-40 cursor-pointer"
+        >
+          <FilePlus className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
@@ -639,6 +754,32 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
 
         <div className="flex-1" />
 
+        <button
+          type="button"
+          disabled={disabled || !remotePath}
+          onClick={handleCopyCurrentPath}
+          title={copiedPath ? t("workspace.path_copied") : t("workspace.ctx_copy_path")}
+          className={`p-1 rounded cursor-pointer disabled:opacity-40 ${
+            copiedPath
+              ? "text-emerald-600 dark:text-emerald-400"
+              : "hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
+          }`}
+        >
+          {copiedPath ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => (showFilter ? closeFilterBar() : openFilterBar())}
+          title={t("workspace.quick_filter_tooltip")}
+          className={`p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer ${
+            showFilter || filterQuery
+              ? "text-indigo-600 dark:text-indigo-400"
+              : "text-zinc-500 dark:text-zinc-400"
+          }`}
+        >
+          <Search className="w-3.5 h-3.5" />
+        </button>
         <button
           type="button"
           onClick={() => setShowHidden((v) => !v)}
@@ -727,6 +868,41 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
               setListError(null);
             }}
             className="p-0.5 rounded hover:bg-red-200/50 dark:hover:bg-red-900/50 cursor-pointer"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+
+      {/* Quick Filter Bar (Ctrl+F) */}
+      {showFilter && (
+        <div className="px-2 py-1 border-b border-zinc-200 dark:border-zinc-800 bg-indigo-50/40 dark:bg-indigo-950/20 flex items-center gap-1.5 shrink-0">
+          <Search className="w-3 h-3 text-zinc-400 shrink-0" />
+          <input
+            ref={filterInputRef}
+            type="text"
+            value={filterQuery}
+            onChange={(e) => setFilterQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                closeFilterBar();
+              }
+            }}
+            placeholder={t("workspace.filter_placeholder")}
+            className="flex-1 min-w-0 bg-transparent text-[11px] text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+          />
+          {filterQuery.trim() && (
+            <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+              {sortedEntries.length}/{visibleBaseEntries.length}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={closeFilterBar}
+            title={t("app.close")}
+            className="p-0.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer shrink-0"
           >
             <X className="w-3 h-3" />
           </button>
@@ -873,6 +1049,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
           onClose={() => setContextMenu(null)}
           onOpenFolder={(entry) => loadRemoteDir(entry.path)}
           onNewFolder={() => setModal({ kind: "mkdir" })}
+          onNewFile={() => setModal({ kind: "new_file" })}
           onRename={(entry) => setModal({ kind: "rename", entry })}
           onDelete={(list) => setModal({ kind: "delete", entries: list })}
           onProperties={(entry) => setModal({ kind: "properties", entry })}
@@ -908,9 +1085,20 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
         />
       )}
 
+      {modal?.kind === "new_file" && (
+        <TextPromptModal
+          title={t("workspace.new_file")}
+          label={t("workspace.new_file_prompt")}
+          confirmLabel={t("app.create")}
+          onConfirm={executeCreateFile}
+          onCancel={() => setModal(null)}
+        />
+      )}
+
       {modal?.kind === "delete" && (
         <ConfirmDeleteModal
           entries={modal.entries}
+          isRemote={true}
           onConfirm={() => executeDelete(modal.entries)}
           onCancel={() => setModal(null)}
         />

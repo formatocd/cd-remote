@@ -10,10 +10,7 @@ use crate::state::AppState;
 #[tauri::command]
 pub fn get_security_status(state: State<'_, AppState>) -> AppResult<SecurityStatus> {
     let (mode, verification_token) = {
-        let conn = state
-            .db
-            .lock()
-            .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+        let conn = state.db_lock()?;
         let mode = db::get_security_mode(&conn)?;
         let token = if mode == Some(SecurityMode::Transparent) && !state.is_unlocked() {
             db::get_config_value(&conn, "verification_hash")?
@@ -62,10 +59,7 @@ pub fn setup_security_mode(
     master_password: Option<String>,
 ) -> AppResult<SecurityStatus> {
     {
-        let conn = state
-            .db
-            .lock()
-            .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+        let conn = state.db_lock()?;
         if db::get_security_mode(&conn)?.is_some() {
             return Err(AppError::Validation(
                 "Security mode is already initialized. Use change_security_mode instead.".into(),
@@ -96,10 +90,7 @@ pub fn setup_security_mode(
     };
 
     {
-        let conn = state
-            .db
-            .lock()
-            .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+        let conn = state.db_lock()?;
         if db::get_security_mode(&conn)?.is_some() {
             return Err(AppError::Validation(
                 "Security mode is already initialized. Use change_security_mode instead.".into(),
@@ -126,10 +117,7 @@ pub fn setup_security_mode(
 #[tauri::command]
 pub fn unlock_vault(state: State<'_, AppState>, password: String) -> AppResult<SecurityStatus> {
     let (salt_b64, verification) = {
-        let conn = state
-            .db
-            .lock()
-            .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+        let conn = state.db_lock()?;
 
         let mode = db::get_security_mode(&conn)?.ok_or(AppError::SecurityNotInitialized)?;
         if mode != SecurityMode::MasterPassword {
@@ -164,10 +152,7 @@ pub fn unlock_vault(state: State<'_, AppState>, password: String) -> AppResult<S
 
 #[tauri::command]
 pub fn lock_vault(state: State<'_, AppState>) -> AppResult<SecurityStatus> {
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     let mode = db::get_security_mode(&conn)?;
     if mode == Some(SecurityMode::MasterPassword) {
         state.set_master_key(None)?;
@@ -190,10 +175,7 @@ pub fn change_security_mode(
 
     // Read current security metadata under a short lock before running Argon2id
     let (current_mode, current_salt_b64, current_verification) = {
-        let conn = state
-            .db
-            .lock()
-            .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+        let conn = state.db_lock()?;
         let current_mode =
             db::get_security_mode(&conn)?.ok_or(AppError::SecurityNotInitialized)?;
         let (salt_b64, verification) = if current_mode == SecurityMode::MasterPassword {
@@ -237,10 +219,7 @@ pub fn change_security_mode(
     let new_verification = crypto::create_verification_token(&new_key)?;
 
     {
-        let mut conn = state
-            .db
-            .lock()
-            .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+        let mut conn = state.db_lock()?;
         let rows = db::list_credential_rows(&conn)?;
 
         let tx = conn.transaction()?;

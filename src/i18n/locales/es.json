@@ -41,6 +41,13 @@
     "yes": "Sí",
     "no": "No"
   },
+  "password_strength": {
+    "label": "Fortaleza de la contraseña",
+    "weak": "Débil",
+    "fair": "Aceptable",
+    "good": "Buena",
+    "strong": "Fuerte"
+  },
   "unlock": {
     "title": "Bóveda bloqueada",
     "subtitle": "Introduce tu contraseña maestra para desbloquear tus credenciales y sesiones.",
@@ -328,7 +335,34 @@
     "ssh_log_stop_tooltip": "Detener grabación ({{path}})",
     "multiline_paste_title": "Confirmar pegado multilínea",
     "multiline_paste_message": "Vas a pegar {{count}} líneas en el terminal. Revisa el contenido antes de continuar:",
-    "multiline_paste_confirm": "Pegar"
+    "multiline_paste_confirm": "Pegar",
+    "new_file": "Nuevo archivo",
+    "new_file_prompt": "Nombre del nuevo archivo:",
+    "nav_back": "Atrás (Alt+Izquierda)",
+    "nav_forward": "Adelante (Alt+Derecha)",
+    "path_copied": "Ruta copiada",
+    "quick_filter_tooltip": "Filtro rápido (Ctrl+F)",
+    "filter_placeholder": "Filtrar archivos y carpetas...",
+    "delete_recursive_warning": "Las carpetas seleccionadas y todo su contenido se eliminarán permanentemente.",
+    "delete_recursive_remote_warning": "Las carpetas remotas seleccionadas y todo su contenido se eliminarán de forma recursiva (los enlaces simbólicos se borran sin seguirlos).",
+    "terminal_search_tooltip": "Buscar en el terminal (Ctrl+Shift+F)",
+    "terminal_search_placeholder": "Buscar en el terminal...",
+    "terminal_search_case": "Distinguir mayúsculas/minúsculas",
+    "terminal_search_regex": "Usar expresión regular",
+    "terminal_search_prev": "Coincidencia anterior (Shift+Intro)",
+    "terminal_search_next": "Siguiente coincidencia (Intro)"
+  },
+  "command_palette": {
+    "open_tooltip": "Paleta de comandos (Ctrl+K)",
+    "trigger_label": "Buscar...",
+    "placeholder": "Buscar sesiones, pestañas abiertas o acciones...",
+    "empty": "No se encontraron sesiones ni acciones.",
+    "category_tabs": "Pestañas abiertas",
+    "category_sessions": "Sesiones guardadas",
+    "category_actions": "Acciones rápidas",
+    "active_tab": "Activa",
+    "hint_navigate": "navegar",
+    "hint_select": "abrir"
   },
   "tabs": {
     "duplicate": "Duplicar pestaña",

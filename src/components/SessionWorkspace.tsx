@@ -25,6 +25,7 @@ import {
   type OpenTab,
 } from "../types";
 import { joinPath, parentLocalPath, parentRemotePath } from "../utils/paths";
+import { useNavHistory } from "../utils/navHistory";
 
 interface SessionWorkspaceProps {
   tab: OpenTab;
@@ -36,6 +37,7 @@ type ConnectionState = "idle" | "connecting" | "connected" | "disconnected" | "e
 
 type ModalState =
   | { kind: "mkdir"; isRemote: boolean }
+  | { kind: "new_file"; isRemote: boolean }
   | { kind: "rename"; isRemote: boolean; entry: FileEntry }
   | { kind: "delete"; isRemote: boolean; entries: FileEntry[] }
   | { kind: "properties"; isRemote: boolean; entry: FileEntry }
@@ -72,12 +74,14 @@ export function SessionWorkspace({
   const [localEntries, setLocalEntries] = useState<FileEntry[]>([]);
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const localHistory = useNavHistory();
 
   // Remote explorer state
   const [remotePath, setRemotePath] = useState(session.remote_initial_path || "/");
   const [remoteEntries, setRemoteEntries] = useState<FileEntry[]>([]);
   const [remoteLoading, setRemoteLoading] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
+  const remoteHistory = useNavHistory();
 
   // In-app file action modal state
   const [modal, setModal] = useState<ModalState>(null);
@@ -87,35 +91,44 @@ export function SessionWorkspace({
     ? credentials.find((c) => c.id === session.credential_id) ?? null
     : null;
 
-  const loadLocalDir = useCallback(async (targetPath: string) => {
-    setLocalLoading(true);
-    setLocalError(null);
-    try {
-      const entries = await api.localListDir(targetPath);
-      setLocalPath(targetPath);
-      setLocalEntries(entries);
-    } catch (err) {
-      setLocalError(extractErrorMessage(err));
-    } finally {
-      setLocalLoading(false);
-    }
-  }, []);
+  const loadLocalDir = useCallback(
+    async (targetPath: string, recordHistory = true) => {
+      setLocalLoading(true);
+      setLocalError(null);
+      try {
+        const entries = await api.localListDir(targetPath);
+        setLocalPath(targetPath);
+        setLocalEntries(entries);
+        if (recordHistory) {
+          localHistory.push(targetPath);
+        }
+      } catch (err) {
+        setLocalError(extractErrorMessage(err));
+      } finally {
+        setLocalLoading(false);
+      }
+    },
+    [localHistory]
+  );
 
   const loadRemoteDir = useCallback(
-    async (targetPath: string) => {
+    async (targetPath: string, recordHistory = true) => {
       setRemoteLoading(true);
       setRemoteError(null);
       try {
         const entries = await api.remoteListDir(tabId, targetPath);
         setRemotePath(targetPath);
         setRemoteEntries(entries);
+        if (recordHistory) {
+          remoteHistory.push(targetPath);
+        }
       } catch (err) {
         setRemoteError(extractErrorMessage(err));
       } finally {
         setRemoteLoading(false);
       }
     },
-    [tabId]
+    [tabId, remoteHistory]
   );
 
   const connect = useCallback(
@@ -199,10 +212,26 @@ export function SessionWorkspace({
     try {
       if (isRemote) {
         await api.remoteMkdir(tabId, joinPath(remotePath, name, false));
-        await loadRemoteDir(remotePath);
+        await loadRemoteDir(remotePath, false);
       } else {
         await api.localMkdir(joinPath(localPath, name, true));
-        await loadLocalDir(localPath);
+        await loadLocalDir(localPath, false);
+      }
+    } catch (err) {
+      if (isRemote) setRemoteError(extractErrorMessage(err));
+      else setLocalError(extractErrorMessage(err));
+    }
+  };
+
+  const executeCreateFile = async (isRemote: boolean, name: string) => {
+    setModal(null);
+    try {
+      if (isRemote) {
+        await api.remoteCreateFile(tabId, joinPath(remotePath, name, false));
+        await loadRemoteDir(remotePath, false);
+      } else {
+        await api.localCreateFile(joinPath(localPath, name, true));
+        await loadLocalDir(localPath, false);
       }
     } catch (err) {
       if (isRemote) setRemoteError(extractErrorMessage(err));
@@ -232,13 +261,14 @@ export function SessionWorkspace({
     try {
       for (const entry of entries) {
         if (isRemote) {
-          await api.remoteDelete(tabId, entry.path, entry.is_dir);
+          const recursive = entry.is_dir && !entry.is_symlink;
+          await api.remoteDelete(tabId, entry.path, entry.is_dir, recursive);
         } else {
           await api.localDelete(entry.path, entry.is_dir);
         }
       }
-      if (isRemote) await loadRemoteDir(remotePath);
-      else await loadLocalDir(localPath);
+      if (isRemote) await loadRemoteDir(remotePath, false);
+      else await loadLocalDir(localPath, false);
     } catch (err) {
       if (isRemote) setRemoteError(extractErrorMessage(err));
       else setLocalError(extractErrorMessage(err));
@@ -465,11 +495,22 @@ export function SessionWorkspace({
                       loading={localLoading}
                       error={localError}
                       isRemote={false}
-                      onNavigate={loadLocalDir}
+                      onNavigate={(p) => loadLocalDir(p, true)}
                       onFetchSubdirs={(p) => api.localListDir(p)}
-                      onParentDir={() => loadLocalDir(parentLocalPath(localPath))}
-                      onRefresh={() => loadLocalDir(localPath)}
+                      onParentDir={() => loadLocalDir(parentLocalPath(localPath), true)}
+                      onRefresh={() => loadLocalDir(localPath, false)}
                       onNewFolder={() => setModal({ kind: "mkdir", isRemote: false })}
+                      onNewFile={() => setModal({ kind: "new_file", isRemote: false })}
+                      canGoBack={localHistory.canGoBack}
+                      canGoForward={localHistory.canGoForward}
+                      onGoBack={() => {
+                        const target = localHistory.back();
+                        if (target) loadLocalDir(target, false);
+                      }}
+                      onGoForward={() => {
+                        const target = localHistory.forward();
+                        if (target) loadLocalDir(target, false);
+                      }}
                       onRename={(entry) =>
                         setModal({ kind: "rename", isRemote: false, entry })
                       }
@@ -500,11 +541,22 @@ export function SessionWorkspace({
                   error={connError ?? remoteError}
                   isRemote={true}
                   disabled={connState !== "connected"}
-                  onNavigate={loadRemoteDir}
+                  onNavigate={(p) => loadRemoteDir(p, true)}
                   onFetchSubdirs={(p) => api.remoteListDir(tabId, p)}
-                  onParentDir={() => loadRemoteDir(parentRemotePath(remotePath))}
-                  onRefresh={() => loadRemoteDir(remotePath)}
+                  onParentDir={() => loadRemoteDir(parentRemotePath(remotePath), true)}
+                  onRefresh={() => loadRemoteDir(remotePath, false)}
                   onNewFolder={() => setModal({ kind: "mkdir", isRemote: true })}
+                  onNewFile={() => setModal({ kind: "new_file", isRemote: true })}
+                  canGoBack={remoteHistory.canGoBack}
+                  canGoForward={remoteHistory.canGoForward}
+                  onGoBack={() => {
+                    const target = remoteHistory.back();
+                    if (target) loadRemoteDir(target, false);
+                  }}
+                  onGoForward={() => {
+                    const target = remoteHistory.forward();
+                    if (target) loadRemoteDir(target, false);
+                  }}
                   onRename={(entry) =>
                     setModal({ kind: "rename", isRemote: true, entry })
                   }
@@ -577,9 +629,20 @@ export function SessionWorkspace({
         />
       )}
 
+      {modal?.kind === "new_file" && (
+        <TextPromptModal
+          title={t("workspace.new_file")}
+          label={t("workspace.new_file_prompt")}
+          confirmLabel={t("app.create")}
+          onConfirm={(name) => executeCreateFile(modal.isRemote, name)}
+          onCancel={() => setModal(null)}
+        />
+      )}
+
       {modal?.kind === "delete" && (
         <ConfirmDeleteModal
           entries={modal.entries}
+          isRemote={modal.isRemote}
           onConfirm={() => executeDelete(modal.isRemote, modal.entries)}
           onCancel={() => setModal(null)}
         />

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   FolderOpen,
   FolderPlus,
+  FilePlus,
   Pencil,
   Trash2,
   Shield,
@@ -28,6 +29,7 @@ interface FileContextMenuProps {
   onClose: () => void;
   onOpenFolder: (entry: FileEntry) => void;
   onNewFolder: () => void;
+  onNewFile: () => void;
   onRename: (entry: FileEntry) => void;
   onDelete: (entries: FileEntry[]) => void;
   onProperties: (entry: FileEntry) => void;
@@ -45,6 +47,7 @@ export function FileContextMenu({
   onClose,
   onOpenFolder,
   onNewFolder,
+  onNewFile,
   onRename,
   onDelete,
   onProperties,
@@ -75,7 +78,7 @@ export function FileContextMenu({
 
   // Clamp position inside viewport
   const menuWidth = 220;
-  const menuHeight = menu.target ? 260 : 150;
+  const menuHeight = menu.target ? 290 : 180;
   const left = Math.min(menu.x, window.innerWidth - menuWidth - 8);
   const top = Math.min(menu.y, window.innerHeight - menuHeight - 8);
 
@@ -166,12 +169,12 @@ export function FileContextMenu({
             </button>
           )}
 
-          {single && (
+          {selectedEntries.length > 0 && (
             <button
               type="button"
               className={itemClass}
               onClick={() => {
-                onCopyPath(single.path);
+                onCopyPath(selectedEntries.map((e) => e.path).join("\n"));
                 onClose();
               }}
             >
@@ -205,6 +208,20 @@ export function FileContextMenu({
             type="button"
             className={itemClass}
             onClick={() => {
+              onNewFile();
+              onClose();
+            }}
+          >
+            <span className="flex items-center gap-2">
+              <FilePlus className="w-3.5 h-3.5 text-zinc-500" />
+              {t("workspace.new_file")}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={itemClass}
+            onClick={() => {
               onNewFolder();
               onClose();
             }}
@@ -232,6 +249,20 @@ export function FileContextMenu({
         </>
       ) : (
         <>
+          <button
+            type="button"
+            className={itemClass}
+            onClick={() => {
+              onNewFile();
+              onClose();
+            }}
+          >
+            <span className="flex items-center gap-2">
+              <FilePlus className="w-3.5 h-3.5 text-zinc-500" />
+              {t("workspace.new_file")}
+            </span>
+          </button>
+
           <button
             type="button"
             className={itemClass}

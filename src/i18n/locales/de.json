@@ -41,6 +41,13 @@
     "yes": "Ja",
     "no": "Nein"
   },
+  "password_strength": {
+    "label": "Passwortstärke",
+    "weak": "Schwach",
+    "fair": "Mittel",
+    "good": "Gut",
+    "strong": "Stark"
+  },
   "unlock": {
     "title": "Tresor gesperrt",
     "subtitle": "Gib dein Master-Passwort ein, um deine Zugangsdaten und Sitzungen zu entsperren.",
@@ -328,7 +335,34 @@
     "ssh_log_stop_tooltip": "Aufnahme beenden ({{path}})",
     "multiline_paste_title": "Mehrzeiliges Einfügen bestätigen",
     "multiline_paste_message": "Du bist dabei, {{count}} Zeilen in das Terminal einzufügen. Prüfe den Inhalt, bevor du fortfährst:",
-    "multiline_paste_confirm": "Einfügen"
+    "multiline_paste_confirm": "Einfügen",
+    "new_file": "Neue Datei",
+    "new_file_prompt": "Name der neuen Datei:",
+    "nav_back": "Zurück (Alt+Links)",
+    "nav_forward": "Vorwärts (Alt+Rechts)",
+    "path_copied": "Pfad kopiert",
+    "quick_filter_tooltip": "Schnellfilter (Ctrl+F)",
+    "filter_placeholder": "Dateien und Ordner filtern...",
+    "delete_recursive_warning": "Ausgewählte Ordner und ihr gesamter Inhalt werden dauerhaft gelöscht.",
+    "delete_recursive_remote_warning": "Ausgewählte Remote-Ordner und ihr gesamter Inhalt werden rekursiv gelöscht (symbolische Links werden entfernt, ohne ihnen zu folgen).",
+    "terminal_search_tooltip": "Im Terminal suchen (Ctrl+Shift+F)",
+    "terminal_search_placeholder": "Im Terminal suchen...",
+    "terminal_search_case": "Groß-/Kleinschreibung beachten",
+    "terminal_search_regex": "Regulären Ausdruck verwenden",
+    "terminal_search_prev": "Vorheriger Treffer (Shift+Enter)",
+    "terminal_search_next": "Nächster Treffer (Enter)"
+  },
+  "command_palette": {
+    "open_tooltip": "Befehlspalette (Ctrl+K)",
+    "trigger_label": "Suchen...",
+    "placeholder": "Sitzungen, offene Tabs oder Aktionen suchen...",
+    "empty": "Keine passenden Sitzungen oder Aktionen gefunden.",
+    "category_tabs": "Offene Tabs",
+    "category_sessions": "Gespeicherte Sitzungen",
+    "category_actions": "Schnellaktionen",
+    "active_tab": "Aktiv",
+    "hint_navigate": "navigieren",
+    "hint_select": "öffnen"
   },
   "tabs": {
     "duplicate": "Tab duplizieren",

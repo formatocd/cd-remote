@@ -40,10 +40,7 @@ pub fn export_data(state: State<'_, AppState>, options: ExportOptions) -> AppRes
         (None, None, None)
     };
 
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
 
     let folders = db::list_folders(&conn)?
         .into_iter()
@@ -160,10 +157,7 @@ pub fn preview_import(
     let bundle: ExportBundle = serde_json::from_str(&raw_json)?;
     let _ = derive_import_key(&bundle, import_password.as_deref())?;
 
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
 
     let existing_folders = db::list_folders(&conn)?;
     let existing_creds = db::list_credential_rows(&conn)?;
@@ -298,10 +292,7 @@ pub fn commit_import(
         }
     }
 
-    let mut conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let mut conn = state.db_lock()?;
     let existing_folder_ids: HashSet<String> = db::list_folders(&conn)?
         .into_iter()
         .map(|f| f.id)
@@ -551,10 +542,7 @@ pub fn setup_from_json(
     }
 
     // 2. Prepare new local vault key & config
-    let mut conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let mut conn = state.db_lock()?;
     if db::get_security_mode(&conn)?.is_some() {
         return Err(AppError::Validation(
             "Security mode is already initialized".into(),
@@ -784,10 +772,7 @@ pub fn commit_external_import(
         ));
     }
 
-    let mut conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let mut conn = state.db_lock()?;
 
     let existing_folders = db::list_folders(&conn)?;
     let existing_cred_ids: HashSet<String> = db::list_credential_rows(&conn)?

@@ -41,6 +41,13 @@
     "yes": "Sì",
     "no": "No"
   },
+  "password_strength": {
+    "label": "Sicurezza password",
+    "weak": "Debole",
+    "fair": "Discreta",
+    "good": "Buona",
+    "strong": "Forte"
+  },
   "unlock": {
     "title": "Cassaforte bloccata",
     "subtitle": "Inserisci la tua password principale per sbloccare credenziali e sessioni.",
@@ -328,7 +335,34 @@
     "ssh_log_stop_tooltip": "Interrompi registrazione ({{path}})",
     "multiline_paste_title": "Conferma incolla multiriga",
     "multiline_paste_message": "Stai per incollare {{count}} righe nel terminale. Controlla il contenuto prima di continuare:",
-    "multiline_paste_confirm": "Incolla"
+    "multiline_paste_confirm": "Incolla",
+    "new_file": "Nuovo file",
+    "new_file_prompt": "Nome del nuovo file:",
+    "nav_back": "Indietro (Alt+Sinistra)",
+    "nav_forward": "Avanti (Alt+Destra)",
+    "path_copied": "Percorso copiato",
+    "quick_filter_tooltip": "Filtro rapido (Ctrl+F)",
+    "filter_placeholder": "Filtra file e cartelle...",
+    "delete_recursive_warning": "Le cartelle selezionate e tutto il loro contenuto verranno eliminati definitivamente.",
+    "delete_recursive_remote_warning": "Le cartelle remote selezionate e tutto il loro contenuto verranno eliminati ricorsivamente (i collegamenti simbolici vengono rimossi senza seguirli).",
+    "terminal_search_tooltip": "Cerca nel terminale (Ctrl+Shift+F)",
+    "terminal_search_placeholder": "Cerca nel terminale...",
+    "terminal_search_case": "Maiuscole/minuscole",
+    "terminal_search_regex": "Usa espressione regolare",
+    "terminal_search_prev": "Risultato precedente (Shift+Invio)",
+    "terminal_search_next": "Risultato successivo (Invio)"
+  },
+  "command_palette": {
+    "open_tooltip": "Tavolozza comandi (Ctrl+K)",
+    "trigger_label": "Cerca...",
+    "placeholder": "Cerca sessioni, schede aperte o azioni...",
+    "empty": "Nessuna sessione o azione trovata.",
+    "category_tabs": "Schede aperte",
+    "category_sessions": "Sessioni salvate",
+    "category_actions": "Azioni rapide",
+    "active_tab": "Attiva",
+    "hint_navigate": "naviga",
+    "hint_select": "apri"
   },
   "tabs": {
     "duplicate": "Duplica scheda",

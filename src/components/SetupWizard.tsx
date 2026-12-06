@@ -12,6 +12,7 @@ import {
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { AppLogo } from "./AppLogo";
+import { PasswordStrengthMeter } from "./PasswordStrengthMeter";
 import {
   extractErrorMessage,
   type ExportSummary,
@@ -349,6 +350,7 @@ export function SetupWizard() {
                       autoFocus={tab === "new"}
                       className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
+                    <PasswordStrengthMeter password={password} />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">

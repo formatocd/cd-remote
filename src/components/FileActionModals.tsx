@@ -104,16 +104,19 @@ export function TextPromptModal({
 
 interface ConfirmDeleteModalProps {
   entries: FileEntry[];
+  isRemote?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 export function ConfirmDeleteModal({
   entries,
+  isRemote = false,
   onConfirm,
   onCancel,
 }: ConfirmDeleteModalProps) {
   const { t } = useTranslation();
+  const hasRealDirs = entries.some((e) => e.is_dir && !e.is_symlink);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -151,6 +154,14 @@ export function ConfirmDeleteModal({
               {entries.length > 20 && (
                 <div className="text-zinc-400">+{entries.length - 20} ...</div>
               )}
+            </div>
+          )}
+
+          {hasRealDirs && (
+            <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[11px] text-red-700 dark:text-red-300 font-medium">
+              {isRemote
+                ? t("workspace.delete_recursive_remote_warning")
+                : t("workspace.delete_recursive_warning")}
             </div>
           )}
 

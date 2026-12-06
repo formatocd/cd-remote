@@ -16,6 +16,7 @@ import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { TERMINAL_THEME_PRESETS, resolveTerminalTheme } from "../utils/terminalThemes";
 import { ConfirmActionModal } from "./FileActionModals";
+import { PasswordStrengthMeter } from "./PasswordStrengthMeter";
 import {
   extractErrorMessage,
   type AppConfig,
@@ -567,6 +568,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                         onChange={(e) => setNewPassword(e.target.value)}
                         className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
                       />
+                      <PasswordStrengthMeter password={newPassword} />
                     </div>
                   )}
                 </div>

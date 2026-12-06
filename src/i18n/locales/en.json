@@ -41,6 +41,13 @@
     "yes": "Yes",
     "no": "No"
   },
+  "password_strength": {
+    "label": "Password strength",
+    "weak": "Weak",
+    "fair": "Fair",
+    "good": "Good",
+    "strong": "Strong"
+  },
   "unlock": {
     "title": "Vault Locked",
     "subtitle": "Enter your master password to unlock your credentials and sessions.",
@@ -328,7 +335,34 @@
     "ssh_log_stop_tooltip": "Stop logging ({{path}})",
     "multiline_paste_title": "Confirm multiline paste",
     "multiline_paste_message": "You are about to paste {{count}} lines into the terminal. Review the content before continuing:",
-    "multiline_paste_confirm": "Paste"
+    "multiline_paste_confirm": "Paste",
+    "new_file": "New file",
+    "new_file_prompt": "New file name:",
+    "nav_back": "Back (Alt+Left)",
+    "nav_forward": "Forward (Alt+Right)",
+    "path_copied": "Path copied",
+    "quick_filter_tooltip": "Quick filter (Ctrl+F)",
+    "filter_placeholder": "Filter files and folders...",
+    "delete_recursive_warning": "Selected folders and all their contents will be permanently deleted.",
+    "delete_recursive_remote_warning": "Selected remote folders and all their files and subfolders will be deleted recursively (symlinks are removed without following them).",
+    "terminal_search_tooltip": "Search in terminal (Ctrl+Shift+F)",
+    "terminal_search_placeholder": "Find in terminal...",
+    "terminal_search_case": "Match case",
+    "terminal_search_regex": "Use regular expression",
+    "terminal_search_prev": "Previous match (Shift+Enter)",
+    "terminal_search_next": "Next match (Enter)"
+  },
+  "command_palette": {
+    "open_tooltip": "Command Palette (Ctrl+K)",
+    "trigger_label": "Search...",
+    "placeholder": "Search sessions, open tabs, or actions...",
+    "empty": "No matching sessions or actions.",
+    "category_tabs": "Open Tabs",
+    "category_sessions": "Saved Sessions",
+    "category_actions": "Quick Actions",
+    "active_tab": "Active",
+    "hint_navigate": "navigate",
+    "hint_select": "open"
   },
   "tabs": {
     "duplicate": "Duplicate tab",

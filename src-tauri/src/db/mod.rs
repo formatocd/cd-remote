@@ -534,6 +534,37 @@ pub fn list_sessions(conn: &Connection) -> AppResult<Vec<Session>> {
     Ok(rows)
 }
 
+pub fn get_session(conn: &Connection, id: &str) -> AppResult<Option<Session>> {
+    let row = conn
+        .query_row(
+            "SELECT id, folder_id, credential_id, name, protocol, host, port, remote_initial_path, local_initial_path, passive_mode, accept_invalid_certs, sort_order, icon_color, last_opened_at
+             FROM sessions WHERE id = ?1",
+            params![id],
+            |row| {
+                let proto_str: String = row.get(4)?;
+                let protocol = Protocol::from_str(&proto_str).unwrap_or(Protocol::Sftp);
+                Ok(Session {
+                    id: row.get(0)?,
+                    folder_id: row.get(1)?,
+                    credential_id: row.get(2)?,
+                    name: row.get(3)?,
+                    protocol,
+                    host: row.get(5)?,
+                    port: row.get::<_, i64>(6)? as u16,
+                    remote_initial_path: row.get(7)?,
+                    local_initial_path: row.get(8)?,
+                    passive_mode: row.get::<_, i64>(9)? != 0,
+                    accept_invalid_certs: row.get::<_, i64>(10)? != 0,
+                    sort_order: row.get(11)?,
+                    icon_color: row.get(12)?,
+                    last_opened_at: row.get(13)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(row)
+}
+
 pub fn insert_session(conn: &Connection, session: &Session) -> AppResult<()> {
     conn.execute(
         "INSERT INTO sessions (id, folder_id, credential_id, name, protocol, host, port, remote_initial_path, local_initial_path, passive_mode, accept_invalid_certs, sort_order, icon_color, last_opened_at)
@@ -667,4 +698,86 @@ pub fn delete_known_host(conn: &Connection, id: &str) -> AppResult<()> {
         return Err(AppError::NotFound(format!("Known host {id}")));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn init_memory_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE folders (
+                id TEXT PRIMARY KEY,
+                parent_id TEXT NULL REFERENCES folders(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                icon_color TEXT NULL
+            );
+            CREATE TABLE credentials (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                username TEXT NOT NULL,
+                auth_type TEXT NOT NULL,
+                encrypted_secret BLOB NOT NULL,
+                nonce BLOB NOT NULL,
+                has_passphrase INTEGER NOT NULL DEFAULT 0,
+                reusable INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE sessions (
+                id TEXT PRIMARY KEY,
+                folder_id TEXT NULL REFERENCES folders(id) ON DELETE SET NULL,
+                credential_id TEXT NULL REFERENCES credentials(id) ON DELETE SET NULL,
+                name TEXT NOT NULL,
+                protocol TEXT NOT NULL,
+                host TEXT NOT NULL,
+                port INTEGER NOT NULL,
+                remote_initial_path TEXT NOT NULL DEFAULT '',
+                local_initial_path TEXT NOT NULL DEFAULT '',
+                passive_mode INTEGER NOT NULL DEFAULT 1,
+                accept_invalid_certs INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                icon_color TEXT NULL,
+                last_opened_at TEXT NULL
+            );
+            ",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn get_session_returns_single_session_with_last_opened() {
+        let conn = init_memory_db();
+        assert!(get_session(&conn, "missing").unwrap().is_none());
+
+        let session = Session {
+            id: "sess-1".into(),
+            folder_id: None,
+            credential_id: None,
+            name: "Prod".into(),
+            protocol: Protocol::Sftp,
+            host: "10.0.0.5".into(),
+            port: 22,
+            remote_initial_path: "/var/www".into(),
+            local_initial_path: "".into(),
+            passive_mode: true,
+            accept_invalid_certs: false,
+            sort_order: 1,
+            icon_color: Some("emerald".into()),
+            last_opened_at: None,
+        };
+        insert_session(&conn, &session).unwrap();
+        touch_session_last_opened(&conn, "sess-1", "2026-12-06T12:00:00Z").unwrap();
+
+        let fetched = get_session(&conn, "sess-1").unwrap().expect("session exists");
+        assert_eq!(fetched.id, "sess-1");
+        assert_eq!(fetched.name, "Prod");
+        assert_eq!(fetched.protocol, Protocol::Sftp);
+        assert_eq!(fetched.last_opened_at.as_deref(), Some("2026-12-06T12:00:00Z"));
+    }
 }

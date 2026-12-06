@@ -195,6 +195,18 @@ pub async fn remote_mkdir(
 }
 
 #[tauri::command]
+pub async fn remote_create_file(
+    state: State<'_, AppState>,
+    tab_id: String,
+    path: String,
+) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    let conn = state.get_connection(&tab_id).await?;
+    let mut client = conn.lock().await;
+    client.create_file(&path).await
+}
+
+#[tauri::command]
 pub async fn remote_rename(
     state: State<'_, AppState>,
     tab_id: String,
@@ -213,12 +225,17 @@ pub async fn remote_delete(
     tab_id: String,
     path: String,
     is_dir: bool,
+    recursive: Option<bool>,
 ) -> AppResult<()> {
     let _ = state.get_master_key()?;
     let conn = state.get_connection(&tab_id).await?;
     let mut client = conn.lock().await;
     if is_dir {
-        client.delete_dir(&path).await
+        if recursive.unwrap_or(false) {
+            client.delete_dir_recursive(&path).await
+        } else {
+            client.delete_dir(&path).await
+        }
     } else {
         client.delete_file(&path).await
     }
