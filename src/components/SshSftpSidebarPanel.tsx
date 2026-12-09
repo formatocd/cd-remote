@@ -41,8 +41,10 @@ import {
 } from "./FileActionModals";
 import { HostKeyModal } from "./HostKeyModal";
 import { AuthPromptModal } from "./AuthPromptModal";
+import { RemoteEditorModal } from "./RemoteEditorModal";
 import {
   extractErrorMessage,
+  type ExternalEditSyncedEvent,
   type FileEntry,
   type HostKeyPromptInfo,
   type OpenTab,
@@ -61,6 +63,7 @@ type ModalState =
   | { kind: "rename"; entry: FileEntry }
   | { kind: "delete"; entries: FileEntry[] }
   | { kind: "properties"; entry: FileEntry }
+  | { kind: "edit_inline"; entry: FileEntry }
   | null;
 
 function isEntryHidden(entry: FileEntry): boolean {
@@ -502,11 +505,42 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const executeChmod = async (entry: FileEntry, mode: number) => {
     try {
       await api.remoteChmod(sftpTabId, entry.path, mode);
-      await loadRemoteDir(remotePath);
+      await loadRemoteDir(remotePath, false);
     } catch (err) {
       setListError(extractErrorMessage(err));
     }
   };
+
+  const handleOpenExternal = useCallback(
+    async (entry: FileEntry) => {
+      try {
+        await api.remoteOpenExternal(sftpTabId, entry.path);
+      } catch (err) {
+        setListError(extractErrorMessage(err));
+      }
+    },
+    [sftpTabId]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    listen<ExternalEditSyncedEvent>("external-edit-synced", (event) => {
+      if (cancelled || event.payload.tab_id !== sftpTabId) return;
+      if (event.payload.ok) {
+        loadRemoteDir(remotePathRef.current, false);
+      } else if (event.payload.error) {
+        setListError(event.payload.error);
+      }
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [sftpTabId, loadRemoteDir]);
 
   const handleRowClick = (e: React.MouseEvent, entry: FileEntry, index: number) => {
     if (e.shiftKey && anchorIndex !== null) {
@@ -1059,6 +1093,8 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
             setSelectedPaths(new Set(sortedEntries.map((e) => e.path)))
           }
           onTransfer={(list) => handleDownloadEntries(list)}
+          onEditInline={(entry) => setModal({ kind: "edit_inline", entry })}
+          onOpenExternal={handleOpenExternal}
         />
       )}
 
@@ -1109,6 +1145,19 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
           entry={modal.entry}
           isRemote={true}
           onApplyChmod={(mode) => executeChmod(modal.entry, mode)}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.kind === "edit_inline" && (
+        <RemoteEditorModal
+          tabId={sftpTabId}
+          entry={modal.entry}
+          onSaved={() => loadRemoteDir(remotePath, false)}
+          onOpenExternal={(entry) => {
+            setModal(null);
+            void handleOpenExternal(entry);
+          }}
           onClose={() => setModal(null)}
         />
       )}

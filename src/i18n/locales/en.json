@@ -370,6 +370,19 @@
     "hint_navigate": "navigate",
     "hint_select": "open"
   },
+  "editor": {
+    "edit_inline": "Edit / Preview",
+    "open_external": "Open in external editor",
+    "unsaved_changes": "Unsaved",
+    "saved": "Saved",
+    "maximize": "Maximize",
+    "restore": "Restore size",
+    "confirm_discard": "You have unsaved changes. Save before closing?",
+    "discard": "Discard",
+    "save_and_close": "Save & Close",
+    "external_opened": "Opened \"{{name}}\" in external editor. Changes will auto-upload on save.",
+    "external_synced": "Uploaded updated \"{{name}}\" to remote server."
+  },
   "tabs": {
     "duplicate": "Duplicate tab",
     "close": "Close tab",

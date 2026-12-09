@@ -151,6 +151,7 @@ pub async fn disconnect_session(
     tab_id: String,
 ) -> AppResult<()> {
     state.invalidate_tab(&tab_id);
+    state.stop_external_edits_for_tab(&tab_id).await;
     state.transfers.cancel_for_tab(&app, &tab_id);
     if let Some(conn) = state.connections.write().await.remove(&tab_id) {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(3), async {

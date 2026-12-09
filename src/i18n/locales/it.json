@@ -370,6 +370,19 @@
     "hint_navigate": "naviga",
     "hint_select": "apri"
   },
+  "editor": {
+    "edit_inline": "Modifica / Anteprima",
+    "open_external": "Apri nell'editor esterno",
+    "unsaved_changes": "Non salvato",
+    "saved": "Salvato",
+    "maximize": "Massimizza",
+    "restore": "Ripristina dimensioni",
+    "confirm_discard": "Ci sono modifiche non salvate. Salvare prima di chiudere?",
+    "discard": "Scarta",
+    "save_and_close": "Salva e chiudi",
+    "external_opened": "Aperto \"{{name}}\" nell'editor esterno. Le modifiche verranno caricate automaticamente al salvataggio.",
+    "external_synced": "File \"{{name}}\" aggiornato e caricato sul server remoto."
+  },
   "tabs": {
     "duplicate": "Duplica scheda",
     "close": "Chiudi scheda",

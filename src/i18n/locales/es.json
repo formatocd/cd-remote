@@ -370,6 +370,19 @@
     "hint_navigate": "navegar",
     "hint_select": "abrir"
   },
+  "editor": {
+    "edit_inline": "Editar / Previsualizar",
+    "open_external": "Abrir en editor externo",
+    "unsaved_changes": "Sin guardar",
+    "saved": "Guardado",
+    "maximize": "Maximizar",
+    "restore": "Restaurar tamaño",
+    "confirm_discard": "Tienes cambios sin guardar. ¿Guardar antes de cerrar?",
+    "discard": "Descartar",
+    "save_and_close": "Guardar y cerrar",
+    "external_opened": "Abierto \"{{name}}\" en el editor externo. Los cambios se subirán automáticamente al guardar.",
+    "external_synced": "Archivo \"{{name}}\" actualizado y subido al servidor remoto."
+  },
   "tabs": {
     "duplicate": "Duplicar pestaña",
     "close": "Cerrar pestaña",

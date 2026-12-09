@@ -1,0 +1,447 @@
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, State};
+use uuid::Uuid;
+
+use crate::error::{AppError, AppResult};
+use crate::protocols::{BandwidthLimiter, TransferControl};
+use crate::state::AppState;
+
+pub const MAX_INLINE_EDIT_BYTES: u64 = 2 * 1024 * 1024; // 2 MiB
+pub const MAX_EXTERNAL_EDIT_BYTES: u64 = 10 * 1024 * 1024; // 10 MiB
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExternalEditSessionInfo {
+    pub edit_id: String,
+    pub tab_id: String,
+    pub remote_path: String,
+    pub local_temp_path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExternalEditSyncedEvent {
+    pub edit_id: String,
+    pub tab_id: String,
+    pub remote_path: String,
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+pub struct ExternalEditHandle {
+    pub tab_id: String,
+    pub temp_path: PathBuf,
+    pub cancel_flag: Arc<AtomicBool>,
+}
+
+impl ExternalEditHandle {
+    pub fn stop_and_cleanup(&self) {
+        self.cancel_flag.store(true, Ordering::Relaxed);
+        let _ = std::fs::remove_file(&self.temp_path);
+    }
+}
+
+/// Returns true if the byte slice appears to be binary (contains NUL bytes in the first 8 KiB).
+pub fn looks_binary(bytes: &[u8]) -> bool {
+    let sample_len = bytes.len().min(8192);
+    bytes[..sample_len].contains(&0)
+}
+
+/// Sanitizes a remote file basename into a safe single filename component preserving extension.
+pub fn sanitize_edit_filename(remote_path: &str) -> String {
+    let raw = remote_path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("file.txt");
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches('.').trim();
+    if trimmed.is_empty() {
+        "file.txt".to_string()
+    } else {
+        trimmed.chars().take(120).collect()
+    }
+}
+
+fn ensure_temp_edit_dir(app_data_dir: &Path) -> AppResult<PathBuf> {
+    let dir = std::env::temp_dir().join("cd-remote-edit");
+    if let (Ok(canon_app), Ok(canon_tmp)) = (
+        std::fs::canonicalize(app_data_dir),
+        std::fs::canonicalize(std::env::temp_dir()),
+    ) {
+        if canon_tmp.starts_with(&canon_app) {
+            return Err(AppError::Validation(
+                "Temporary edit directory must not reside inside application vault directory"
+                    .into(),
+            ));
+        }
+    }
+    std::fs::create_dir_all(&dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    Ok(dir)
+}
+
+fn set_restricted_file_perms(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+}
+
+fn make_silent_control() -> TransferControl {
+    TransferControl {
+        cancel_flag: Arc::new(AtomicBool::new(false)),
+        pause_flag: Arc::new(AtomicBool::new(false)),
+        limiter: Arc::new(BandwidthLimiter::new(0)),
+        on_progress: Arc::new(|_| {}),
+    }
+}
+
+fn open_in_os_default_editor(path: &Path) -> AppResult<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &path.to_string_lossy()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| AppError::Protocol(format!("Failed to launch external editor: {e}")))?;
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(path)
+            .spawn()
+            .map_err(|e| AppError::Protocol(format!("Failed to launch external editor: {e}")))?;
+        Ok(())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path)
+            .spawn()
+            .map_err(|e| AppError::Protocol(format!("Failed to launch external editor: {e}")))?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub async fn remote_read_text_file(
+    state: State<'_, AppState>,
+    tab_id: String,
+    remote_path: String,
+) -> AppResult<String> {
+    let _ = state.get_master_key()?;
+    let trimmed = remote_path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Remote file path cannot be empty".into()));
+    }
+
+    let conn = state.get_connection(&tab_id).await?;
+    let temp_dir = ensure_temp_edit_dir(&state.app_data_dir)?;
+    let temp_path = temp_dir.join(format!("inline_{}.tmp", Uuid::new_v4()));
+
+    let result = async {
+        let mut client = conn.lock().await;
+        if let Some(info) = client.exists_info(trimmed).await? {
+            if info.size > MAX_INLINE_EDIT_BYTES {
+                return Err(AppError::Validation(format!(
+                    "File is too large for the built-in editor ({} bytes; limit is 2 MiB)",
+                    info.size
+                )));
+            }
+        }
+        client
+            .download_file(trimmed, &temp_path, 0, make_silent_control())
+            .await?;
+        drop(client);
+
+        set_restricted_file_perms(&temp_path);
+        let meta = tokio::fs::metadata(&temp_path).await?;
+        if meta.len() > MAX_INLINE_EDIT_BYTES {
+            return Err(AppError::Validation(format!(
+                "File is too large for the built-in editor ({} bytes; limit is 2 MiB)",
+                meta.len()
+            )));
+        }
+
+        let bytes = tokio::fs::read(&temp_path).await?;
+        if looks_binary(&bytes) {
+            return Err(AppError::Validation(
+                "Binary file detected — cannot open in built-in text editor".into(),
+            ));
+        }
+        String::from_utf8(bytes).map_err(|_| {
+            AppError::Validation("File is not valid UTF-8 text and cannot be edited inline".into())
+        })
+    }
+    .await;
+
+    let _ = tokio::fs::remove_file(&temp_path).await;
+    result
+}
+
+#[tauri::command]
+pub async fn remote_write_text_file(
+    state: State<'_, AppState>,
+    tab_id: String,
+    remote_path: String,
+    content: String,
+) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    let trimmed = remote_path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Remote file path cannot be empty".into()));
+    }
+    if content.len() as u64 > MAX_INLINE_EDIT_BYTES {
+        return Err(AppError::Validation(
+            "Content exceeds 2 MiB limit for built-in editor".into(),
+        ));
+    }
+
+    let conn = state.get_connection(&tab_id).await?;
+    let temp_dir = ensure_temp_edit_dir(&state.app_data_dir)?;
+    let temp_path = temp_dir.join(format!("save_{}.tmp", Uuid::new_v4()));
+
+    let write_res = async {
+        tokio::fs::write(&temp_path, content.as_bytes()).await?;
+        set_restricted_file_perms(&temp_path);
+        let mut client = conn.lock().await;
+        client
+            .upload_file(&temp_path, trimmed, 0, make_silent_control())
+            .await?;
+        Ok::<(), AppError>(())
+    }
+    .await;
+
+    let _ = tokio::fs::remove_file(&temp_path).await;
+    write_res
+}
+
+#[tauri::command]
+pub async fn remote_open_external(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    tab_id: String,
+    remote_path: String,
+) -> AppResult<ExternalEditSessionInfo> {
+    let _ = state.get_master_key()?;
+    let trimmed = remote_path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Remote file path cannot be empty".into()));
+    }
+
+    let conn = state.get_connection(&tab_id).await?;
+    let temp_dir = ensure_temp_edit_dir(&state.app_data_dir)?;
+    let edit_id = Uuid::new_v4().to_string();
+    let safe_name = sanitize_edit_filename(trimmed);
+    let temp_path = temp_dir.join(format!("{edit_id}_{safe_name}"));
+
+    {
+        let mut client = conn.lock().await;
+        if let Some(info) = client.exists_info(trimmed).await? {
+            if info.size > MAX_EXTERNAL_EDIT_BYTES {
+                return Err(AppError::Validation(format!(
+                    "File exceeds 10 MiB limit for external editing ({} bytes)",
+                    info.size
+                )));
+            }
+        }
+        client
+            .download_file(trimmed, &temp_path, 0, make_silent_control())
+            .await?;
+    }
+
+    set_restricted_file_perms(&temp_path);
+    let meta = tokio::fs::metadata(&temp_path).await?;
+    if meta.len() > MAX_EXTERNAL_EDIT_BYTES {
+        let _ = tokio::fs::remove_file(&temp_path).await;
+        return Err(AppError::Validation(format!(
+            "File exceeds 10 MiB limit for external editing ({} bytes)",
+            meta.len()
+        )));
+    }
+
+    let initial_bytes = tokio::fs::read(&temp_path).await?;
+    let initial_mtime = meta.modified().ok();
+    let initial_len = meta.len();
+
+    if let Err(e) = open_in_os_default_editor(&temp_path) {
+        let _ = tokio::fs::remove_file(&temp_path).await;
+        return Err(e);
+    }
+
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    state.external_edits.write().await.insert(
+        edit_id.clone(),
+        ExternalEditHandle {
+            tab_id: tab_id.clone(),
+            temp_path: temp_path.clone(),
+            cancel_flag: cancel_flag.clone(),
+        },
+    );
+
+    let info = ExternalEditSessionInfo {
+        edit_id: edit_id.clone(),
+        tab_id: tab_id.clone(),
+        remote_path: trimmed.to_string(),
+        local_temp_path: temp_path.to_string_lossy().to_string(),
+    };
+
+    // Background polling watcher (zero extra crates, stops on disconnect or app close)
+    let connections = state.connections.clone();
+    let external_edits = state.external_edits.clone();
+    let watch_remote = trimmed.to_string();
+    let watch_tab = tab_id;
+    let watch_edit_id = edit_id;
+
+    tauri::async_runtime::spawn(async move {
+        let mut last_mtime = initial_mtime;
+        let mut last_len = initial_len;
+        let mut last_bytes = initial_bytes;
+
+        loop {
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+
+            if cancel_flag.load(Ordering::Relaxed) {
+                break;
+            }
+
+            // Stop watching if the tab's remote connection was closed
+            let conn_opt = { connections.read().await.get(&watch_tab).cloned() };
+            let Some(conn_arc) = conn_opt else {
+                break;
+            };
+
+            let Ok(meta) = tokio::fs::metadata(&temp_path).await else {
+                break;
+            };
+            let curr_mtime = meta.modified().ok();
+            let curr_len = meta.len();
+
+            if curr_mtime == last_mtime && curr_len == last_len {
+                continue;
+            }
+
+            // Brief debounce so editors finishing atomic/truncate writes complete cleanly
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            if cancel_flag.load(Ordering::Relaxed) {
+                break;
+            }
+
+            let Ok(bytes) = tokio::fs::read(&temp_path).await else {
+                continue;
+            };
+            if bytes.len() as u64 > MAX_EXTERNAL_EDIT_BYTES {
+                let _ = app.emit(
+                    "external-edit-synced",
+                    ExternalEditSyncedEvent {
+                        edit_id: watch_edit_id.clone(),
+                        tab_id: watch_tab.clone(),
+                        remote_path: watch_remote.clone(),
+                        ok: false,
+                        error: Some("Edited file exceeds 10 MiB upload limit".into()),
+                    },
+                );
+                last_mtime = curr_mtime;
+                last_len = curr_len;
+                continue;
+            }
+            if bytes == last_bytes {
+                last_mtime = curr_mtime;
+                last_len = curr_len;
+                continue;
+            }
+
+            let upload_result = {
+                let mut client = conn_arc.lock().await;
+                client
+                    .upload_file(&temp_path, &watch_remote, 0, make_silent_control())
+                    .await
+            };
+
+            match upload_result {
+                Ok(_) => {
+                    last_mtime = tokio::fs::metadata(&temp_path)
+                        .await
+                        .ok()
+                        .and_then(|m| m.modified().ok())
+                        .or(curr_mtime);
+                    last_len = bytes.len() as u64;
+                    last_bytes = bytes;
+                    let _ = app.emit(
+                        "external-edit-synced",
+                        ExternalEditSyncedEvent {
+                            edit_id: watch_edit_id.clone(),
+                            tab_id: watch_tab.clone(),
+                            remote_path: watch_remote.clone(),
+                            ok: true,
+                            error: None,
+                        },
+                    );
+                }
+                Err(e) => {
+                    let _ = app.emit(
+                        "external-edit-synced",
+                        ExternalEditSyncedEvent {
+                            edit_id: watch_edit_id.clone(),
+                            tab_id: watch_tab.clone(),
+                            remote_path: watch_remote.clone(),
+                            ok: false,
+                            error: Some(e.to_string()),
+                        },
+                    );
+                }
+            }
+        }
+
+        external_edits.write().await.remove(&watch_edit_id);
+        let _ = tokio::fs::remove_file(&temp_path).await;
+    });
+
+    Ok(info)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_binary_detects_nul_bytes_and_accepts_utf8_text() {
+        assert!(!looks_binary(b""));
+        assert!(!looks_binary(b"server {\n  listen 80;\n}\n"));
+        assert!(!looks_binary("hola mundo ñáéíóú 🚀".as_bytes()));
+        assert!(looks_binary(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00]));
+        assert!(looks_binary(b"abc\0def"));
+    }
+
+    #[test]
+    fn sanitize_edit_filename_strips_traversal_and_preserves_extension() {
+        assert_eq!(sanitize_edit_filename("/etc/nginx/nginx.conf"), "nginx.conf");
+        assert_eq!(sanitize_edit_filename("/a/b/my file (1).json"), "my_file__1_.json");
+        assert_eq!(sanitize_edit_filename("../../../.."), "file.txt");
+        assert_eq!(sanitize_edit_filename("/"), "file.txt");
+    }
+}

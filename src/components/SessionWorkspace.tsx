@@ -13,6 +13,7 @@ import { HostKeyModal } from "./HostKeyModal";
 import { AuthPromptModal } from "./AuthPromptModal";
 import { FileExplorerPanel } from "./FileExplorerPanel";
 import { TransferQueuePanel } from "./TransferQueuePanel";
+import { RemoteEditorModal } from "./RemoteEditorModal";
 import {
   ConfirmDeleteModal,
   PropertiesModal,
@@ -20,6 +21,7 @@ import {
 } from "./FileActionModals";
 import {
   extractErrorMessage,
+  type ExternalEditSyncedEvent,
   type FileEntry,
   type HostKeyPromptInfo,
   type OpenTab,
@@ -41,6 +43,7 @@ type ModalState =
   | { kind: "rename"; isRemote: boolean; entry: FileEntry }
   | { kind: "delete"; isRemote: boolean; entries: FileEntry[] }
   | { kind: "properties"; isRemote: boolean; entry: FileEntry }
+  | { kind: "edit_inline"; entry: FileEntry }
   | null;
 
 export function SessionWorkspace({
@@ -86,6 +89,10 @@ export function SessionWorkspace({
   // In-app file action modal state
   const [modal, setModal] = useState<ModalState>(null);
   const [osDragOver, setOsDragOver] = useState(false);
+  const [externalSyncNotice, setExternalSyncNotice] = useState<{
+    message: string;
+    ok: boolean;
+  } | null>(null);
 
   const linkedCred = session.credential_id
     ? credentials.find((c) => c.id === session.credential_id) ?? null
@@ -278,11 +285,59 @@ export function SessionWorkspace({
   const executeChmod = async (entry: FileEntry, mode: number) => {
     try {
       await api.remoteChmod(tabId, entry.path, mode);
-      await loadRemoteDir(remotePath);
+      await loadRemoteDir(remotePath, false);
     } catch (err) {
       setRemoteError(extractErrorMessage(err));
     }
   };
+
+  const handleOpenExternal = useCallback(
+    async (entry: FileEntry) => {
+      try {
+        await api.remoteOpenExternal(tabId, entry.path);
+        setExternalSyncNotice({
+          message: t("editor.external_opened", { name: entry.name }),
+          ok: true,
+        });
+      } catch (err) {
+        setRemoteError(extractErrorMessage(err));
+      }
+    },
+    [tabId, t]
+  );
+
+  // Listen for external editor auto-upload sync events
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    let clearTimer: number | null = null;
+    listen<ExternalEditSyncedEvent>("external-edit-synced", (event) => {
+      if (cancelled || event.payload.tab_id !== tabId) return;
+      const name = event.payload.remote_path.split("/").pop() ?? event.payload.remote_path;
+      if (event.payload.ok) {
+        setExternalSyncNotice({
+          message: t("editor.external_synced", { name }),
+          ok: true,
+        });
+        loadRemoteDir(remotePath, false);
+      } else {
+        setExternalSyncNotice({
+          message: `${name}: ${event.payload.error ?? t("workspace.status_error")}`,
+          ok: false,
+        });
+      }
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => setExternalSyncNotice(null), 4000);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      unlisten?.();
+    };
+  }, [tabId, remotePath, loadRemoteDir, t]);
 
   // Enqueue uploads (Local -> Remote)
   const handleUploadEntries = useCallback(
@@ -568,6 +623,8 @@ export function SessionWorkspace({
                   }
                   onTransfer={handleDownloadEntries}
                   onDropFromOpposite={handleUploadEntries}
+                  onEditInline={(entry) => setModal({ kind: "edit_inline", entry })}
+                  onOpenExternal={handleOpenExternal}
                 />
               </Panel>
             </PanelGroup>
@@ -657,6 +714,31 @@ export function SessionWorkspace({
           }
           onClose={() => setModal(null)}
         />
+      )}
+
+      {modal?.kind === "edit_inline" && (
+        <RemoteEditorModal
+          tabId={tabId}
+          entry={modal.entry}
+          onSaved={() => loadRemoteDir(remotePath, false)}
+          onOpenExternal={(entry) => {
+            setModal(null);
+            void handleOpenExternal(entry);
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {externalSyncNotice && (
+        <div
+          className={`fixed bottom-4 right-4 z-40 px-3.5 py-2 rounded-xl text-xs font-medium shadow-xl border ${
+            externalSyncNotice.ok
+              ? "bg-emerald-50 dark:bg-emerald-950/90 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
+              : "bg-red-50 dark:bg-red-950/90 border-red-200 dark:border-red-800 text-red-800 dark:text-red-200"
+          }`}
+        >
+          {externalSyncNotice.message}
+        </div>
       )}
 
       {/* SFTP TOFU Host Key Verification Modal */}

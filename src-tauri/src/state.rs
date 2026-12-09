@@ -8,6 +8,7 @@ use tauri::AppHandle;
 use tokio::sync::{Mutex as AsyncMutex, RwLock as AsyncRwLock};
 use uuid::Uuid;
 
+use crate::commands::editor::ExternalEditHandle;
 use crate::crypto::{self, MasterKey};
 use crate::db;
 use crate::error::{AppError, AppResult};
@@ -26,6 +27,7 @@ pub struct AppState {
     pub connections: Arc<AsyncRwLock<HashMap<String, SharedClient>>>,
     pub ssh_terminals: Arc<AsyncRwLock<HashMap<String, SshTerminalHandle>>>,
     pub ssh_log_files: Arc<AsyncRwLock<HashMap<String, SharedLogFile>>>,
+    pub external_edits: Arc<AsyncRwLock<HashMap<String, ExternalEditHandle>>>,
     pub tab_generations: Mutex<HashMap<String, u64>>,
     pub transfers: Arc<TransferManager>,
 }
@@ -39,6 +41,7 @@ impl AppState {
             connections: Arc::new(AsyncRwLock::new(HashMap::new())),
             ssh_terminals: Arc::new(AsyncRwLock::new(HashMap::new())),
             ssh_log_files: Arc::new(AsyncRwLock::new(HashMap::new())),
+            external_edits: Arc::new(AsyncRwLock::new(HashMap::new())),
             tab_generations: Mutex::new(HashMap::new()),
             transfers: TransferManager::new(
                 config.max_concurrent_transfers,
@@ -69,12 +72,33 @@ impl AppState {
         map.get(tab_id).copied() == Some(gen)
     }
 
+    pub async fn stop_external_edits_for_tab(&self, tab_id: &str) {
+        let mut map = self.external_edits.write().await;
+        let matching_ids: Vec<String> = map
+            .iter()
+            .filter(|(_, h)| h.tab_id == tab_id)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in matching_ids {
+            if let Some(handle) = map.remove(&id) {
+                handle.stop_and_cleanup();
+            }
+        }
+    }
+
     /// Gracefully cancels transfers and closes all active FTP/SFTP/SSH sessions and log files.
     pub async fn shutdown_all(&self, app: &AppHandle) {
         {
             let mut map = self.tab_generations.lock().unwrap_or_else(|e| e.into_inner());
             for gen in map.values_mut() {
                 *gen = gen.wrapping_add(1);
+            }
+        }
+
+        {
+            let mut edits = self.external_edits.write().await;
+            for (_, handle) in edits.drain() {
+                handle.stop_and_cleanup();
             }
         }
 

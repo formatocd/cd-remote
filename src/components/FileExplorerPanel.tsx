@@ -51,6 +51,8 @@ interface FileExplorerPanelProps {
   onProperties: (entry: FileEntry) => void;
   onTransfer?: (entries: FileEntry[]) => void;
   onDropFromOpposite?: (entries: FileEntry[]) => void;
+  onEditInline?: (entry: FileEntry) => void;
+  onOpenExternal?: (entry: FileEntry) => void;
   canGoBack?: boolean;
   canGoForward?: boolean;
   onGoBack?: () => void;
@@ -93,6 +95,8 @@ export function FileExplorerPanel({
   onProperties,
   onTransfer,
   onDropFromOpposite,
+  onEditInline,
+  onOpenExternal,
   canGoBack = false,
   canGoForward = false,
   onGoBack,
@@ -679,7 +683,11 @@ export function FileExplorerPanel({
                           }}
                           onClick={(e) => handleRowClick(e, vRow.index, entry)}
                           onDoubleClick={() => {
-                            if (entry.is_dir) onNavigate(entry.path);
+                            if (entry.is_dir) {
+                              onNavigate(entry.path);
+                            } else if (isRemote && onEditInline) {
+                              onEditInline(entry);
+                            }
                           }}
                           onContextMenu={(e) => handleRowContextMenu(e, vRow.index, entry)}
                           className={`grid grid-cols-[1fr_76px_88px_116px] items-center px-3 text-xs cursor-default select-none border-b border-zinc-100/70 dark:border-zinc-900/70 ${
@@ -747,6 +755,8 @@ export function FileExplorerPanel({
             setSelectedPaths(new Set(sortedEntries.map((item) => item.path)))
           }
           onTransfer={onTransfer}
+          onEditInline={onEditInline}
+          onOpenExternal={onOpenExternal}
         />
       )}
 

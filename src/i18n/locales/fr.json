@@ -370,6 +370,19 @@
     "hint_navigate": "naviguer",
     "hint_select": "ouvrir"
   },
+  "editor": {
+    "edit_inline": "Modifier / Aperçu",
+    "open_external": "Ouvrir dans l'éditeur externe",
+    "unsaved_changes": "Non enregistré",
+    "saved": "Enregistré",
+    "maximize": "Agrandir",
+    "restore": "Restaurer la taille",
+    "confirm_discard": "Vous avez des modifications non enregistrées. Enregistrer avant de fermer ?",
+    "discard": "Ignorer",
+    "save_and_close": "Enregistrer et fermer",
+    "external_opened": "\"{{name}}\" ouvert dans l'éditeur externe. Les modifications seront envoyées automatiquement à l'enregistrement.",
+    "external_synced": "Fichier \"{{name}}\" mis à jour et envoyé sur le serveur distant."
+  },
   "tabs": {
     "duplicate": "Dupliquer l'onglet",
     "close": "Fermer l'onglet",

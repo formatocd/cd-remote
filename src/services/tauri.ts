@@ -162,6 +162,17 @@ export const api = {
   listKnownHosts: () => invoke<KnownHost[]>("list_known_hosts"),
   deleteKnownHost: (id: string) => invoke<void>("delete_known_host", { id }),
 
+  // Remote File Editor (Dual Mode)
+  remoteReadTextFile: (tabId: string, remotePath: string) =>
+    invoke<string>("remote_read_text_file", { tabId, remotePath }),
+  remoteWriteTextFile: (tabId: string, remotePath: string, content: string) =>
+    invoke<void>("remote_write_text_file", { tabId, remotePath, content }),
+  remoteOpenExternal: (tabId: string, remotePath: string) =>
+    invoke<import("../types").ExternalEditSessionInfo>("remote_open_external", {
+      tabId,
+      remotePath,
+    }),
+
   // Transfer Queue
   enqueueTransfers: (request: EnqueueTransferRequest) =>
     invoke<TransferItem[]>("enqueue_transfers", { request }),

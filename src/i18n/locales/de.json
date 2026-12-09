@@ -370,6 +370,19 @@
     "hint_navigate": "navigieren",
     "hint_select": "öffnen"
   },
+  "editor": {
+    "edit_inline": "Bearbeiten / Vorschau",
+    "open_external": "In externem Editor öffnen",
+    "unsaved_changes": "Ungespeichert",
+    "saved": "Gespeichert",
+    "maximize": "Maximieren",
+    "restore": "Größe wiederherstellen",
+    "confirm_discard": "Du hast ungespeicherte Änderungen. Vor dem Schließen speichern?",
+    "discard": "Verwerfen",
+    "save_and_close": "Speichern & Schließen",
+    "external_opened": "\"{{name}}\" im externen Editor geöffnet. Änderungen werden beim Speichern automatisch hochgeladen.",
+    "external_synced": "Aktualisierte Datei \"{{name}}\" auf den Remote-Server hochgeladen."
+  },
   "tabs": {
     "duplicate": "Tab duplizieren",
     "close": "Tab schließen",

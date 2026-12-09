@@ -440,6 +440,21 @@ export interface SshClosedEvent {
   reason: string;
 }
 
+export interface ExternalEditSessionInfo {
+  edit_id: string;
+  tab_id: string;
+  remote_path: string;
+  local_temp_path: string;
+}
+
+export interface ExternalEditSyncedEvent {
+  edit_id: string;
+  tab_id: string;
+  remote_path: string;
+  ok: boolean;
+  error: string | null;
+}
+
 export interface LocalShellOption {
   id: string;
   label: string;

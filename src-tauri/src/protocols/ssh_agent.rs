@@ -30,7 +30,8 @@ where
         .flatten()
         .flatten();
 
-    for key in identities {
+    for identity in identities {
+        let key = identity.public_key().into_owned();
         let hash_alg = match key.algorithm() {
             Algorithm::Rsa { .. } => rsa_hash,
             _ => None,
