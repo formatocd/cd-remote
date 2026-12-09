@@ -39,7 +39,19 @@
     "restore_button": "Crear base de datos e importar",
     "preferences_title": "Preferencias iniciales",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "step_language": "Idioma",
+    "step_vault": "Bóveda",
+    "step_password": "Contraseña",
+    "step_appearance": "Apariencia",
+    "step_language_title": "Elige el idioma de la aplicación",
+    "step_language_desc": "Podrás cambiar el idioma de la interfaz en cualquier momento desde Ajustes.",
+    "already_have_vault": "¿Ya tienes un archivo de bóveda?",
+    "step_password_title": "Configura tu contraseña maestra",
+    "step_password_desc": "Esta contraseña cifra localmente tus credenciales con Argon2id y AES-256-GCM.",
+    "step_appearance_title": "Ajustes visuales y de terminal",
+    "back_button": "Atrás",
+    "next_button": "Siguiente"
   },
   "password_strength": {
     "label": "Fortaleza de la contraseña",

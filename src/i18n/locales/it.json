@@ -39,7 +39,19 @@
     "restore_button": "Crea database e importa",
     "preferences_title": "Preferenze iniziali",
     "yes": "Sì",
-    "no": "No"
+    "no": "No",
+    "step_language": "Lingua",
+    "step_vault": "Cassaforte",
+    "step_password": "Password",
+    "step_appearance": "Aspetto",
+    "step_language_title": "Scegli la lingua dell'applicazione",
+    "step_language_desc": "Puoi cambiare la lingua dell'interfaccia in qualsiasi momento nelle Impostazioni.",
+    "already_have_vault": "Hai già un file cassaforte?",
+    "step_password_title": "Imposta la password principale",
+    "step_password_desc": "Questa password cifra localmente le tue credenziali con Argon2id e AES-256-GCM.",
+    "step_appearance_title": "Preferenze visive e del terminale",
+    "back_button": "Indietro",
+    "next_button": "Avanti"
   },
   "password_strength": {
     "label": "Sicurezza password",

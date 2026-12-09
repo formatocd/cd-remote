@@ -39,7 +39,19 @@
     "restore_button": "Créer la base et importer",
     "preferences_title": "Préférences initiales",
     "yes": "Oui",
-    "no": "Non"
+    "no": "Non",
+    "step_language": "Langue",
+    "step_vault": "Coffre",
+    "step_password": "Mot de passe",
+    "step_appearance": "Apparence",
+    "step_language_title": "Choisissez la langue de l'application",
+    "step_language_desc": "Vous pourrez changer la langue de l'interface à tout moment dans les Paramètres.",
+    "already_have_vault": "Vous avez déjà un fichier de coffre ?",
+    "step_password_title": "Définissez votre mot de passe maître",
+    "step_password_desc": "Ce mot de passe chiffre localement vos identifiants avec Argon2id et AES-256-GCM.",
+    "step_appearance_title": "Préférences visuelles et du terminal",
+    "back_button": "Retour",
+    "next_button": "Suivant"
   },
   "password_strength": {
     "label": "Force du mot de passe",

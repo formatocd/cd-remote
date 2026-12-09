@@ -39,7 +39,19 @@
     "restore_button": "Datenbank erstellen & importieren",
     "preferences_title": "Standardeinstellungen",
     "yes": "Ja",
-    "no": "Nein"
+    "no": "Nein",
+    "step_language": "Sprache",
+    "step_vault": "Tresor",
+    "step_password": "Passwort",
+    "step_appearance": "Darstellung",
+    "step_language_title": "App-Sprache auswählen",
+    "step_language_desc": "Du kannst die Sprache der Oberfläche jederzeit in den Einstellungen ändern.",
+    "already_have_vault": "Hast du bereits eine Tresordatei?",
+    "step_password_title": "Master-Passwort festlegen",
+    "step_password_desc": "Dieses Passwort verschlüsselt deine Zugangsdaten lokal mit Argon2id und AES-256-GCM.",
+    "step_appearance_title": "Darstellungs- und Terminal-Einstellungen",
+    "back_button": "Zurück",
+    "next_button": "Weiter"
   },
   "password_strength": {
     "label": "Passwortstärke",

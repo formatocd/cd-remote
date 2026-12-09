@@ -39,7 +39,19 @@
     "restore_button": "Create database & import",
     "preferences_title": "Default preferences",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "step_language": "Language",
+    "step_vault": "Vault",
+    "step_password": "Password",
+    "step_appearance": "Appearance",
+    "step_language_title": "Choose your language",
+    "step_language_desc": "You can change the interface language anytime in Settings.",
+    "already_have_vault": "Already have a vault file?",
+    "step_password_title": "Set your master password",
+    "step_password_desc": "This password encrypts your saved credentials locally with Argon2id and AES-256-GCM.",
+    "step_appearance_title": "Visual & terminal preferences",
+    "back_button": "Back",
+    "next_button": "Next"
   },
   "password_strength": {
     "label": "Password strength",
