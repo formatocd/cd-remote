@@ -6,6 +6,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
+use crate::db;
 use crate::error::{AppError, AppResult};
 use crate::protocols::{BandwidthLimiter, TransferControl};
 use crate::state::AppState;
@@ -117,7 +118,83 @@ fn make_silent_control() -> TransferControl {
     }
 }
 
-fn open_in_os_default_editor(path: &Path) -> AppResult<()> {
+/// Splits a custom editor command line into `(program, args)` supporting double/single quotes
+/// and optional `{file}` placeholder substitution without invoking a shell.
+fn parse_editor_command(template: &str, file_path: &Path) -> AppResult<(String, Vec<String>)> {
+    let trimmed = template.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("External editor command is empty".into()));
+    }
+    let file_str = file_path.to_string_lossy().to_string();
+
+    // If the user selected an executable path directly (e.g. "C:\Program Files\Notepad++\notepad++.exe"),
+    // treat the entire string as the program path even if it contains spaces.
+    if Path::new(trimmed).is_file() {
+        return Ok((trimmed.to_string(), vec![file_str]));
+    }
+
+    let mut tokens: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    for ch in trimmed.chars() {
+        match quote {
+            Some(q) if ch == q => {
+                quote = None;
+            }
+            Some(_) => current.push(ch),
+            None if ch == '"' || ch == '\'' => {
+                quote = Some(ch);
+            }
+            None if ch.is_whitespace() => {
+                if !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                }
+            }
+            None => current.push(ch),
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+
+    if tokens.is_empty() {
+        return Err(AppError::Validation("External editor command is empty".into()));
+    }
+
+    let program = tokens.remove(0);
+    let mut replaced_placeholder = false;
+    let mut args: Vec<String> = tokens
+        .into_iter()
+        .map(|arg| {
+            if arg.contains("{file}") {
+                replaced_placeholder = true;
+                arg.replace("{file}", &file_str)
+            } else {
+                arg
+            }
+        })
+        .collect();
+
+    if !replaced_placeholder {
+        args.push(file_str);
+    }
+    Ok((program, args))
+}
+
+fn open_in_external_editor(path: &Path, custom_command: Option<&str>) -> AppResult<()> {
+    if let Some(cmd_str) = custom_command.map(str::trim).filter(|s| !s.is_empty()) {
+        let (program, args) = parse_editor_command(cmd_str, path)?;
+        std::process::Command::new(&program)
+            .args(&args)
+            .spawn()
+            .map_err(|e| {
+                AppError::Protocol(format!(
+                    "Failed to launch external editor '{program}': {e}"
+                ))
+            })?;
+        return Ok(());
+    }
+
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -288,7 +365,14 @@ pub async fn remote_open_external(
     let initial_mtime = meta.modified().ok();
     let initial_len = meta.len();
 
-    if let Err(e) = open_in_os_default_editor(&temp_path) {
+    let custom_editor = {
+        let conn = state.db_lock()?;
+        db::load_app_config(&conn)
+            .map(|c| c.external_editor_command)
+            .unwrap_or_default()
+    };
+
+    if let Err(e) = open_in_external_editor(&temp_path, Some(&custom_editor)) {
         let _ = tokio::fs::remove_file(&temp_path).await;
         return Err(e);
     }
@@ -443,5 +527,26 @@ mod tests {
         assert_eq!(sanitize_edit_filename("/a/b/my file (1).json"), "my_file__1_.json");
         assert_eq!(sanitize_edit_filename("../../../.."), "file.txt");
         assert_eq!(sanitize_edit_filename("/"), "file.txt");
+    }
+
+    #[test]
+    fn parse_editor_command_supports_quotes_and_file_placeholder() {
+        let file = Path::new("/tmp/test.conf");
+
+        let (prog, args) = parse_editor_command("code --wait", file).unwrap();
+        assert_eq!(prog, "code");
+        assert_eq!(args, vec!["--wait", "/tmp/test.conf"]);
+
+        let (prog, args) =
+            parse_editor_command("\"C:\\Program Files\\Notepad++\\notepad++.exe\" -multiInst {file}", file)
+                .unwrap();
+        assert_eq!(prog, "C:\\Program Files\\Notepad++\\notepad++.exe");
+        assert_eq!(args, vec!["-multiInst", "/tmp/test.conf"]);
+
+        let (prog, args) = parse_editor_command("wt vim {file}", file).unwrap();
+        assert_eq!(prog, "wt");
+        assert_eq!(args, vec!["vim", "/tmp/test.conf"]);
+
+        assert!(parse_editor_command("   ", file).is_err());
     }
 }

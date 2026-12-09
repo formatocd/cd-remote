@@ -258,7 +258,11 @@
     "known_hosts_title": "Host conosciuti (SSH / SFTP)",
     "known_hosts_desc": "Chiavi dei server attendibili salvate alla prima connessione. Elimina una voce per verificarla nuovamente alla prossima connessione.",
     "known_hosts_empty": "Nessuna chiave di host conosciuto salvata.",
-    "known_hosts_clear_all": "Elimina tutte"
+    "known_hosts_clear_all": "Elimina tutte",
+    "external_editor_title": "Editor esterno",
+    "external_editor_placeholder": "Predefinito di sistema (es. notepad++, code --wait, wt vim {file})",
+    "external_editor_browse": "Sfoglia",
+    "external_editor_hint": "Lascia vuoto per usare l'app predefinita del sistema. Puoi selezionare un eseguibile (Notepad++, VS Code, Vim...) o passare argomenti con {file} opzionale."
   },
   "workspace": {
     "welcome_title": "Pronto per connettersi",
@@ -381,7 +385,8 @@
     "discard": "Scarta",
     "save_and_close": "Salva e chiudi",
     "external_opened": "Aperto \"{{name}}\" nell'editor esterno. Le modifiche verranno caricate automaticamente al salvataggio.",
-    "external_synced": "File \"{{name}}\" aggiornato e caricato sul server remoto."
+    "external_synced": "File \"{{name}}\" aggiornato e caricato sul server remoto.",
+    "syntax_language": "Linguaggio di evidenziazione sintassi"
   },
   "tabs": {
     "duplicate": "Duplica scheda",

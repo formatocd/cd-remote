@@ -31,6 +31,7 @@ const DEFAULT_CONFIG: AppConfig = {
   terminal_bg_color: "#09090b",
   terminal_fg_color: "#e4e4e7",
   terminal_cursor_color: "#818cf8",
+  external_editor_command: "",
 };
 
 export type SplitDirection = "none" | "horizontal" | "vertical";

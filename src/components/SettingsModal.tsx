@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
+import { open } from "@tauri-apps/plugin-dialog";
 import {
   Settings,
   Shield,
@@ -11,6 +12,7 @@ import {
   Trash2,
   KeyRound,
   Loader2,
+  FolderOpen,
 } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
@@ -68,6 +70,9 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   );
   const [terminalCursorColor, setTerminalCursorColor] = useState(
     config.terminal_cursor_color || "#818cf8"
+  );
+  const [externalEditorCommand, setExternalEditorCommand] = useState(
+    config.external_editor_command || ""
   );
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
@@ -172,6 +177,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         terminal_bg_color: terminalBgColor,
         terminal_fg_color: terminalFgColor,
         terminal_cursor_color: terminalCursorColor,
+        external_editor_command: externalEditorCommand.trim(),
       });
       setSavedMsg(t("settings.saved"));
     } catch (err) {
@@ -333,6 +339,45 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                         className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
                       />
                     </div>
+                  </div>
+
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 pt-2">
+                    {t("settings.external_editor_title")}
+                  </h3>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={externalEditorCommand}
+                        onChange={(e) => setExternalEditorCommand(e.target.value)}
+                        placeholder={t("settings.external_editor_placeholder")}
+                        className="flex-1 min-w-0 px-3 py-2 text-xs font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const selected = await open({
+                              directory: false,
+                              multiple: false,
+                            });
+                            if (typeof selected === "string" && selected.trim()) {
+                              setExternalEditorCommand(selected);
+                            }
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        title={t("settings.external_editor_browse")}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        {t("settings.external_editor_browse")}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {t("settings.external_editor_hint")}
+                    </p>
                   </div>
                 </>
               )}

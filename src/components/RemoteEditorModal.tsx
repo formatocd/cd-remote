@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
   EditorView,
   keymap,
@@ -35,7 +35,11 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { api } from "../services/tauri";
-import { detectEditorLanguage } from "../utils/editorLanguage";
+import {
+  EDITOR_LANGUAGE_OPTIONS,
+  detectEditorLanguage,
+  getEditorLanguageById,
+} from "../utils/editorLanguage";
 import { extractErrorMessage, type FileEntry } from "../types";
 
 interface RemoteEditorModalProps {
@@ -61,13 +65,20 @@ export function RemoteEditorModal({
   const [dirty, setDirty] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [selectedLangId, setSelectedLangId] = useState<string>(
+    () => detectEditorLanguage(entry.name).id
+  );
 
   const editorHostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const languageCompartmentRef = useRef<Compartment>(new Compartment());
   const savedContentRef = useRef<string>("");
   const saveRef = useRef<() => Promise<boolean>>(async () => false);
 
-  const detectedLang = useMemo(() => detectEditorLanguage(entry.name), [entry.name]);
+  const activeLang = useMemo(
+    () => getEditorLanguageById(selectedLangId),
+    [selectedLangId]
+  );
   const isDark = document.documentElement.classList.contains("dark");
 
   const handleSave = useCallback(async (): Promise<boolean> => {
@@ -163,9 +174,13 @@ export function RemoteEditorModal({
             extensions.push(syntaxHighlighting(defaultHighlightStyle, { fallback: true }));
           }
 
-          if (detectedLang.extension) {
-            extensions.push(detectedLang.extension);
-          }
+          const initialLang = detectEditorLanguage(entry.name);
+          setSelectedLangId(initialLang.id);
+          extensions.push(
+            languageCompartmentRef.current.of(
+              initialLang.extension ? [initialLang.extension] : []
+            )
+          );
 
           const state = EditorState.create({
             doc: content,
@@ -187,7 +202,20 @@ export function RemoteEditorModal({
       viewRef.current?.destroy();
       viewRef.current = null;
     };
-  }, [tabId, entry.path, detectedLang, isDark]);
+  }, [tabId, entry.path, entry.name, isDark]);
+
+  // Dynamically reconfigure syntax highlighting when the user switches language
+  const handleLanguageChange = (nextId: string) => {
+    setSelectedLangId(nextId);
+    const view = viewRef.current;
+    if (!view) return;
+    const nextLang = getEditorLanguageById(nextId);
+    view.dispatch({
+      effects: languageCompartmentRef.current.reconfigure(
+        nextLang.extension ? [nextLang.extension] : []
+      ),
+    });
+  };
 
   const requestClose = () => {
     if (dirty) {
@@ -242,9 +270,18 @@ export function RemoteEditorModal({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="px-2 py-0.5 text-[10px] font-mono rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-              {detectedLang.label}
-            </span>
+            <select
+              value={selectedLangId}
+              onChange={(e) => handleLanguageChange(e.target.value)}
+              title={t("editor.syntax_language")}
+              className="px-2 py-1 text-[11px] font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+            >
+              {EDITOR_LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
 
             {onOpenExternal && (
               <button
@@ -372,7 +409,7 @@ export function RemoteEditorModal({
         {/* Footer */}
         <div className="px-4 py-1.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 flex items-center justify-between text-[11px] text-zinc-500 shrink-0 select-none">
           <span>UTF-8 • Ctrl+S {t("app.save")} • Ctrl+F {t("app.search")}</span>
-          <span>{detectedLang.label}</span>
+          <span>{activeLang.label}</span>
         </div>
       </div>
     </div>

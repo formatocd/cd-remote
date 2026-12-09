@@ -258,7 +258,11 @@
     "known_hosts_title": "Hôtes connus (SSH / SFTP)",
     "known_hosts_desc": "Clés de serveur approuvées enregistrées lors de la première connexion. Supprimez une entrée pour la vérifier à nouveau à la prochaine connexion.",
     "known_hosts_empty": "Aucune clé d'hôte connu enregistrée.",
-    "known_hosts_clear_all": "Tout supprimer"
+    "known_hosts_clear_all": "Tout supprimer",
+    "external_editor_title": "Éditeur externe",
+    "external_editor_placeholder": "Par défaut du système (ex. notepad++, code --wait, wt vim {file})",
+    "external_editor_browse": "Parcourir",
+    "external_editor_hint": "Laissez vide pour utiliser l'application par défaut du système. Vous pouvez sélectionner un exécutable (Notepad++, VS Code, Vim...) ou passer des arguments avec {file} en option."
   },
   "workspace": {
     "welcome_title": "Prêt à se connecter",
@@ -381,7 +385,8 @@
     "discard": "Ignorer",
     "save_and_close": "Enregistrer et fermer",
     "external_opened": "\"{{name}}\" ouvert dans l'éditeur externe. Les modifications seront envoyées automatiquement à l'enregistrement.",
-    "external_synced": "Fichier \"{{name}}\" mis à jour et envoyé sur le serveur distant."
+    "external_synced": "Fichier \"{{name}}\" mis à jour et envoyé sur le serveur distant.",
+    "syntax_language": "Langage de coloration syntaxique"
   },
   "tabs": {
     "duplicate": "Dupliquer l'onglet",

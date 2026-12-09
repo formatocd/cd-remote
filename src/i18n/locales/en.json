@@ -258,7 +258,11 @@
     "known_hosts_title": "Known Hosts (SSH / SFTP)",
     "known_hosts_desc": "Trusted server host keys saved on first connection. Delete an entry to verify its key again next time you connect.",
     "known_hosts_empty": "No known host keys saved yet.",
-    "known_hosts_clear_all": "Delete all"
+    "known_hosts_clear_all": "Delete all",
+    "external_editor_title": "External Editor",
+    "external_editor_placeholder": "OS default (or e.g. notepad++, code --wait, wt vim {file})",
+    "external_editor_browse": "Browse",
+    "external_editor_hint": "Leave empty to use the system default app. You can select an executable (Notepad++, VS Code, Vim...) or pass custom arguments with optional {file}."
   },
   "workspace": {
     "welcome_title": "Ready to connect",
@@ -381,7 +385,8 @@
     "discard": "Discard",
     "save_and_close": "Save & Close",
     "external_opened": "Opened \"{{name}}\" in external editor. Changes will auto-upload on save.",
-    "external_synced": "Uploaded updated \"{{name}}\" to remote server."
+    "external_synced": "Uploaded updated \"{{name}}\" to remote server.",
+    "syntax_language": "Syntax highlighting language"
   },
   "tabs": {
     "duplicate": "Duplicate tab",

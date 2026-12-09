@@ -258,7 +258,11 @@
     "known_hosts_title": "Bekannte Hosts (SSH / SFTP)",
     "known_hosts_desc": "Vertrauenswürdige Server-Schlüssel, die bei der ersten Verbindung gespeichert wurden. Lösche einen Eintrag, um ihn beim nächsten Verbinden erneut zu prüfen.",
     "known_hosts_empty": "Noch keine bekannten Host-Schlüssel gespeichert.",
-    "known_hosts_clear_all": "Alle löschen"
+    "known_hosts_clear_all": "Alle löschen",
+    "external_editor_title": "Externer Editor",
+    "external_editor_placeholder": "Systemstandard (z. B. notepad++, code --wait, wt vim {file})",
+    "external_editor_browse": "Durchsuchen",
+    "external_editor_hint": "Leer lassen für die Standard-App des Systems. Du kannst eine ausführbare Datei wählen (Notepad++, VS Code, Vim...) oder Argumente mit optionalem {file} angeben."
   },
   "workspace": {
     "welcome_title": "Bereit zum Verbinden",
@@ -381,7 +385,8 @@
     "discard": "Verwerfen",
     "save_and_close": "Speichern & Schließen",
     "external_opened": "\"{{name}}\" im externen Editor geöffnet. Änderungen werden beim Speichern automatisch hochgeladen.",
-    "external_synced": "Aktualisierte Datei \"{{name}}\" auf den Remote-Server hochgeladen."
+    "external_synced": "Aktualisierte Datei \"{{name}}\" auf den Remote-Server hochgeladen.",
+    "syntax_language": "Sprache für Syntaxhervorhebung"
   },
   "tabs": {
     "duplicate": "Tab duplizieren",

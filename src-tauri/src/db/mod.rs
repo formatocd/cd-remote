@@ -229,6 +229,9 @@ pub fn load_app_config(conn: &Connection) -> AppResult<AppConfig> {
             cfg.terminal_cursor_color = v;
         }
     }
+    if let Some(v) = get_config_value(conn, "external_editor_command")? {
+        cfg.external_editor_command = v.trim().to_string();
+    }
     Ok(cfg)
 }
 
@@ -277,6 +280,11 @@ pub fn save_app_config(conn: &Connection, cfg: &AppConfig) -> AppResult<()> {
     set_config_value(conn, "terminal_bg_color", &cfg.terminal_bg_color)?;
     set_config_value(conn, "terminal_fg_color", &cfg.terminal_fg_color)?;
     set_config_value(conn, "terminal_cursor_color", &cfg.terminal_cursor_color)?;
+    set_config_value(
+        conn,
+        "external_editor_command",
+        cfg.external_editor_command.trim(),
+    )?;
     Ok(())
 }
 

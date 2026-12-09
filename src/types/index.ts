@@ -121,6 +121,7 @@ export interface AppConfig {
   terminal_bg_color: string;
   terminal_fg_color: string;
   terminal_cursor_color: string;
+  external_editor_command?: string;
 }
 
 export type ImportAction = "import" | "overwrite" | "skip";

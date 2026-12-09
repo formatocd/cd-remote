@@ -269,6 +269,8 @@ pub struct AppConfig {
     pub terminal_fg_color: String,
     #[serde(default = "default_terminal_cursor_color")]
     pub terminal_cursor_color: String,
+    #[serde(default)]
+    pub external_editor_command: String,
 }
 
 fn default_terminal_font_family() -> String {
@@ -314,6 +316,7 @@ impl Default for AppConfig {
             terminal_bg_color: default_terminal_bg_color(),
             terminal_fg_color: default_terminal_fg_color(),
             terminal_cursor_color: default_terminal_cursor_color(),
+            external_editor_command: String::new(),
         }
     }
 }
