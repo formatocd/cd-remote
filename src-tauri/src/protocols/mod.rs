@@ -1,6 +1,7 @@
 pub mod ftp;
 pub mod local_shell;
 pub mod sftp;
+pub mod ssh_agent;
 pub mod ssh_terminal;
 
 use async_trait::async_trait;
@@ -89,6 +90,8 @@ pub struct ResolvedAuth {
     pub password: Option<String>,
     pub private_key: Option<String>,
     pub passphrase: Option<String>,
+    pub tls_cert: Option<String>,
+    pub tls_key: Option<String>,
 }
 
 #[derive(Clone)]

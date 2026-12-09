@@ -151,6 +151,8 @@ impl AppState {
                 password: password.map(|s| s.to_string()),
                 private_key: None,
                 passphrase: None,
+                tls_cert: None,
+                tls_key: None,
             }));
         }
 
@@ -172,6 +174,8 @@ impl AppState {
                 password: payload.password.clone(),
                 private_key: payload.private_key.clone(),
                 passphrase: payload.passphrase.clone(),
+                tls_cert: payload.tls_cert.clone(),
+                tls_key: payload.tls_key.clone(),
             }));
         }
 

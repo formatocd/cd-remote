@@ -214,10 +214,19 @@ impl SftpClient {
                 }
             }
             AuthType::SshAgent => {
-                logger.error("System SSH agent authentication is not yet available on this platform");
-                return Err(AppError::AuthFailed(
-                    "SSH Agent authentication requires an active agent; please use SSH Key or Password for now.".into(),
+                logger.info(format!(
+                    "Authenticating user '{}' via system SSH agent...",
+                    auth.username
                 ));
+                crate::protocols::ssh_agent::authenticate_with_ssh_agent(
+                    &mut handle,
+                    &auth.username,
+                )
+                .await
+                .map_err(|e| {
+                    logger.error(format!("SSH agent auth error: {e}"));
+                    e
+                })?;
             }
             AuthType::TlsCert => {
                 return Err(AppError::Validation(

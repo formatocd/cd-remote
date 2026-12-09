@@ -122,6 +122,8 @@ pub struct CredentialInput {
     pub password: Option<String>,
     pub private_key: Option<String>,
     pub passphrase: Option<String>,
+    pub tls_cert: Option<String>,
+    pub tls_key: Option<String>,
     pub keep_existing_secret: Option<bool>,
     pub clone_from_credential_id: Option<String>,
     pub reusable: Option<bool>,
@@ -136,6 +138,8 @@ impl std::fmt::Debug for CredentialInput {
             .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
             .field("private_key", &self.private_key.as_ref().map(|_| "[REDACTED]"))
             .field("passphrase", &self.passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field("tls_cert", &self.tls_cert.as_ref().map(|_| "[PRESENT]"))
+            .field("tls_key", &self.tls_key.as_ref().map(|_| "[REDACTED]"))
             .field("reusable", &self.reusable)
             .finish()
     }

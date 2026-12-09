@@ -27,6 +27,8 @@ export interface CredentialInput {
   password?: string;
   private_key?: string;
   passphrase?: string;
+  tls_cert?: string;
+  tls_key?: string;
   keep_existing_secret?: boolean;
   clone_from_credential_id?: string;
   reusable?: boolean;

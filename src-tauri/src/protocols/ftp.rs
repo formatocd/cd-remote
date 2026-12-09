@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
 use std::io::SeekFrom;
 use std::path::Path;
@@ -12,7 +13,7 @@ use suppaftp::{FtpError, Status};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::error::{AppError, AppResult};
-use crate::models::{FileEntry, Protocol};
+use crate::models::{AuthType, FileEntry, Protocol};
 use crate::protocols::{
     is_safe_remote_entry_name, join_remote_path, sort_entries, validate_deletable_remote_path,
     ExistingFileInfo, FileTransferClient, LogEmitter, ResolvedAuth, TransferControl,
@@ -80,25 +81,74 @@ impl ServerCertVerifier for DangerousServerCertVerifier {
     }
 }
 
-fn build_tls_connector(accept_invalid_certs: bool) -> AppResult<AsyncRustlsConnector> {
+fn parse_client_tls_identity(
+    cert_pem: &str,
+    key_pem: &str,
+) -> AppResult<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
+    if cert_pem.trim().is_empty() {
+        return Err(AppError::Validation(
+            "TLS client certificate PEM is required".into(),
+        ));
+    }
+    if key_pem.trim().is_empty() {
+        return Err(AppError::Validation(
+            "TLS client private key PEM is required".into(),
+        ));
+    }
+    let certs: Vec<CertificateDer<'static>> =
+        CertificateDer::pem_slice_iter(cert_pem.as_bytes())
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| {
+                AppError::Validation(format!("Invalid TLS client certificate PEM: {e}"))
+            })?;
+    if certs.is_empty() {
+        return Err(AppError::Validation(
+            "TLS client certificate PEM contains no certificates".into(),
+        ));
+    }
+    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).map_err(|e| {
+        AppError::Validation(format!("Invalid TLS client private key PEM: {e}"))
+    })?;
+    Ok((certs, key))
+}
+
+fn build_tls_connector(
+    accept_invalid_certs: bool,
+    client_identity: Option<(&str, &str)>,
+) -> AppResult<AsyncRustlsConnector> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let parsed_identity = match client_identity {
+        Some((cert_pem, key_pem)) => Some(parse_client_tls_identity(cert_pem, key_pem)?),
+        None => None,
+    };
+
     let config = if accept_invalid_certs {
         let verifier = Arc::new(DangerousServerCertVerifier {
             provider: Arc::clone(&provider),
         });
-        ClientConfig::builder_with_provider(provider)
+        let builder = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|e| AppError::Protocol(format!("TLS config error: {e}")))?
             .dangerous()
-            .with_custom_certificate_verifier(verifier)
-            .with_no_client_auth()
+            .with_custom_certificate_verifier(verifier);
+        match parsed_identity {
+            Some((certs, key)) => builder
+                .with_client_auth_cert(certs, key)
+                .map_err(|e| AppError::Validation(format!("Invalid mTLS client certificate/key: {e}")))?,
+            None => builder.with_no_client_auth(),
+        }
     } else {
         let root_store = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        ClientConfig::builder_with_provider(provider)
+        let builder = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|e| AppError::Protocol(format!("TLS config error: {e}")))?
-            .with_root_certificates(root_store)
-            .with_no_client_auth()
+            .with_root_certificates(root_store);
+        match parsed_identity {
+            Some((certs, key)) => builder
+                .with_client_auth_cert(certs, key)
+                .map_err(|e| AppError::Validation(format!("Invalid mTLS client certificate/key: {e}")))?,
+            None => builder.with_no_client_auth(),
+        }
     };
     Ok(AsyncRustlsConnector::from(
         tokio_rustls::TlsConnector::from(Arc::new(config)),
@@ -123,6 +173,25 @@ impl FtpClient {
         let addr = format!("{host}:{port}");
         logger.info(format!("Connecting to {addr} ({})...", protocol.as_str()));
         let connect_timeout = std::time::Duration::from_secs(30);
+
+        let client_tls_identity = if auth.auth_type == AuthType::TlsCert {
+            if protocol == Protocol::Ftp {
+                return Err(AppError::Validation(
+                    "TLS client certificate authentication requires FTPS (Explicit or Implicit)"
+                        .into(),
+                ));
+            }
+            let cert = auth.tls_cert.as_deref().ok_or_else(|| {
+                AppError::AuthFailed("No TLS client certificate configured".into())
+            })?;
+            let key = auth.tls_key.as_deref().ok_or_else(|| {
+                AppError::AuthFailed("No TLS client private key configured".into())
+            })?;
+            logger.info("Using mTLS client certificate for FTPS handshake");
+            Some((cert, key))
+        } else {
+            None
+        };
 
         let mut stream = match protocol {
             Protocol::Ftp => tokio::time::timeout(
@@ -156,7 +225,7 @@ impl FtpClient {
                     logger.info("TLS certificate verification disabled for this session");
                 }
                 logger.command("AUTH TLS");
-                let connector = build_tls_connector(accept_invalid_certs)?;
+                let connector = build_tls_connector(accept_invalid_certs, client_tls_identity)?;
                 tokio::time::timeout(connect_timeout, plain.into_secure(connector, host))
                     .await
                     .map_err(|_| {
@@ -172,7 +241,7 @@ impl FtpClient {
                 if accept_invalid_certs {
                     logger.info("TLS certificate verification disabled for this session");
                 }
-                let connector = build_tls_connector(accept_invalid_certs)?;
+                let connector = build_tls_connector(accept_invalid_certs, client_tls_identity)?;
                 tokio::time::timeout(
                     connect_timeout,
                     AsyncRustlsFtpStream::connect_secure_implicit(&addr, connector, host),
@@ -848,5 +917,14 @@ mod tests {
         assert!(validate_ftp_arg("foo\r\nDELE secret.txt").is_err());
         assert!(validate_ftp_arg("foo\nbar").is_err());
         assert!(validate_ftp_arg("foo\0bar").is_err());
+    }
+
+    #[test]
+    fn parse_client_tls_identity_rejects_empty_and_malformed_pem() {
+        assert!(parse_client_tls_identity("", "key").is_err());
+        assert!(parse_client_tls_identity("cert", "").is_err());
+        assert!(parse_client_tls_identity("not a pem", "also not a pem").is_err());
+        let cert_only = "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n";
+        assert!(parse_client_tls_identity(cert_only, "not a key").is_err());
     }
 }

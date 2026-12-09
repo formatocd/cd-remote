@@ -17,6 +17,8 @@ fn row_to_summary(row: &CredentialRow, key: &crypto::MasterKey) -> CredentialSum
         .map(|p| {
             p.password.as_deref().is_some_and(|s| !s.is_empty())
                 || p.private_key.as_deref().is_some_and(|s| !s.is_empty())
+                || (p.tls_cert.as_deref().is_some_and(|s| !s.trim().is_empty())
+                    && p.tls_key.as_deref().is_some_and(|s| !s.trim().is_empty()))
                 || row.auth_type == AuthType::SshAgent
         })
         .unwrap_or(false);
@@ -50,8 +52,8 @@ fn encrypt_secret_payload(
         password: input.password.clone().filter(|s| !s.is_empty()),
         private_key: input.private_key.clone().filter(|s| !s.is_empty()),
         passphrase: input.passphrase.clone().filter(|s| !s.is_empty()),
-        tls_cert: None,
-        tls_key: None,
+        tls_cert: input.tls_cert.clone().filter(|s| !s.trim().is_empty()),
+        tls_key: input.tls_key.clone().filter(|s| !s.trim().is_empty()),
     };
     let has_passphrase = payload.passphrase.is_some();
     let serialized = serde_json::to_vec(&payload)?;
