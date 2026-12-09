@@ -1,7 +1,7 @@
 window.CD_MANUAL_LANGS = window.CD_MANUAL_LANGS || {};
 window.CD_MANUAL_LANGS.es = {
   pageTitle: "CD Remote — Manual de Usuario Completo",
-  badge: "Manual v1.4",
+  badge: "Manual v1.5",
   tocTitle: "Índice de contenidos",
   heroEyebrow: "Guía completa de usuario",
   heroTitle: "Manual de Uso de CD Remote",

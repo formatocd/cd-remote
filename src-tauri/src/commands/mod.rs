@@ -1,5 +1,6 @@
 pub mod config;
 pub mod credentials;
+pub mod editor;
 pub mod local_fs;
 pub mod portability;
 pub mod remote;
@@ -7,3 +8,4 @@ pub mod security;
 pub mod sessions;
 pub mod ssh;
 pub mod transfer;
+pub mod vault;

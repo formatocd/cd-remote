@@ -13,10 +13,7 @@ use crate::state::AppState;
 #[tauri::command]
 pub fn list_folders(state: State<'_, AppState>) -> AppResult<Vec<Folder>> {
     let _ = state.get_master_key()?;
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     db::list_folders(&conn)
 }
 
@@ -34,10 +31,7 @@ pub fn create_folder(state: State<'_, AppState>, input: FolderInput) -> AppResul
         sort_order: input.sort_order.unwrap_or(0),
         icon_color: input.icon_color,
     };
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     db::insert_folder(&conn, &folder)?;
     Ok(folder)
 }
@@ -113,10 +107,7 @@ pub fn delete_folder(
     delete_children: Option<bool>,
 ) -> AppResult<()> {
     let _ = state.get_master_key()?;
-    let mut conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let mut conn = state.db_lock()?;
     db::delete_folder(&mut conn, &id, delete_children.unwrap_or(false))
 }
 
@@ -125,10 +116,7 @@ pub fn delete_folder(
 #[tauri::command]
 pub fn list_sessions(state: State<'_, AppState>) -> AppResult<Vec<Session>> {
     let _ = state.get_master_key()?;
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     db::list_sessions(&conn)
 }
 
@@ -160,10 +148,7 @@ pub fn create_session(state: State<'_, AppState>, input: SessionInput) -> AppRes
         last_opened_at: None,
     };
 
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     db::insert_session(&conn, &session)?;
     Ok(session)
 }
@@ -183,13 +168,8 @@ pub fn update_session(
         ));
     }
 
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
-    let existing_last_opened = db::list_sessions(&conn)?
-        .into_iter()
-        .find(|s| s.id == id)
+    let conn = state.db_lock()?;
+    let existing_last_opened = db::get_session(&conn, &id)?
         .and_then(|s| s.last_opened_at);
 
     let session = Session {
@@ -216,10 +196,7 @@ pub fn update_session(
 #[tauri::command]
 pub fn delete_session(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let _ = state.get_master_key()?;
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     db::delete_session(&conn, &id)
 }
 
@@ -227,10 +204,7 @@ pub fn delete_session(state: State<'_, AppState>, id: String) -> AppResult<()> {
 pub fn mark_session_opened(state: State<'_, AppState>, id: String) -> AppResult<String> {
     let _ = state.get_master_key()?;
     let now = Utc::now().to_rfc3339();
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
     db::touch_session_last_opened(&conn, &id, &now)?;
     Ok(now)
 }

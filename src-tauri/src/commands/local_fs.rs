@@ -140,23 +140,33 @@ pub fn local_mkdir(state: State<'_, AppState>, path: String) -> AppResult<()> {
     if trimmed.is_empty() {
         return Err(AppError::Validation("Path cannot be empty".into()));
     }
+    if state.is_protected_vault_path(Path::new(trimmed)) {
+        return Err(AppError::Validation(
+            "Refusing to create directory inside application vault directory".into(),
+        ));
+    }
     fs::create_dir_all(trimmed)?;
     Ok(())
 }
 
-fn is_inside_app_data(app_data_dir: &Path, target: &Path) -> bool {
-    let Ok(canon_app) = fs::canonicalize(app_data_dir) else {
-        return false;
-    };
-    if let Ok(canon_target) = fs::canonicalize(target) {
-        return canon_target.starts_with(&canon_app);
+#[tauri::command]
+pub fn local_create_file(state: State<'_, AppState>, path: String) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Path cannot be empty".into()));
     }
-    if let Some(parent) = target.parent() {
-        if let Ok(canon_parent) = fs::canonicalize(parent) {
-            return canon_parent.starts_with(&canon_app);
-        }
+    let target = Path::new(trimmed);
+    if state.is_protected_vault_path(target) {
+        return Err(AppError::Validation(
+            "Refusing to create files inside application vault directory".into(),
+        ));
     }
-    false
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -165,8 +175,8 @@ pub fn local_rename(state: State<'_, AppState>, from: String, to: String) -> App
     if from.trim().is_empty() || to.trim().is_empty() {
         return Err(AppError::Validation("Rename paths cannot be empty".into()));
     }
-    if is_inside_app_data(&state.app_data_dir, Path::new(&from))
-        || is_inside_app_data(&state.app_data_dir, Path::new(&to))
+    if state.is_protected_vault_path(Path::new(&from))
+        || state.is_protected_vault_path(Path::new(&to))
     {
         return Err(AppError::Validation(
             "Refusing to modify files inside application vault directory".into(),
@@ -232,7 +242,9 @@ fn validate_deletable_path(path: &str) -> AppResult<&Path> {
 pub fn local_delete(state: State<'_, AppState>, path: String, is_dir: bool) -> AppResult<()> {
     let _ = state.get_master_key()?;
     let target = validate_deletable_path(&path)?;
-    if is_inside_app_data(&state.app_data_dir, target) {
+    if state.is_protected_vault_path(target)
+        || (is_dir && state.is_ancestor_of_protected_vault(target))
+    {
         return Err(AppError::Validation(
             "Refusing to delete files inside application vault directory".into(),
         ));

@@ -4,6 +4,24 @@ export interface SecurityStatus {
   initialized: boolean;
   mode: SecurityMode | null;
   unlocked: boolean;
+  vault_missing?: boolean;
+}
+
+export interface RecentVaultEntry {
+  path: string;
+  name: string;
+  exists: boolean;
+  is_default: boolean;
+}
+
+export interface VaultInfo {
+  active_path: string;
+  name: string;
+  is_default: boolean;
+  is_external: boolean;
+  missing: boolean;
+  default_path: string;
+  recent_vaults: RecentVaultEntry[];
 }
 
 export type AuthType = "password" | "ssh_key" | "ssh_agent" | "tls_cert";
@@ -27,6 +45,8 @@ export interface CredentialInput {
   password?: string;
   private_key?: string;
   passphrase?: string;
+  tls_cert?: string;
+  tls_key?: string;
   keep_existing_secret?: boolean;
   clone_from_credential_id?: string;
   reusable?: boolean;
@@ -119,6 +139,7 @@ export interface AppConfig {
   terminal_bg_color: string;
   terminal_fg_color: string;
   terminal_cursor_color: string;
+  external_editor_command?: string;
 }
 
 export type ImportAction = "import" | "overwrite" | "skip";
@@ -198,7 +219,13 @@ export interface ExportSummary {
   sessions_count: number;
 }
 
-export type ExternalImportSource = "mobaxterm" | "rdm";
+export type ExternalImportSource =
+  | "mobaxterm"
+  | "rdm"
+  | "filezilla"
+  | "winscp"
+  | "openssh"
+  | "putty";
 
 export interface ExternalImportFolder {
   id: string;
@@ -436,6 +463,21 @@ export interface SshDataEvent {
 export interface SshClosedEvent {
   tab_id: string;
   reason: string;
+}
+
+export interface ExternalEditSessionInfo {
+  edit_id: string;
+  tab_id: string;
+  remote_path: string;
+  local_temp_path: string;
+}
+
+export interface ExternalEditSyncedEvent {
+  edit_id: string;
+  tab_id: string;
+  remote_path: string;
+  ok: boolean;
+  error: string | null;
 }
 
 export interface LocalShellOption {

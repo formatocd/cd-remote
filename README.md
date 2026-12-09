@@ -50,7 +50,14 @@ Built with **Rust**, **Tauri v2**, **React**, **TypeScript**, and **TailwindCSS*
 
 Pre-built installers for **Windows**, **macOS**, and **Linux** are available on the [GitHub Releases](https://github.com/formatocd/cd-remote/releases) page.
 
-> **Installation note:** Pre-built binaries are not yet signed with a commercial code-signing certificate. On Windows, click **More info → Run anyway** on the SmartScreen prompt; on macOS, remove the quarantine attribute with `xattr -cr "/Applications/CD Remote.app"` or allow it in **System Settings → Privacy & Security**.
+### macOS (Homebrew)
+
+```bash
+brew tap formatocd/tap
+brew install --cask --no-quarantine cd-remote
+```
+
+> **Installation note:** Pre-built binaries are not yet signed with a commercial code-signing certificate. On Windows, click **More info → Run anyway** on the SmartScreen prompt; on macOS, installing via Homebrew with `--no-quarantine` avoids the Gatekeeper warning (for manual `.dmg` installs, run `xattr -cr "/Applications/CD Remote.app"` or allow it in **System Settings → Privacy & Security**).
 
 ---
 

@@ -1,6 +1,7 @@
 pub mod ftp;
 pub mod local_shell;
 pub mod sftp;
+pub mod ssh_agent;
 pub mod ssh_terminal;
 
 use async_trait::async_trait;
@@ -89,6 +90,8 @@ pub struct ResolvedAuth {
     pub password: Option<String>,
     pub private_key: Option<String>,
     pub passphrase: Option<String>,
+    pub tls_cert: Option<String>,
+    pub tls_key: Option<String>,
 }
 
 #[derive(Clone)]
@@ -129,14 +132,46 @@ impl LogEmitter {
     }
 }
 
+pub const MAX_RECURSIVE_DELETE_DEPTH: usize = 32;
+
+/// Validates that a remote path is safe to delete recursively (not empty, not root `/`,
+/// no `.` or `..` traversal segments, and no CR/LF/NUL control characters).
+pub fn validate_deletable_remote_path(path: &str) -> AppResult<()> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err(crate::error::AppError::Validation(
+            "Remote path cannot be empty".into(),
+        ));
+    }
+    if trimmed.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0) {
+        return Err(crate::error::AppError::Validation(
+            "Remote path contains forbidden control characters".into(),
+        ));
+    }
+    let normalized = trimmed.trim_end_matches('/');
+    if normalized.is_empty() {
+        return Err(crate::error::AppError::Validation(
+            "Refusing to delete remote root directory '/'".into(),
+        ));
+    }
+    if normalized.split('/').any(|seg| seg == "." || seg == "..") {
+        return Err(crate::error::AppError::Validation(
+            "Refusing to delete remote path containing relative segments ('.' or '..')".into(),
+        ));
+    }
+    Ok(())
+}
+
 #[async_trait]
 pub trait FileTransferClient: Send + Sync {
     async fn pwd(&mut self) -> AppResult<String>;
     async fn list_dir(&mut self, path: &str) -> AppResult<Vec<FileEntry>>;
     async fn mkdir(&mut self, path: &str) -> AppResult<()>;
+    async fn create_file(&mut self, path: &str) -> AppResult<()>;
     async fn rename(&mut self, from: &str, to: &str) -> AppResult<()>;
     async fn delete_file(&mut self, path: &str) -> AppResult<()>;
     async fn delete_dir(&mut self, path: &str) -> AppResult<()>;
+    async fn delete_dir_recursive(&mut self, path: &str) -> AppResult<()>;
     async fn chmod(&mut self, path: &str, mode: u32) -> AppResult<()>;
     async fn stat(&mut self, path: &str) -> AppResult<FileEntry>;
     async fn exists_info(&mut self, path: &str) -> AppResult<Option<ExistingFileInfo>>;
@@ -371,5 +406,18 @@ mod tests {
             ),
             HostKeyDecision::TrustedNew
         ));
+    }
+
+    #[test]
+    fn validate_deletable_remote_path_blocks_root_and_traversal() {
+        for bad in ["", "  ", "/", "///", ".", "..", "/var/..", "/a/./b", "/tmp/a\nb", "/tmp/a\0b"]
+        {
+            assert!(
+                validate_deletable_remote_path(bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
+        }
+        assert!(validate_deletable_remote_path("/var/www/old-release").is_ok());
+        assert!(validate_deletable_remote_path("/home/user/temp/").is_ok());
     }
 }

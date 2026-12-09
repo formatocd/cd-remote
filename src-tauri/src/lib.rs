@@ -65,19 +65,45 @@ pub fn run() {
             #[cfg(not(debug_assertions))]
             let app_data_dir = base_data_dir;
 
-            let db_path = app_data_dir.join("cd-remote.db");
+            let default_db_path = commands::vault::default_vault_path(&app_data_dir);
             #[cfg(not(debug_assertions))]
-            migrate_legacy_data_if_needed(&app_data_dir, &db_path);
+            migrate_legacy_data_if_needed(&app_data_dir, &default_db_path);
+
+            let active_vault_path = commands::vault::resolve_startup_vault_path(&app_data_dir);
+            let is_default = commands::vault::is_same_path(&active_vault_path, &default_db_path);
 
             #[cfg(debug_assertions)]
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title("CD Remote [DEV]");
             }
 
-            let conn = db::init_db(&db_path)?;
-            let initial_config = db::load_app_config(&conn).unwrap_or_default();
+            let (conn, vault_missing) = if !is_default && !active_vault_path.is_file() {
+                let mem = rusqlite::Connection::open_in_memory()?;
+                (mem, true)
+            } else {
+                let c = db::init_db(&active_vault_path)?;
+                let mut vcfg = commands::vault::load_vault_config(&app_data_dir);
+                if vcfg.active_vault_path.is_none() {
+                    vcfg.active_vault_path = Some(active_vault_path.to_string_lossy().to_string());
+                }
+                commands::vault::record_recent_vault(&mut vcfg, &active_vault_path);
+                let _ = commands::vault::save_vault_config(&app_data_dir, &vcfg);
+                (c, false)
+            };
 
-            app.manage(AppState::new(conn, app_data_dir, &initial_config));
+            let initial_config = if vault_missing {
+                models::AppConfig::default()
+            } else {
+                db::load_app_config(&conn).unwrap_or_default()
+            };
+
+            app.manage(AppState::new(
+                conn,
+                app_data_dir,
+                active_vault_path,
+                vault_missing,
+                &initial_config,
+            ));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -93,6 +119,12 @@ pub fn run() {
             commands::security::unlock_vault,
             commands::security::lock_vault,
             commands::security::change_security_mode,
+            commands::vault::get_vault_info,
+            commands::vault::create_vault,
+            commands::vault::open_vault,
+            commands::vault::move_vault,
+            commands::vault::use_default_vault,
+            commands::vault::remove_recent_vault,
             commands::credentials::list_credentials,
             commands::credentials::create_credential,
             commands::credentials::update_credential,
@@ -122,6 +154,7 @@ pub fn run() {
             commands::local_fs::local_list_roots,
             commands::local_fs::local_list_dir,
             commands::local_fs::local_mkdir,
+            commands::local_fs::local_create_file,
             commands::local_fs::local_rename,
             commands::local_fs::local_delete,
             commands::local_fs::local_stat,
@@ -130,6 +163,7 @@ pub fn run() {
             commands::remote::remote_pwd,
             commands::remote::remote_list_dir,
             commands::remote::remote_mkdir,
+            commands::remote::remote_create_file,
             commands::remote::remote_rename,
             commands::remote::remote_delete,
             commands::remote::remote_chmod,
@@ -137,6 +171,9 @@ pub fn run() {
             commands::remote::send_raw_command,
             commands::remote::list_known_hosts,
             commands::remote::delete_known_host,
+            commands::editor::remote_read_text_file,
+            commands::editor::remote_write_text_file,
+            commands::editor::remote_open_external,
             commands::transfer::enqueue_transfers,
             commands::transfer::list_transfers,
             commands::transfer::pause_transfer,

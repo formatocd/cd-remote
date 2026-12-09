@@ -30,6 +30,27 @@ pub struct SecurityStatus {
     pub initialized: bool,
     pub mode: Option<SecurityMode>,
     pub unlocked: bool,
+    #[serde(default)]
+    pub vault_missing: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecentVaultEntry {
+    pub path: String,
+    pub name: String,
+    pub exists: bool,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultInfo {
+    pub active_path: String,
+    pub name: String,
+    pub is_default: bool,
+    pub is_external: bool,
+    pub missing: bool,
+    pub default_path: String,
+    pub recent_vaults: Vec<RecentVaultEntry>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +143,8 @@ pub struct CredentialInput {
     pub password: Option<String>,
     pub private_key: Option<String>,
     pub passphrase: Option<String>,
+    pub tls_cert: Option<String>,
+    pub tls_key: Option<String>,
     pub keep_existing_secret: Option<bool>,
     pub clone_from_credential_id: Option<String>,
     pub reusable: Option<bool>,
@@ -136,6 +159,8 @@ impl std::fmt::Debug for CredentialInput {
             .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
             .field("private_key", &self.private_key.as_ref().map(|_| "[REDACTED]"))
             .field("passphrase", &self.passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field("tls_cert", &self.tls_cert.as_ref().map(|_| "[PRESENT]"))
+            .field("tls_key", &self.tls_key.as_ref().map(|_| "[REDACTED]"))
             .field("reusable", &self.reusable)
             .finish()
     }
@@ -265,6 +290,8 @@ pub struct AppConfig {
     pub terminal_fg_color: String,
     #[serde(default = "default_terminal_cursor_color")]
     pub terminal_cursor_color: String,
+    #[serde(default)]
+    pub external_editor_command: String,
 }
 
 fn default_terminal_font_family() -> String {
@@ -310,6 +337,7 @@ impl Default for AppConfig {
             terminal_bg_color: default_terminal_bg_color(),
             terminal_fg_color: default_terminal_fg_color(),
             terminal_cursor_color: default_terminal_cursor_color(),
+            external_editor_command: String::new(),
         }
     }
 }
@@ -468,13 +496,17 @@ pub struct ExportSummary {
     pub sessions_count: usize,
 }
 
-// --- External Importers (MobaXterm, Devolutions RDM) ---
+// --- External Importers (MobaXterm, Devolutions RDM, FileZilla, WinSCP, OpenSSH, PuTTY) ---
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalImportSource {
     Mobaxterm,
     Rdm,
+    Filezilla,
+    Winscp,
+    Openssh,
+    Putty,
 }
 
 impl ExternalImportSource {
@@ -482,6 +514,10 @@ impl ExternalImportSource {
         match self {
             ExternalImportSource::Mobaxterm => "MobaXterm_Import",
             ExternalImportSource::Rdm => "RDM_Import",
+            ExternalImportSource::Filezilla => "FileZilla_Import",
+            ExternalImportSource::Winscp => "WinSCP_Import",
+            ExternalImportSource::Openssh => "OpenSSH_Import",
+            ExternalImportSource::Putty => "PuTTY_Import",
         }
     }
 }

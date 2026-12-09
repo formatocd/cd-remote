@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-09
+
+### Added
+- **Multi-Vault & Configurable Vault Location (`.cdrv`):** Create new vaults anywhere on disk, open existing `.cdrv`/`.db` vaults, move the active vault cleanly (with optional removal of the previous file), switch between recent vaults from Settings or the Unlock screen, and recover gracefully when a configured external vault is missing on startup. Mode B (Transparent) keys are now isolated per vault inside `app_data_dir/keys/<vault_id>.key` with seamless legacy `vault.key` fallback.
+- **4-Step First-Launch Setup Wizard:** Guided onboarding split into Language, Vault location & security mode, Master Password (Mode A only), and Appearance & Terminal preferences (live theme, copy-on-select, terminal presets, font family/size, and live preview).
+- **Remote File Editing (Dual Mode):** Built-in lightweight syntax-highlighted editor (CodeMirror 6) with `Ctrl+S` direct save, plus *Open in External Editor* with automatic change detection and upload on save.
+- **Recursive Remote Delete & Explorer Productivity:** Safe recursive directory deletion for SFTP and FTP/FTPS (depth and entry caps, root/child symlink protection, explicit confirmation), create empty file (local and remote), copy path, back/forward directory history, and instant file table filter (`Ctrl+F`).
+- **SSH Agent & FTPS Client Certificates (mTLS):** Native OS SSH Agent authentication (`SSH_AUTH_SOCK`, Windows OpenSSH Named Pipe / Pageant) for SSH and SFTP, plus encrypted client TLS certificate/key support (`AuthType::TlsCert`) for FTPS.
+- **Terminal Search & Command Palette:** In-terminal search bar (`@xterm/addon-search`, `Ctrl+Shift+F`) and keyboard-first Command Palette (`Ctrl+K`) for switching tabs, launching saved sessions, and running quick actions.
+- **Expanded External Importers:** Added auto-detected parsers for **FileZilla** (`sitemanager.xml`), **WinSCP** (`.ini`), **OpenSSH** (`~/.ssh/config`), and **PuTTY** (`.reg`), alongside MobaXterm and Devolutions RDM.
+- **Password Strength Indicator:** Visual strength meter when setting Master Passwords and encrypted backup passwords.
+
+### Security & Reliability
+- **Single-File SQLite Journal Mode (`DELETE`):** Migrated vaults from WAL to atomic single-file `DELETE` mode (with automatic `wal_checkpoint(TRUNCATE)`) to prevent corruption in cloud-synced folders (OneDrive/Dropbox/Syncthing) and removable drives.
+- **External Editor Hardening:** Replaced Windows `cmd /C start` with direct `notepad.exe` and macOS `open` with `open -t` to prevent accidental execution of downloaded remote scripts/executables; stored `external_editor_command` locally per device (`vault_config.json`) instead of inside portable vaults; moved temp edit directory to user cache with `0o700`/`0o600` upfront permissions and symlink guards in the file watcher.
+- **Vault & Path Protection Hardening:** Extended `is_protected_vault_path` to cover active external vaults, nested non-existent paths, recursive deletion of parent directories, and transfer download targets; enforced unlocked-vault check on `update_app_config` (post-init) and `remove_recent_vault`; required `verification_hash` in Transparent mode; rejected UNC custom shell paths; added `MAX_BACKUP_FILE_BYTES` and moved Argon2id outside SQLite locks in `setup_from_json`; prevented UTF-8 byte-index panic in PuTTY importer; wrapped serialized secrets in `Zeroizing`; and omitted `PASS`/`ACCT`/`ADAT` from FTP console arrow-up history.
+
 ## [1.4.0] - 2026-12-05
 
 ### Added
@@ -109,7 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asynchronous Transfer Queue:** Recursive uploads/downloads with real-time progress, speed, ETA, byte-level pause/resume, bandwidth limits, conflict resolution modal, and bidirectional + OS drag-and-drop transfers.
 - **Themes & Localization:** Light, Dark, and System themes with English and Spanish UI translations.
 
-[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/formatocd/cd-remote/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/formatocd/cd-remote/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/formatocd/cd-remote/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/formatocd/cd-remote/compare/v1.1.1...v1.2.0

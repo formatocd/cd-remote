@@ -13,6 +13,7 @@ import {
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { ExternalImportPreviewView } from "./ExternalImportPreview";
+import { PasswordStrengthMeter } from "./PasswordStrengthMeter";
 import {
   extractErrorMessage,
   type BackendError,
@@ -136,8 +137,12 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
         filters: [
           {
             name: "Supported Imports",
-            extensions: ["json", "mxtsessions", "rdm"],
+            extensions: ["json", "xml", "ini", "reg", "mxtsessions", "rdm"],
           },
+          { name: "All Files (OpenSSH config, etc.)", extensions: ["*"] },
+          { name: "FileZilla (sitemanager.xml)", extensions: ["xml"] },
+          { name: "WinSCP (.ini)", extensions: ["ini"] },
+          { name: "PuTTY (.reg)", extensions: ["reg"] },
           { name: "JSON (CD Remote / RDM)", extensions: ["json"] },
           { name: "MobaXterm", extensions: ["mxtsessions"] },
           { name: "Devolutions RDM", extensions: ["rdm"] },
@@ -307,6 +312,7 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
                         placeholder={t("portability.export_password_placeholder")}
                         className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
+                      <PasswordStrengthMeter password={exportPassword} />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">

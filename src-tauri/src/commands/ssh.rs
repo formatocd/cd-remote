@@ -223,16 +223,10 @@ pub async fn ssh_start_log(
             return Err(AppError::Validation("Refusing to write log to a symbolic link".into()));
         }
     }
-    if let Ok(canon_data_dir) = std::fs::canonicalize(&state.app_data_dir) {
-        let check_dir = target
-            .parent()
-            .and_then(|p| std::fs::canonicalize(p).ok())
-            .unwrap_or_else(|| target.to_path_buf());
-        if check_dir.starts_with(&canon_data_dir) {
-            return Err(AppError::Validation(
-                "Refusing to write log inside application data directory".into(),
-            ));
-        }
+    if state.is_protected_vault_path(target) {
+        return Err(AppError::Validation(
+            "Refusing to write log inside application vault or data directory".into(),
+        ));
     }
 
     let mut opts = tokio::fs::OpenOptions::new();

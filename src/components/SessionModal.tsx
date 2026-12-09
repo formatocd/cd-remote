@@ -143,6 +143,8 @@ export function SessionModal({
   );
   const [manualPrivateKey, setManualPrivateKey] = useState("");
   const [manualPassphrase, setManualPassphrase] = useState("");
+  const [manualTlsCert, setManualTlsCert] = useState("");
+  const [manualTlsKey, setManualTlsKey] = useState("");
   const [promoting, setPromoting] = useState(false);
   const [promotedNotice, setPromotedNotice] = useState<string | null>(null);
 
@@ -164,6 +166,13 @@ export function SessionModal({
     if (port === oldDefault) {
       setPort(defaultPortForProtocol(next));
     }
+    const nextSupportsSsh = next === "ssh" || next === "sftp";
+    const nextSupportsTls = next === "ftps_explicit" || next === "ftps_implicit";
+    if ((manualAuthType === "ssh_key" || manualAuthType === "ssh_agent") && !nextSupportsSsh) {
+      setManualAuthType("password");
+    } else if (manualAuthType === "tls_cert" && !nextSupportsTls) {
+      setManualAuthType("password");
+    }
   };
 
   const handleBrowseLocal = async () => {
@@ -177,17 +186,18 @@ export function SessionModal({
     }
   };
 
-  const handleLoadKeyFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setManualPrivateKey(reader.result);
-      }
+  const handleLoadTextFile =
+    (setter: (val: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setter(reader.result);
+        }
+      };
+      reader.readAsText(file);
     };
-    reader.readAsText(file);
-  };
 
   const handlePromoteToReusable = async () => {
     setError(null);
@@ -204,18 +214,22 @@ export function SessionModal({
         !!sourcePrivateCred &&
         sourcePrivateCred.auth_type === manualAuthType &&
         ((manualAuthType === "password" && rememberPassword && !manualPassword) ||
-          (manualAuthType === "ssh_key" && !manualPrivateKey && !manualPassphrase));
+          (manualAuthType === "ssh_key" && !manualPrivateKey && !manualPassphrase) ||
+          (manualAuthType === "tls_cert" && !manualTlsCert && !manualTlsKey && !manualPassword));
 
       const credPayload = {
         name: alias,
         username: manualUsername.trim(),
         auth_type: manualAuthType,
         password:
-          manualAuthType === "password" && rememberPassword
+          (manualAuthType === "password" && rememberPassword) ||
+          manualAuthType === "tls_cert"
             ? manualPassword
             : undefined,
         private_key: manualAuthType === "ssh_key" ? manualPrivateKey : undefined,
         passphrase: manualAuthType === "ssh_key" ? manualPassphrase : undefined,
+        tls_cert: manualAuthType === "tls_cert" ? manualTlsCert : undefined,
+        tls_key: manualAuthType === "tls_cert" ? manualTlsKey : undefined,
         keep_existing_secret: keepExisting,
         clone_from_credential_id:
           duplicatingPrivateCred && keepExisting ? duplicatingPrivateCred.id : undefined,
@@ -294,18 +308,25 @@ export function SessionModal({
               !manualPassword) ||
               (manualAuthType === "ssh_key" &&
                 !manualPrivateKey &&
-                !manualPassphrase));
+                !manualPassphrase) ||
+              (manualAuthType === "tls_cert" &&
+                !manualTlsCert &&
+                !manualTlsKey &&
+                !manualPassword));
 
           const credPayload = {
             name: `[session] ${name.trim() || resolvedHost}`,
             username: manualUsername.trim(),
             auth_type: manualAuthType,
             password:
-              manualAuthType === "password" && rememberPassword
+              (manualAuthType === "password" && rememberPassword) ||
+              manualAuthType === "tls_cert"
                 ? manualPassword
                 : undefined,
             private_key: manualAuthType === "ssh_key" ? manualPrivateKey : undefined,
             passphrase: manualAuthType === "ssh_key" ? manualPassphrase : undefined,
+            tls_cert: manualAuthType === "tls_cert" ? manualTlsCert : undefined,
+            tls_key: manualAuthType === "tls_cert" ? manualTlsKey : undefined,
             keep_existing_secret: keepExisting,
             clone_from_credential_id:
               duplicatingPrivateCred && keepExisting
@@ -718,8 +739,15 @@ export function SessionModal({
                       className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     >
                       <option value="password">{t("credentials.type_password")}</option>
-                      <option value="ssh_key">{t("credentials.type_ssh_key")}</option>
-                      <option value="ssh_agent">{t("credentials.type_ssh_agent")}</option>
+                      {(protocol === "ssh" || protocol === "sftp") && (
+                        <>
+                          <option value="ssh_key">{t("credentials.type_ssh_key")}</option>
+                          <option value="ssh_agent">{t("credentials.type_ssh_agent")}</option>
+                        </>
+                      )}
+                      {isFtps && (
+                        <option value="tls_cert">{t("credentials.type_tls_cert")}</option>
+                      )}
                     </select>
                   </div>
                 </div>
@@ -780,7 +808,7 @@ export function SessionModal({
                           {t("credentials.load_key_file")}
                           <input
                             type="file"
-                            onChange={handleLoadKeyFile}
+                            onChange={handleLoadTextFile(setManualPrivateKey)}
                             className="hidden"
                           />
                         </label>
@@ -807,6 +835,89 @@ export function SessionModal({
                         onChange={(e) => setManualPassphrase(e.target.value)}
                         placeholder={
                           sourcePrivateCred?.has_passphrase
+                            ? t("credentials.keep_secret_hint")
+                            : ""
+                        }
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {manualAuthType === "ssh_agent" && (
+                  <div className="p-2.5 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-xs text-indigo-800 dark:text-indigo-200 leading-relaxed">
+                    {t("credentials.ssh_agent_hint")}
+                  </div>
+                )}
+
+                {manualAuthType === "tls_cert" && (
+                  <div className="space-y-2.5">
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                          {t("credentials.tls_cert")}
+                        </label>
+                        <label className="inline-flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" />
+                          {t("credentials.load_cert_file")}
+                          <input
+                            type="file"
+                            accept=".pem,.crt,.cer"
+                            onChange={handleLoadTextFile(setManualTlsCert)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={manualTlsCert}
+                        onChange={(e) => setManualTlsCert(e.target.value)}
+                        placeholder={
+                          sourcePrivateCred?.has_secret
+                            ? t("credentials.keep_secret_hint")
+                            : "-----BEGIN CERTIFICATE-----"
+                        }
+                        className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                          {t("credentials.tls_key")}
+                        </label>
+                        <label className="inline-flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" />
+                          {t("credentials.load_key_file")}
+                          <input
+                            type="file"
+                            accept=".pem,.key"
+                            onChange={handleLoadTextFile(setManualTlsKey)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={manualTlsKey}
+                        onChange={(e) => setManualTlsKey(e.target.value)}
+                        placeholder={
+                          sourcePrivateCred?.has_secret
+                            ? t("credentials.keep_secret_hint")
+                            : "-----BEGIN PRIVATE KEY-----"
+                        }
+                        className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("credentials.tls_optional_password")}
+                      </label>
+                      <input
+                        type="password"
+                        value={manualPassword}
+                        onChange={(e) => setManualPassword(e.target.value)}
+                        placeholder={
+                          sourcePrivateCred?.has_secret
                             ? t("credentials.keep_secret_hint")
                             : ""
                         }

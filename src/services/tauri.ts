@@ -26,6 +26,7 @@ import type {
   SessionInput,
   SshConnectRequest,
   TransferItem,
+  VaultInfo,
 } from "../types";
 
 export const api = {
@@ -49,6 +50,16 @@ export const api = {
       currentPassword: currentPassword ?? null,
       newPassword: newPassword ?? null,
     }),
+
+  // Vault location & multi-vault management
+  getVaultInfo: () => invoke<VaultInfo>("get_vault_info"),
+  createVault: (path: string) => invoke<SecurityStatus>("create_vault", { path }),
+  openVault: (path: string) => invoke<SecurityStatus>("open_vault", { path }),
+  moveVault: (newPath: string, deleteOld: boolean) =>
+    invoke<VaultInfo>("move_vault", { newPath, deleteOld }),
+  useDefaultVault: () => invoke<SecurityStatus>("use_default_vault"),
+  removeRecentVault: (path: string) =>
+    invoke<VaultInfo>("remove_recent_vault", { path }),
 
   // Credentials
   listCredentials: () => invoke<CredentialSummary[]>("list_credentials"),
@@ -133,6 +144,7 @@ export const api = {
   localListRoots: () => invoke<string[]>("local_list_roots"),
   localListDir: (path: string) => invoke<FileEntry[]>("local_list_dir", { path }),
   localMkdir: (path: string) => invoke<void>("local_mkdir", { path }),
+  localCreateFile: (path: string) => invoke<void>("local_create_file", { path }),
   localRename: (from: string, to: string) =>
     invoke<void>("local_rename", { from, to }),
   localDelete: (path: string, isDir: boolean) =>
@@ -148,16 +160,29 @@ export const api = {
     invoke<FileEntry[]>("remote_list_dir", { tabId, path }),
   remoteMkdir: (tabId: string, path: string) =>
     invoke<void>("remote_mkdir", { tabId, path }),
+  remoteCreateFile: (tabId: string, path: string) =>
+    invoke<void>("remote_create_file", { tabId, path }),
   remoteRename: (tabId: string, from: string, to: string) =>
     invoke<void>("remote_rename", { tabId, from, to }),
-  remoteDelete: (tabId: string, path: string, isDir: boolean) =>
-    invoke<void>("remote_delete", { tabId, path, isDir }),
+  remoteDelete: (tabId: string, path: string, isDir: boolean, recursive = false) =>
+    invoke<void>("remote_delete", { tabId, path, isDir, recursive }),
   remoteChmod: (tabId: string, path: string, mode: number) =>
     invoke<void>("remote_chmod", { tabId, path, mode }),
   sendRawCommand: (tabId: string, command: string) =>
     invoke<string>("send_raw_command", { tabId, command }),
   listKnownHosts: () => invoke<KnownHost[]>("list_known_hosts"),
   deleteKnownHost: (id: string) => invoke<void>("delete_known_host", { id }),
+
+  // Remote File Editor (Dual Mode)
+  remoteReadTextFile: (tabId: string, remotePath: string) =>
+    invoke<string>("remote_read_text_file", { tabId, remotePath }),
+  remoteWriteTextFile: (tabId: string, remotePath: string, content: string) =>
+    invoke<void>("remote_write_text_file", { tabId, remotePath, content }),
+  remoteOpenExternal: (tabId: string, remotePath: string) =>
+    invoke<import("../types").ExternalEditSessionInfo>("remote_open_external", {
+      tabId,
+      remotePath,
+    }),
 
   // Transfer Queue
   enqueueTransfers: (request: EnqueueTransferRequest) =>

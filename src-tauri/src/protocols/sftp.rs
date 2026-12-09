@@ -16,8 +16,9 @@ use crate::error::{AppError, AppResult};
 use crate::models::{AuthType, FileEntry, HostKeyPromptInfo, KnownHost};
 use crate::protocols::{
     evaluate_ssh_host_key, format_posix_permissions, is_safe_remote_entry_name, join_remote_path,
-    sort_entries, ExistingFileInfo, FileTransferClient, HostKeyDecision, LogEmitter, ResolvedAuth,
-    TransferControl, TransferOutcome,
+    sort_entries, validate_deletable_remote_path, ExistingFileInfo, FileTransferClient,
+    HostKeyDecision, LogEmitter, ResolvedAuth, TransferControl, TransferOutcome,
+    MAX_RECURSIVE_DELETE_DEPTH,
 };
 
 pub enum SftpConnectOutcome {
@@ -213,10 +214,19 @@ impl SftpClient {
                 }
             }
             AuthType::SshAgent => {
-                logger.error("System SSH agent authentication is not yet available on this platform");
-                return Err(AppError::AuthFailed(
-                    "SSH Agent authentication requires an active agent; please use SSH Key or Password for now.".into(),
+                logger.info(format!(
+                    "Authenticating user '{}' via system SSH agent...",
+                    auth.username
                 ));
+                crate::protocols::ssh_agent::authenticate_with_ssh_agent(
+                    &mut handle,
+                    &auth.username,
+                )
+                .await
+                .map_err(|e| {
+                    logger.error(format!("SSH agent auth error: {e}"));
+                    e
+                })?;
             }
             AuthType::TlsCert => {
                 return Err(AppError::Validation(
@@ -332,6 +342,25 @@ impl FileTransferClient for SftpClient {
         Ok(())
     }
 
+    async fn create_file(&mut self, path: &str) -> AppResult<()> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() || trimmed.ends_with('/') {
+            return Err(AppError::Validation("Invalid remote file path".into()));
+        }
+        self.logger.info(format!("SFTP create file: {trimmed}"));
+        let flags = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
+        let _file = self
+            .sftp
+            .open_with_flags(trimmed, flags)
+            .await
+            .map_err(|e| {
+                self.logger.error(format!("SFTP create file error: {e}"));
+                AppError::Protocol(e.to_string())
+            })?;
+        self.logger.response(format!("Created file {trimmed}"));
+        Ok(())
+    }
+
     async fn rename(&mut self, from: &str, to: &str) -> AppResult<()> {
         self.logger.info(format!("SFTP rename: {from} -> {to}"));
         self.sftp.rename(from, to).await.map_err(|e| {
@@ -359,6 +388,78 @@ impl FileTransferClient for SftpClient {
             AppError::Protocol(e.to_string())
         })?;
         self.logger.response(format!("Removed directory {path}"));
+        Ok(())
+    }
+
+    async fn delete_dir_recursive(&mut self, path: &str) -> AppResult<()> {
+        validate_deletable_remote_path(path)?;
+        self.logger.info(format!("SFTP recursive delete: {path}"));
+
+        // Guard against symlinks at root target: never descend into a symlinked directory.
+        let meta = self.sftp.symlink_metadata(path).await.map_err(|e| {
+            self.logger.error(format!("SFTP lstat error ({path}): {e}"));
+            AppError::Protocol(e.to_string())
+        })?;
+        if meta.is_symlink() {
+            self.sftp.remove_file(path).await.map_err(|e| {
+                self.logger.error(format!("SFTP remove symlink error: {e}"));
+                AppError::Protocol(e.to_string())
+            })?;
+            self.logger.response(format!("Removed symlink {path}"));
+            return Ok(());
+        }
+
+        const MAX_RECURSIVE_DELETE_ENTRIES: usize = 50_000;
+        // Iterative post-order traversal: (dir_path, depth, expanded)
+        let mut stack: Vec<(String, usize, bool)> = vec![(path.to_string(), 0, false)];
+        let mut processed_entries: usize = 0;
+        while let Some((curr_dir, depth, expanded)) = stack.pop() {
+            if expanded {
+                self.sftp.remove_dir(&curr_dir).await.map_err(|e| {
+                    self.logger.error(format!("SFTP remove_dir error ({curr_dir}): {e}"));
+                    AppError::Protocol(e.to_string())
+                })?;
+                continue;
+            }
+
+            if depth > MAX_RECURSIVE_DELETE_DEPTH {
+                return Err(AppError::Validation(format!(
+                    "Maximum recursive delete depth ({MAX_RECURSIVE_DELETE_DEPTH}) exceeded at {curr_dir}"
+                )));
+            }
+
+            stack.push((curr_dir.clone(), depth, true));
+
+            let read_dir = self.sftp.read_dir(&curr_dir).await.map_err(|e| {
+                self.logger.error(format!("SFTP readdir error ({curr_dir}): {e}"));
+                AppError::Protocol(e.to_string())
+            })?;
+
+            for entry in read_dir {
+                processed_entries += 1;
+                if processed_entries > MAX_RECURSIVE_DELETE_ENTRIES {
+                    return Err(AppError::Validation(format!(
+                        "Recursive delete exceeded maximum entry limit ({MAX_RECURSIVE_DELETE_ENTRIES})"
+                    )));
+                }
+                let name = entry.file_name();
+                if name == "." || name == ".." || name.contains('/') || name.contains('\0') {
+                    continue;
+                }
+                let child_path = join_remote_path(&curr_dir, &name);
+                let attrs = entry.metadata();
+                if attrs.is_symlink() || !attrs.is_dir() {
+                    self.sftp.remove_file(&child_path).await.map_err(|e| {
+                        self.logger.error(format!("SFTP remove_file error ({child_path}): {e}"));
+                        AppError::Protocol(e.to_string())
+                    })?;
+                } else {
+                    stack.push((child_path, depth + 1, false));
+                }
+            }
+        }
+
+        self.logger.response(format!("Recursively removed {path}"));
         Ok(())
     }
 

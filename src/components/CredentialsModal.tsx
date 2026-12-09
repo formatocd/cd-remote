@@ -30,6 +30,8 @@ export function CredentialsModal({ onClose }: CredentialsModalProps) {
   const [password, setPassword] = useState("");
   const [privateKey, setPrivateKey] = useState("");
   const [passphrase, setPassphrase] = useState("");
+  const [tlsCert, setTlsCert] = useState("");
+  const [tlsKey, setTlsKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<CredentialSummary | null>(null);
@@ -43,6 +45,8 @@ export function CredentialsModal({ onClose }: CredentialsModalProps) {
     setPassword("");
     setPrivateKey("");
     setPassphrase("");
+    setTlsCert("");
+    setTlsKey("");
     setError(null);
   };
 
@@ -55,20 +59,23 @@ export function CredentialsModal({ onClose }: CredentialsModalProps) {
     setPassword("");
     setPrivateKey("");
     setPassphrase("");
+    setTlsCert("");
+    setTlsKey("");
     setError(null);
   };
 
-  const handleLoadKeyFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setPrivateKey(reader.result);
-      }
+  const handleLoadTextFile =
+    (setter: (val: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setter(reader.result);
+        }
+      };
+      reader.readAsText(file);
     };
-    reader.readAsText(file);
-  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,15 +86,19 @@ export function CredentialsModal({ onClose }: CredentialsModalProps) {
         !!editing &&
         editing.auth_type === authType &&
         ((authType === "password" && !password) ||
-          (authType === "ssh_key" && !privateKey && !passphrase));
+          (authType === "ssh_key" && !privateKey && !passphrase) ||
+          (authType === "tls_cert" && !tlsCert && !tlsKey && !password));
 
       const payload = {
         name,
         username,
         auth_type: authType,
-        password: authType === "password" ? password : undefined,
+        password:
+          authType === "password" || authType === "tls_cert" ? password : undefined,
         private_key: authType === "ssh_key" ? privateKey : undefined,
         passphrase: authType === "ssh_key" ? passphrase : undefined,
+        tls_cert: authType === "tls_cert" ? tlsCert : undefined,
+        tls_key: authType === "tls_cert" ? tlsKey : undefined,
         keep_existing_secret: keepExisting,
       };
 
@@ -262,6 +273,7 @@ export function CredentialsModal({ onClose }: CredentialsModalProps) {
                   <option value="password">{t("credentials.type_password")}</option>
                   <option value="ssh_key">{t("credentials.type_ssh_key")}</option>
                   <option value="ssh_agent">{t("credentials.type_ssh_agent")}</option>
+                  <option value="tls_cert">{t("credentials.type_tls_cert")}</option>
                 </select>
               </div>
 
@@ -292,7 +304,7 @@ export function CredentialsModal({ onClose }: CredentialsModalProps) {
                         {t("credentials.load_key_file")}
                         <input
                           type="file"
-                          onChange={handleLoadKeyFile}
+                          onChange={handleLoadTextFile(setPrivateKey)}
                           className="hidden"
                         />
                       </label>
@@ -317,6 +329,85 @@ export function CredentialsModal({ onClose }: CredentialsModalProps) {
                       type="password"
                       value={passphrase}
                       onChange={(e) => setPassphrase(e.target.value)}
+                      placeholder={editing ? t("credentials.keep_secret_hint") : ""}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {authType === "ssh_agent" && (
+                <div className="p-3 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-xs text-indigo-800 dark:text-indigo-200 leading-relaxed">
+                  {t("credentials.ssh_agent_hint")}
+                </div>
+              )}
+
+              {authType === "tls_cert" && (
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                        {t("credentials.tls_cert")}
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        {t("credentials.load_cert_file")}
+                        <input
+                          type="file"
+                          accept=".pem,.crt,.cer"
+                          onChange={handleLoadTextFile(setTlsCert)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={tlsCert}
+                      onChange={(e) => setTlsCert(e.target.value)}
+                      placeholder={
+                        editing
+                          ? t("credentials.keep_secret_hint")
+                          : "-----BEGIN CERTIFICATE-----"
+                      }
+                      className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                        {t("credentials.tls_key")}
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        {t("credentials.load_key_file")}
+                        <input
+                          type="file"
+                          accept=".pem,.key"
+                          onChange={handleLoadTextFile(setTlsKey)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={tlsKey}
+                      onChange={(e) => setTlsKey(e.target.value)}
+                      placeholder={
+                        editing
+                          ? t("credentials.keep_secret_hint")
+                          : "-----BEGIN PRIVATE KEY-----"
+                      }
+                      className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t("credentials.tls_optional_password")}
+                    </label>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
                       placeholder={editing ? t("credentials.keep_secret_hint") : ""}
                       className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />

@@ -13,6 +13,7 @@ import { HostKeyModal } from "./HostKeyModal";
 import { AuthPromptModal } from "./AuthPromptModal";
 import { FileExplorerPanel } from "./FileExplorerPanel";
 import { TransferQueuePanel } from "./TransferQueuePanel";
+import { RemoteEditorModal } from "./RemoteEditorModal";
 import {
   ConfirmDeleteModal,
   PropertiesModal,
@@ -20,11 +21,13 @@ import {
 } from "./FileActionModals";
 import {
   extractErrorMessage,
+  type ExternalEditSyncedEvent,
   type FileEntry,
   type HostKeyPromptInfo,
   type OpenTab,
 } from "../types";
 import { joinPath, parentLocalPath, parentRemotePath } from "../utils/paths";
+import { useNavHistory } from "../utils/navHistory";
 
 interface SessionWorkspaceProps {
   tab: OpenTab;
@@ -36,9 +39,11 @@ type ConnectionState = "idle" | "connecting" | "connected" | "disconnected" | "e
 
 type ModalState =
   | { kind: "mkdir"; isRemote: boolean }
+  | { kind: "new_file"; isRemote: boolean }
   | { kind: "rename"; isRemote: boolean; entry: FileEntry }
   | { kind: "delete"; isRemote: boolean; entries: FileEntry[] }
   | { kind: "properties"; isRemote: boolean; entry: FileEntry }
+  | { kind: "edit_inline"; entry: FileEntry }
   | null;
 
 export function SessionWorkspace({
@@ -72,50 +77,65 @@ export function SessionWorkspace({
   const [localEntries, setLocalEntries] = useState<FileEntry[]>([]);
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const localHistory = useNavHistory();
 
   // Remote explorer state
   const [remotePath, setRemotePath] = useState(session.remote_initial_path || "/");
   const [remoteEntries, setRemoteEntries] = useState<FileEntry[]>([]);
   const [remoteLoading, setRemoteLoading] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
+  const remoteHistory = useNavHistory();
 
   // In-app file action modal state
   const [modal, setModal] = useState<ModalState>(null);
   const [osDragOver, setOsDragOver] = useState(false);
+  const [externalSyncNotice, setExternalSyncNotice] = useState<{
+    message: string;
+    ok: boolean;
+  } | null>(null);
 
   const linkedCred = session.credential_id
     ? credentials.find((c) => c.id === session.credential_id) ?? null
     : null;
 
-  const loadLocalDir = useCallback(async (targetPath: string) => {
-    setLocalLoading(true);
-    setLocalError(null);
-    try {
-      const entries = await api.localListDir(targetPath);
-      setLocalPath(targetPath);
-      setLocalEntries(entries);
-    } catch (err) {
-      setLocalError(extractErrorMessage(err));
-    } finally {
-      setLocalLoading(false);
-    }
-  }, []);
+  const loadLocalDir = useCallback(
+    async (targetPath: string, recordHistory = true) => {
+      setLocalLoading(true);
+      setLocalError(null);
+      try {
+        const entries = await api.localListDir(targetPath);
+        setLocalPath(targetPath);
+        setLocalEntries(entries);
+        if (recordHistory) {
+          localHistory.push(targetPath);
+        }
+      } catch (err) {
+        setLocalError(extractErrorMessage(err));
+      } finally {
+        setLocalLoading(false);
+      }
+    },
+    [localHistory]
+  );
 
   const loadRemoteDir = useCallback(
-    async (targetPath: string) => {
+    async (targetPath: string, recordHistory = true) => {
       setRemoteLoading(true);
       setRemoteError(null);
       try {
         const entries = await api.remoteListDir(tabId, targetPath);
         setRemotePath(targetPath);
         setRemoteEntries(entries);
+        if (recordHistory) {
+          remoteHistory.push(targetPath);
+        }
       } catch (err) {
         setRemoteError(extractErrorMessage(err));
       } finally {
         setRemoteLoading(false);
       }
     },
-    [tabId]
+    [tabId, remoteHistory]
   );
 
   const connect = useCallback(
@@ -199,10 +219,26 @@ export function SessionWorkspace({
     try {
       if (isRemote) {
         await api.remoteMkdir(tabId, joinPath(remotePath, name, false));
-        await loadRemoteDir(remotePath);
+        await loadRemoteDir(remotePath, false);
       } else {
         await api.localMkdir(joinPath(localPath, name, true));
-        await loadLocalDir(localPath);
+        await loadLocalDir(localPath, false);
+      }
+    } catch (err) {
+      if (isRemote) setRemoteError(extractErrorMessage(err));
+      else setLocalError(extractErrorMessage(err));
+    }
+  };
+
+  const executeCreateFile = async (isRemote: boolean, name: string) => {
+    setModal(null);
+    try {
+      if (isRemote) {
+        await api.remoteCreateFile(tabId, joinPath(remotePath, name, false));
+        await loadRemoteDir(remotePath, false);
+      } else {
+        await api.localCreateFile(joinPath(localPath, name, true));
+        await loadLocalDir(localPath, false);
       }
     } catch (err) {
       if (isRemote) setRemoteError(extractErrorMessage(err));
@@ -232,13 +268,14 @@ export function SessionWorkspace({
     try {
       for (const entry of entries) {
         if (isRemote) {
-          await api.remoteDelete(tabId, entry.path, entry.is_dir);
+          const recursive = entry.is_dir && !entry.is_symlink;
+          await api.remoteDelete(tabId, entry.path, entry.is_dir, recursive);
         } else {
           await api.localDelete(entry.path, entry.is_dir);
         }
       }
-      if (isRemote) await loadRemoteDir(remotePath);
-      else await loadLocalDir(localPath);
+      if (isRemote) await loadRemoteDir(remotePath, false);
+      else await loadLocalDir(localPath, false);
     } catch (err) {
       if (isRemote) setRemoteError(extractErrorMessage(err));
       else setLocalError(extractErrorMessage(err));
@@ -248,11 +285,59 @@ export function SessionWorkspace({
   const executeChmod = async (entry: FileEntry, mode: number) => {
     try {
       await api.remoteChmod(tabId, entry.path, mode);
-      await loadRemoteDir(remotePath);
+      await loadRemoteDir(remotePath, false);
     } catch (err) {
       setRemoteError(extractErrorMessage(err));
     }
   };
+
+  const handleOpenExternal = useCallback(
+    async (entry: FileEntry) => {
+      try {
+        await api.remoteOpenExternal(tabId, entry.path);
+        setExternalSyncNotice({
+          message: t("editor.external_opened", { name: entry.name }),
+          ok: true,
+        });
+      } catch (err) {
+        setRemoteError(extractErrorMessage(err));
+      }
+    },
+    [tabId, t]
+  );
+
+  // Listen for external editor auto-upload sync events
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    let clearTimer: number | null = null;
+    listen<ExternalEditSyncedEvent>("external-edit-synced", (event) => {
+      if (cancelled || event.payload.tab_id !== tabId) return;
+      const name = event.payload.remote_path.split("/").pop() ?? event.payload.remote_path;
+      if (event.payload.ok) {
+        setExternalSyncNotice({
+          message: t("editor.external_synced", { name }),
+          ok: true,
+        });
+        loadRemoteDir(remotePath, false);
+      } else {
+        setExternalSyncNotice({
+          message: `${name}: ${event.payload.error ?? t("workspace.status_error")}`,
+          ok: false,
+        });
+      }
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => setExternalSyncNotice(null), 4000);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      unlisten?.();
+    };
+  }, [tabId, remotePath, loadRemoteDir, t]);
 
   // Enqueue uploads (Local -> Remote)
   const handleUploadEntries = useCallback(
@@ -465,11 +550,22 @@ export function SessionWorkspace({
                       loading={localLoading}
                       error={localError}
                       isRemote={false}
-                      onNavigate={loadLocalDir}
+                      onNavigate={(p) => loadLocalDir(p, true)}
                       onFetchSubdirs={(p) => api.localListDir(p)}
-                      onParentDir={() => loadLocalDir(parentLocalPath(localPath))}
-                      onRefresh={() => loadLocalDir(localPath)}
+                      onParentDir={() => loadLocalDir(parentLocalPath(localPath), true)}
+                      onRefresh={() => loadLocalDir(localPath, false)}
                       onNewFolder={() => setModal({ kind: "mkdir", isRemote: false })}
+                      onNewFile={() => setModal({ kind: "new_file", isRemote: false })}
+                      canGoBack={localHistory.canGoBack}
+                      canGoForward={localHistory.canGoForward}
+                      onGoBack={() => {
+                        const target = localHistory.back();
+                        if (target) loadLocalDir(target, false);
+                      }}
+                      onGoForward={() => {
+                        const target = localHistory.forward();
+                        if (target) loadLocalDir(target, false);
+                      }}
                       onRename={(entry) =>
                         setModal({ kind: "rename", isRemote: false, entry })
                       }
@@ -500,11 +596,22 @@ export function SessionWorkspace({
                   error={connError ?? remoteError}
                   isRemote={true}
                   disabled={connState !== "connected"}
-                  onNavigate={loadRemoteDir}
+                  onNavigate={(p) => loadRemoteDir(p, true)}
                   onFetchSubdirs={(p) => api.remoteListDir(tabId, p)}
-                  onParentDir={() => loadRemoteDir(parentRemotePath(remotePath))}
-                  onRefresh={() => loadRemoteDir(remotePath)}
+                  onParentDir={() => loadRemoteDir(parentRemotePath(remotePath), true)}
+                  onRefresh={() => loadRemoteDir(remotePath, false)}
                   onNewFolder={() => setModal({ kind: "mkdir", isRemote: true })}
+                  onNewFile={() => setModal({ kind: "new_file", isRemote: true })}
+                  canGoBack={remoteHistory.canGoBack}
+                  canGoForward={remoteHistory.canGoForward}
+                  onGoBack={() => {
+                    const target = remoteHistory.back();
+                    if (target) loadRemoteDir(target, false);
+                  }}
+                  onGoForward={() => {
+                    const target = remoteHistory.forward();
+                    if (target) loadRemoteDir(target, false);
+                  }}
                   onRename={(entry) =>
                     setModal({ kind: "rename", isRemote: true, entry })
                   }
@@ -516,6 +623,8 @@ export function SessionWorkspace({
                   }
                   onTransfer={handleDownloadEntries}
                   onDropFromOpposite={handleUploadEntries}
+                  onEditInline={(entry) => setModal({ kind: "edit_inline", entry })}
+                  onOpenExternal={handleOpenExternal}
                 />
               </Panel>
             </PanelGroup>
@@ -577,9 +686,20 @@ export function SessionWorkspace({
         />
       )}
 
+      {modal?.kind === "new_file" && (
+        <TextPromptModal
+          title={t("workspace.new_file")}
+          label={t("workspace.new_file_prompt")}
+          confirmLabel={t("app.create")}
+          onConfirm={(name) => executeCreateFile(modal.isRemote, name)}
+          onCancel={() => setModal(null)}
+        />
+      )}
+
       {modal?.kind === "delete" && (
         <ConfirmDeleteModal
           entries={modal.entries}
+          isRemote={modal.isRemote}
           onConfirm={() => executeDelete(modal.isRemote, modal.entries)}
           onCancel={() => setModal(null)}
         />
@@ -594,6 +714,31 @@ export function SessionWorkspace({
           }
           onClose={() => setModal(null)}
         />
+      )}
+
+      {modal?.kind === "edit_inline" && (
+        <RemoteEditorModal
+          tabId={tabId}
+          entry={modal.entry}
+          onSaved={() => loadRemoteDir(remotePath, false)}
+          onOpenExternal={(entry) => {
+            setModal(null);
+            void handleOpenExternal(entry);
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {externalSyncNotice && (
+        <div
+          className={`fixed bottom-4 right-4 z-40 px-3.5 py-2 rounded-xl text-xs font-medium shadow-xl border ${
+            externalSyncNotice.ok
+              ? "bg-emerald-50 dark:bg-emerald-950/90 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
+              : "bg-red-50 dark:bg-red-950/90 border-red-200 dark:border-red-800 text-red-800 dark:text-red-200"
+          }`}
+        >
+          {externalSyncNotice.message}
+        </div>
       )}
 
       {/* SFTP TOFU Host Key Verification Modal */}

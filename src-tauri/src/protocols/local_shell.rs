@@ -221,6 +221,12 @@ fn resolve_shell_command(shell_id: &str) -> AppResult<(String, Vec<String>)> {
         if trimmed == "cmd" {
             return Ok(("cmd.exe".to_string(), Vec::new()));
         }
+        let normalized_unc = trimmed.replace('\\', "/");
+        if normalized_unc.starts_with("//") || normalized_unc.to_ascii_lowercase().starts_with("//?/unc/") {
+            return Err(AppError::Validation(
+                "Custom shell path cannot be a UNC network path".into(),
+            ));
+        }
         let custom_path = Path::new(trimmed);
         if !custom_path.is_absolute() || !custom_path.is_file() {
             return Err(AppError::Validation(
@@ -242,6 +248,12 @@ fn resolve_shell_command(shell_id: &str) -> AppResult<(String, Vec<String>)> {
                 return Ok(("/bin/bash".to_string(), vec!["-l".to_string()]));
             }
             return Ok(("/bin/sh".to_string(), Vec::new()));
+        }
+        let normalized_unc = trimmed.replace('\\', "/");
+        if normalized_unc.starts_with("//") || normalized_unc.to_ascii_lowercase().starts_with("//?/unc/") {
+            return Err(AppError::Validation(
+                "Custom shell path cannot be a UNC network path".into(),
+            ));
         }
         let custom_path = Path::new(trimmed);
         if !custom_path.is_absolute() || !custom_path.is_file() {

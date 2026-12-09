@@ -5,9 +5,23 @@ import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
-import { Plug, Unplug, Trash2, FileText, Square, AlertTriangle, FolderTree, PanelLeft } from "lucide-react";
+import {
+  Plug,
+  Unplug,
+  Trash2,
+  FileText,
+  Square,
+  AlertTriangle,
+  FolderTree,
+  PanelLeft,
+  Search,
+  ChevronUp,
+  ChevronDown,
+  X,
+} from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { resolveTerminalTheme } from "../utils/terminalThemes";
@@ -113,10 +127,18 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const [pendingPaste, setPendingPaste] = useState<{ text: string; lineCount: number } | null>(
     null
   );
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
+  const [searchRegex, setSearchRegex] = useState(false);
+  const [searchNotFound, setSearchNotFound] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
+  const searchRef = useRef<SearchAddon | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const openSearchRef = useRef<() => void>(() => {});
   const connStateRef = useRef<ConnectionState>("idle");
   const connectRef = useRef<() => void>(() => {});
   const closeTabRef = useRef<() => void>(() => {});
@@ -152,6 +174,54 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   useEffect(() => {
     handlePasteTextRef.current = handlePasteText;
   }, [handlePasteText]);
+
+  const openSearchBar = useCallback(() => {
+    setShowSearch(true);
+    window.setTimeout(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }, 0);
+  }, []);
+
+  const closeSearchBar = useCallback(() => {
+    setShowSearch(false);
+    setSearchNotFound(false);
+    searchRef.current?.clearDecorations();
+    termRef.current?.clearSelection();
+    termRef.current?.focus();
+  }, []);
+
+  const runSearch = useCallback(
+    (direction: "next" | "prev", incremental = false) => {
+      const addon = searchRef.current;
+      if (!addon) return;
+      if (!searchQuery) {
+        setSearchNotFound(false);
+        termRef.current?.clearSelection();
+        return;
+      }
+      const opts = {
+        caseSensitive: searchCaseSensitive,
+        regex: searchRegex,
+        incremental,
+      };
+      const found =
+        direction === "next"
+          ? addon.findNext(searchQuery, opts)
+          : addon.findPrevious(searchQuery, opts);
+      setSearchNotFound(!found);
+    },
+    [searchQuery, searchCaseSensitive, searchRegex]
+  );
+
+  useEffect(() => {
+    openSearchRef.current = openSearchBar;
+  }, [openSearchBar]);
+
+  useEffect(() => {
+    if (!showSearch) return;
+    runSearch("next", true);
+  }, [showSearch, searchQuery, searchCaseSensitive, searchRegex, runSearch]);
 
   const handleToggleLog = async () => {
     if (logFilePath) {
@@ -322,7 +392,9 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       scrollback: 5000,
     });
     const fit = new FitAddon();
+    const search = new SearchAddon();
     term.loadAddon(fit);
+    term.loadAddon(search);
     term.loadAddon(
       new WebLinksAddon((_event, uri) => {
         try {
@@ -338,12 +410,20 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     term.open(container);
     fit.fit();
 
-    // Ctrl+Tab (let app switch tabs) & Ctrl+Shift+C / Ctrl+Shift+V copy & paste
+    // Ctrl+Tab (switch tabs), Ctrl+K (command palette), Ctrl+Shift+F (search), Ctrl+Shift+C/V (copy/paste)
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key === "Tab") {
         return false;
       }
-      if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey) {
+      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "k") {
+        return false;
+      }
+      if (ev.type === "keydown" && (ev.ctrlKey || ev.metaKey) && ev.shiftKey) {
+        if (ev.key.toLowerCase() === "f") {
+          ev.preventDefault();
+          openSearchRef.current();
+          return false;
+        }
         if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
           navigator.clipboard.writeText(term.getSelection()).catch(() => {});
           return false;
@@ -432,6 +512,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
     termRef.current = term;
     fitRef.current = fit;
+    searchRef.current = search;
 
     const connectTimer = window.setTimeout(() => {
       if (isLocalShell) {
@@ -457,6 +538,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
+      searchRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -640,6 +722,18 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           )}
           <button
             type="button"
+            title={t("workspace.terminal_search_tooltip")}
+            onClick={() => (showSearch ? closeSearchBar() : openSearchBar())}
+            className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-md border transition-colors cursor-pointer ${
+              showSearch
+                ? "border-indigo-400 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300"
+                : "border-zinc-300 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+            }`}
+          >
+            <Search className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
             title={
               logFilePath
                 ? t("workspace.ssh_log_stop_tooltip", { path: logFilePath })
@@ -697,12 +791,92 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
         </div>
       </div>
 
-      {/* Terminal Canvas */}
-      <div
-        ref={containerRef}
-        style={{ backgroundColor: activeTerminalTheme.background }}
-        className="flex-1 min-h-0 w-full p-2 overflow-hidden"
-      />
+      {/* Terminal Canvas + Floating Search Bar */}
+      <div className="relative flex-1 min-h-0 w-full flex flex-col">
+        {showSearch && (
+          <div className="absolute top-2 right-3 z-20 flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white/95 dark:bg-zinc-900/95 border border-zinc-300 dark:border-zinc-700 shadow-xl backdrop-blur-xs">
+            <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  closeSearchBar();
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  runSearch(e.shiftKey ? "prev" : "next", false);
+                }
+              }}
+              placeholder={t("workspace.terminal_search_placeholder")}
+              className={`w-44 bg-transparent text-xs focus:outline-none ${
+                searchNotFound && searchQuery
+                  ? "text-red-600 dark:text-red-400"
+                  : "text-zinc-900 dark:text-zinc-100"
+              }`}
+            />
+            <button
+              type="button"
+              onClick={() => setSearchCaseSensitive((v) => !v)}
+              title={t("workspace.terminal_search_case")}
+              className={`px-1.5 py-0.5 text-[10px] font-mono rounded cursor-pointer transition-colors ${
+                searchCaseSensitive
+                  ? "bg-indigo-600 text-white"
+                  : "hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500"
+              }`}
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              onClick={() => setSearchRegex((v) => !v)}
+              title={t("workspace.terminal_search_regex")}
+              className={`px-1.5 py-0.5 text-[10px] font-mono rounded cursor-pointer transition-colors ${
+                searchRegex
+                  ? "bg-indigo-600 text-white"
+                  : "hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500"
+              }`}
+            >
+              .*
+            </button>
+            <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5" />
+            <button
+              type="button"
+              onClick={() => runSearch("prev", false)}
+              disabled={!searchQuery}
+              title={t("workspace.terminal_search_prev")}
+              className="p-0.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-35 cursor-pointer"
+            >
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => runSearch("next", false)}
+              disabled={!searchQuery}
+              title={t("workspace.terminal_search_next")}
+              className="p-0.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-35 cursor-pointer"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={closeSearchBar}
+              title={t("app.close")}
+              className="p-0.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+        <div
+          ref={containerRef}
+          style={{ backgroundColor: activeTerminalTheme.background }}
+          className="flex-1 min-h-0 w-full p-2 overflow-hidden"
+        />
+      </div>
 
       {hostKeyPrompt && (
         <HostKeyModal

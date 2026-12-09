@@ -3,9 +3,14 @@ import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
+  Check,
+  Copy,
   Eye,
   EyeOff,
+  FilePlus,
   FolderPlus,
   FolderTree,
   RefreshCw,
@@ -14,6 +19,8 @@ import {
   ArrowUpDown,
   ChevronUp,
   ChevronDown,
+  Search,
+  X,
 } from "lucide-react";
 import { BreadcrumbBar } from "./BreadcrumbBar";
 import { DirectoryTreePane } from "./DirectoryTreePane";
@@ -38,11 +45,18 @@ interface FileExplorerPanelProps {
   onParentDir: () => void;
   onRefresh: () => void;
   onNewFolder: () => void;
+  onNewFile: () => void;
   onRename: (entry: FileEntry) => void;
   onDelete: (entries: FileEntry[]) => void;
   onProperties: (entry: FileEntry) => void;
   onTransfer?: (entries: FileEntry[]) => void;
   onDropFromOpposite?: (entries: FileEntry[]) => void;
+  onEditInline?: (entry: FileEntry) => void;
+  onOpenExternal?: (entry: FileEntry) => void;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  onGoBack?: () => void;
+  onGoForward?: () => void;
 }
 
 function isEntryHidden(entry: FileEntry): boolean {
@@ -75,11 +89,18 @@ export function FileExplorerPanel({
   onParentDir,
   onRefresh,
   onNewFolder,
+  onNewFile,
   onRename,
   onDelete,
   onProperties,
   onTransfer,
   onDropFromOpposite,
+  onEditInline,
+  onOpenExternal,
+  canGoBack = false,
+  canGoForward = false,
+  onGoBack,
+  onGoForward,
 }: FileExplorerPanelProps) {
   const { t } = useTranslation();
 
@@ -91,18 +112,69 @@ export function FileExplorerPanel({
   const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [isDragOverPanel, setIsDragOverPanel] = useState(false);
+  const [showFilter, setShowFilter] = useState(false);
+  const [filterQuery, setFilterQuery] = useState("");
+  const [copiedPath, setCopiedPath] = useState(false);
 
+  const sectionRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
-  // Reset selection when directory changes
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Reset selection and quick filter when directory changes
   useEffect(() => {
     setSelectedPaths(new Set());
     setAnchorIndex(null);
     setContextMenu(null);
+    setFilterQuery("");
   }, [path]);
 
+  const handleCopyCurrentPath = () => {
+    if (!path) return;
+    navigator.clipboard
+      .writeText(path)
+      .then(() => {
+        setCopiedPath(true);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => setCopiedPath(false), 1500);
+      })
+      .catch(() => {});
+  };
+
+  const openFilterBar = () => {
+    setShowFilter(true);
+    window.setTimeout(() => {
+      filterInputRef.current?.focus();
+      filterInputRef.current?.select();
+    }, 0);
+  };
+
+  const closeFilterBar = () => {
+    setShowFilter(false);
+    setFilterQuery("");
+    sectionRef.current?.focus();
+  };
+
+  const visibleBaseEntries = useMemo(
+    () => (showHidden ? entries : entries.filter((e) => !isEntryHidden(e))),
+    [entries, showHidden]
+  );
+
   const sortedEntries = useMemo(() => {
-    const copy = showHidden ? [...entries] : entries.filter((e) => !isEntryHidden(e));
+    const q = filterQuery.trim().toLowerCase();
+    const copy = q
+      ? visibleBaseEntries.filter((e) => e.name.toLowerCase().includes(q))
+      : [...visibleBaseEntries];
     copy.sort((a, b) => {
       // Keep directories grouped first
       if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
@@ -124,7 +196,7 @@ export function FileExplorerPanel({
       return sortDir === "asc" ? cmp : -cmp;
     });
     return copy;
-  }, [entries, showHidden, sortKey, sortDir]);
+  }, [visibleBaseEntries, filterQuery, sortKey, sortDir]);
 
   const rowVirtualizer = useVirtualizer({
     count: sortedEntries.length,
@@ -195,6 +267,28 @@ export function FileExplorerPanel({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      e.stopPropagation();
+      openFilterBar();
+      return;
+    }
+    if (e.altKey && e.key === "ArrowLeft" && canGoBack && onGoBack) {
+      e.preventDefault();
+      onGoBack();
+      return;
+    }
+    if (e.altKey && e.key === "ArrowRight" && canGoForward && onGoForward) {
+      e.preventDefault();
+      onGoForward();
+      return;
+    }
+
+    const isTypingInInput =
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement;
+    if (isTypingInInput) return;
+
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
       e.preventDefault();
       setSelectedPaths(new Set(sortedEntries.map((item) => item.path)));
@@ -292,6 +386,7 @@ export function FileExplorerPanel({
 
   return (
     <section
+      ref={sectionRef}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onDragOver={handlePanelDragOver}
@@ -306,10 +401,33 @@ export function FileExplorerPanel({
       }`}
     >
       {/* Header & Breadcrumb Bar */}
-      <div className="px-2.5 py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 flex items-center gap-1.5 shrink-0">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 shrink-0">
+      <div className="px-2.5 py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 flex items-center gap-1 shrink-0">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 shrink-0 mr-0.5">
           {title}
         </span>
+
+        {onGoBack && onGoForward && (
+          <div className="flex items-center shrink-0">
+            <button
+              type="button"
+              disabled={disabled || !canGoBack}
+              title={t("workspace.nav_back")}
+              onClick={onGoBack}
+              className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={disabled || !canGoForward}
+              title={t("workspace.nav_forward")}
+              onClick={onGoForward}
+              className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer shrink-0"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         <BreadcrumbBar
           path={path}
@@ -318,6 +436,32 @@ export function FileExplorerPanel({
           onNavigate={onNavigate}
         />
 
+        <button
+          type="button"
+          disabled={disabled || !path}
+          title={copiedPath ? t("workspace.path_copied") : t("workspace.ctx_copy_path")}
+          onClick={handleCopyCurrentPath}
+          className={`p-1 rounded cursor-pointer shrink-0 transition-colors disabled:opacity-40 ${
+            copiedPath
+              ? "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50"
+              : "hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500"
+          }`}
+        >
+          {copiedPath ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          title={t("workspace.quick_filter_tooltip")}
+          onClick={() => (showFilter ? closeFilterBar() : openFilterBar())}
+          className={`p-1 rounded cursor-pointer shrink-0 transition-colors disabled:opacity-40 ${
+            showFilter || filterQuery
+              ? "bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400"
+              : "hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500"
+          }`}
+        >
+          <Search className="w-3.5 h-3.5" />
+        </button>
         <button
           type="button"
           title={t("workspace.toggle_tree")}
@@ -350,6 +494,15 @@ export function FileExplorerPanel({
           className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer shrink-0"
         >
           <ArrowUp className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          title={t("workspace.new_file")}
+          onClick={onNewFile}
+          className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer shrink-0"
+        >
+          <FilePlus className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
@@ -393,6 +546,41 @@ export function FileExplorerPanel({
 
           <Panel id={isRemote ? "remote-list" : "local-list"} order={2} defaultSize={70} minSize={25}>
             <div className="h-full w-full flex flex-col">
+              {/* Quick Filter Bar (Ctrl+F) */}
+              {showFilter && (
+                <div className="px-2.5 py-1 border-b border-zinc-200 dark:border-zinc-800 bg-indigo-50/40 dark:bg-indigo-950/20 flex items-center gap-1.5 shrink-0">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                  <input
+                    ref={filterInputRef}
+                    type="text"
+                    value={filterQuery}
+                    onChange={(e) => setFilterQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        closeFilterBar();
+                      }
+                    }}
+                    placeholder={t("workspace.filter_placeholder")}
+                    className="flex-1 min-w-0 bg-transparent text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                  />
+                  {filterQuery.trim() && (
+                    <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                      {sortedEntries.length}/{visibleBaseEntries.length}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeFilterBar}
+                    title={t("app.close")}
+                    className="p-0.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               {/* Column Headers */}
               <div className="grid grid-cols-[1fr_76px_88px_116px] items-center px-3 py-1 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 text-[11px] font-medium text-zinc-500 shrink-0 select-none">
                 <button
@@ -495,7 +683,11 @@ export function FileExplorerPanel({
                           }}
                           onClick={(e) => handleRowClick(e, vRow.index, entry)}
                           onDoubleClick={() => {
-                            if (entry.is_dir) onNavigate(entry.path);
+                            if (entry.is_dir) {
+                              onNavigate(entry.path);
+                            } else if (isRemote && onEditInline) {
+                              onEditInline(entry);
+                            }
                           }}
                           onContextMenu={(e) => handleRowContextMenu(e, vRow.index, entry)}
                           className={`grid grid-cols-[1fr_76px_88px_116px] items-center px-3 text-xs cursor-default select-none border-b border-zinc-100/70 dark:border-zinc-900/70 ${
@@ -553,6 +745,7 @@ export function FileExplorerPanel({
           onClose={() => setContextMenu(null)}
           onOpenFolder={(entry) => onNavigate(entry.path)}
           onNewFolder={onNewFolder}
+          onNewFile={onNewFile}
           onRename={onRename}
           onDelete={onDelete}
           onProperties={onProperties}
@@ -562,6 +755,8 @@ export function FileExplorerPanel({
             setSelectedPaths(new Set(sortedEntries.map((item) => item.path)))
           }
           onTransfer={onTransfer}
+          onEditInline={onEditInline}
+          onOpenExternal={onOpenExternal}
         />
       )}
 

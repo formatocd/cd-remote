@@ -1,13 +1,14 @@
 use chrono::Utc;
 use rusqlite::Connection;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Duration;
 use tauri::AppHandle;
 use tokio::sync::{Mutex as AsyncMutex, RwLock as AsyncRwLock};
 use uuid::Uuid;
 
+use crate::commands::editor::ExternalEditHandle;
 use crate::crypto::{self, MasterKey};
 use crate::db;
 use crate::error::{AppError, AppResult};
@@ -23,22 +24,34 @@ pub struct AppState {
     pub db: Mutex<Connection>,
     pub master_key: RwLock<Option<MasterKey>>,
     pub app_data_dir: PathBuf,
+    pub active_vault_path: RwLock<PathBuf>,
+    pub vault_missing: RwLock<bool>,
     pub connections: Arc<AsyncRwLock<HashMap<String, SharedClient>>>,
     pub ssh_terminals: Arc<AsyncRwLock<HashMap<String, SshTerminalHandle>>>,
     pub ssh_log_files: Arc<AsyncRwLock<HashMap<String, SharedLogFile>>>,
+    pub external_edits: Arc<AsyncRwLock<HashMap<String, ExternalEditHandle>>>,
     pub tab_generations: Mutex<HashMap<String, u64>>,
     pub transfers: Arc<TransferManager>,
 }
 
 impl AppState {
-    pub fn new(conn: Connection, app_data_dir: PathBuf, config: &AppConfig) -> Self {
+    pub fn new(
+        conn: Connection,
+        app_data_dir: PathBuf,
+        active_vault_path: PathBuf,
+        vault_missing: bool,
+        config: &AppConfig,
+    ) -> Self {
         Self {
             db: Mutex::new(conn),
             master_key: RwLock::new(None),
             app_data_dir,
+            active_vault_path: RwLock::new(active_vault_path),
+            vault_missing: RwLock::new(vault_missing),
             connections: Arc::new(AsyncRwLock::new(HashMap::new())),
             ssh_terminals: Arc::new(AsyncRwLock::new(HashMap::new())),
             ssh_log_files: Arc::new(AsyncRwLock::new(HashMap::new())),
+            external_edits: Arc::new(AsyncRwLock::new(HashMap::new())),
             tab_generations: Mutex::new(HashMap::new()),
             transfers: TransferManager::new(
                 config.max_concurrent_transfers,
@@ -46,6 +59,100 @@ impl AppState {
                 config.download_limit_kbps,
             ),
         }
+    }
+
+    pub fn active_vault_path(&self) -> PathBuf {
+        self.active_vault_path
+            .read()
+            .map(|p| p.clone())
+            .unwrap_or_else(|e| e.into_inner().clone())
+    }
+
+    pub fn set_active_vault_path(&self, path: PathBuf) {
+        if let Ok(mut guard) = self.active_vault_path.write() {
+            *guard = path;
+        }
+    }
+
+    pub fn is_vault_missing(&self) -> bool {
+        self.vault_missing
+            .read()
+            .map(|v| *v)
+            .unwrap_or(false)
+    }
+
+    pub fn set_vault_missing(&self, missing: bool) {
+        if let Ok(mut guard) = self.vault_missing.write() {
+            *guard = missing;
+        }
+    }
+
+    /// Returns true if `target` is inside `app_data_dir` or points to the active vault file
+    /// (or its SQLite journal/WAL sidecars). Walks up existing ancestors so non-existent nested
+    /// paths under `app_data_dir` are also caught.
+    pub fn is_protected_vault_path(&self, target: &Path) -> bool {
+        let canon_target = std::fs::canonicalize(target).ok();
+        let canon_nearest_ancestor = if canon_target.is_some() {
+            canon_target.clone()
+        } else {
+            let mut cursor = target.parent();
+            let mut found = None;
+            while let Some(dir) = cursor {
+                if let Ok(c) = std::fs::canonicalize(dir) {
+                    found = Some(c);
+                    break;
+                }
+                cursor = dir.parent();
+            }
+            found
+        };
+
+        if let Ok(canon_app) = std::fs::canonicalize(&self.app_data_dir) {
+            if let Some(ref ct) = canon_nearest_ancestor {
+                if ct.starts_with(&canon_app) {
+                    return true;
+                }
+            }
+        }
+
+        let active = self.active_vault_path();
+        let mut protected_candidates = vec![active.clone()];
+        let active_str = active.to_string_lossy();
+        for suffix in ["-wal", "-shm", "-journal"] {
+            protected_candidates.push(PathBuf::from(format!("{active_str}{suffix}")));
+        }
+
+        for candidate in &protected_candidates {
+            if let (Some(ref ct), Ok(cc)) = (&canon_target, std::fs::canonicalize(candidate)) {
+                if ct == &cc {
+                    return true;
+                }
+            }
+            if target == candidate.as_path() {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    /// Returns true if deleting `target` recursively as a directory would delete `app_data_dir`
+    /// or the active vault file.
+    pub fn is_ancestor_of_protected_vault(&self, target: &Path) -> bool {
+        let Ok(canon_target) = std::fs::canonicalize(target) else {
+            return false;
+        };
+        if let Ok(canon_app) = std::fs::canonicalize(&self.app_data_dir) {
+            if canon_app.starts_with(&canon_target) {
+                return true;
+            }
+        }
+        if let Ok(canon_active) = std::fs::canonicalize(self.active_vault_path()) {
+            if canon_active.starts_with(&canon_target) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Starts a new connection attempt for `tab_id` and returns its unique generation token.
@@ -69,12 +176,33 @@ impl AppState {
         map.get(tab_id).copied() == Some(gen)
     }
 
+    pub async fn stop_external_edits_for_tab(&self, tab_id: &str) {
+        let mut map = self.external_edits.write().await;
+        let matching_ids: Vec<String> = map
+            .iter()
+            .filter(|(_, h)| h.tab_id == tab_id)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in matching_ids {
+            if let Some(handle) = map.remove(&id) {
+                handle.stop_and_cleanup();
+            }
+        }
+    }
+
     /// Gracefully cancels transfers and closes all active FTP/SFTP/SSH sessions and log files.
     pub async fn shutdown_all(&self, app: &AppHandle) {
         {
             let mut map = self.tab_generations.lock().unwrap_or_else(|e| e.into_inner());
             for gen in map.values_mut() {
                 *gen = gen.wrapping_add(1);
+            }
+        }
+
+        {
+            let mut edits = self.external_edits.write().await;
+            for (_, handle) in edits.drain() {
+                handle.stop_and_cleanup();
             }
         }
 
@@ -105,6 +233,12 @@ impl AppState {
                 let _ = client.disconnect().await;
             })
             .await;
+        }
+
+        if !self.is_vault_missing() {
+            if let Ok(conn) = self.db.lock() {
+                db::checkpoint_and_prepare_close(&conn);
+            }
         }
     }
 
@@ -151,6 +285,8 @@ impl AppState {
                 password: password.map(|s| s.to_string()),
                 private_key: None,
                 passphrase: None,
+                tls_cert: None,
+                tls_key: None,
             }));
         }
 
@@ -172,6 +308,8 @@ impl AppState {
                 password: payload.password.clone(),
                 private_key: payload.private_key.clone(),
                 passphrase: payload.passphrase.clone(),
+                tls_cert: payload.tls_cert.clone(),
+                tls_key: payload.tls_key.clone(),
             }));
         }
 
@@ -222,7 +360,13 @@ mod tests {
     #[test]
     fn tab_generation_invalidates_in_flight_connects() {
         let conn = Connection::open_in_memory().unwrap();
-        let state = AppState::new(conn, PathBuf::from("."), &AppConfig::default());
+        let state = AppState::new(
+            conn,
+            PathBuf::from("."),
+            PathBuf::from("./cd-remote.db"),
+            false,
+            &AppConfig::default(),
+        );
 
         let g1 = state.begin_tab_connect("tab-1");
         assert!(state.is_tab_generation_current("tab-1", g1));

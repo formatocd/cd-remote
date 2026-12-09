@@ -1,7 +1,8 @@
+use std::path::Path;
 use tauri::{AppHandle, State};
 
-use crate::error::AppResult;
-use crate::models::{ConflictAction, EnqueueTransferRequest, TransferItem};
+use crate::error::{AppError, AppResult};
+use crate::models::{ConflictAction, EnqueueTransferRequest, TransferDirection, TransferItem};
 use crate::state::AppState;
 
 #[tauri::command]
@@ -11,6 +12,15 @@ pub async fn enqueue_transfers(
     request: EnqueueTransferRequest,
 ) -> AppResult<Vec<TransferItem>> {
     let _ = state.get_master_key()?;
+    if request.direction == TransferDirection::Download {
+        for entry in &request.items {
+            if state.is_protected_vault_path(Path::new(&entry.local_path)) {
+                return Err(AppError::Validation(
+                    "Refusing to download files into application vault or data directory".into(),
+                ));
+            }
+        }
+    }
     state
         .transfers
         .enqueue(app, state.connections.clone(), request)

@@ -40,10 +40,7 @@ pub fn export_data(state: State<'_, AppState>, options: ExportOptions) -> AppRes
         (None, None, None)
     };
 
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
 
     let folders = db::list_folders(&conn)?
         .into_iter()
@@ -160,10 +157,7 @@ pub fn preview_import(
     let bundle: ExportBundle = serde_json::from_str(&raw_json)?;
     let _ = derive_import_key(&bundle, import_password.as_deref())?;
 
-    let conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let conn = state.db_lock()?;
 
     let existing_folders = db::list_folders(&conn)?;
     let existing_creds = db::list_credential_rows(&conn)?;
@@ -298,10 +292,7 @@ pub fn commit_import(
         }
     }
 
-    let mut conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let mut conn = state.db_lock()?;
     let existing_folder_ids: HashSet<String> = db::list_folders(&conn)?
         .into_iter()
         .map(|f| f.id)
@@ -524,6 +515,23 @@ pub fn setup_from_json(
     mode: SecurityMode,
     master_password: Option<String>,
 ) -> AppResult<SecurityStatus> {
+    if state.is_vault_missing() {
+        return Err(AppError::NotFound("Active vault file is missing".into()));
+    }
+    if raw_json.len() as u64 > MAX_BACKUP_FILE_BYTES {
+        return Err(AppError::Validation(
+            "Import payload exceeds maximum allowed size (50 MiB)".into(),
+        ));
+    }
+    {
+        let conn = state.db_lock()?;
+        if db::get_security_mode(&conn)?.is_some() {
+            return Err(AppError::Validation(
+                "Security mode is already initialized".into(),
+            ));
+        }
+    }
+
     let bundle: ExportBundle = serde_json::from_str(&raw_json)?;
     if bundle.app != "cd-remote" && bundle.app != "cd-connector" {
         return Err(AppError::Validation(
@@ -550,17 +558,7 @@ pub fn setup_from_json(
         }
     }
 
-    // 2. Prepare new local vault key & config
-    let mut conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
-    if db::get_security_mode(&conn)?.is_some() {
-        return Err(AppError::Validation(
-            "Security mode is already initialized".into(),
-        ));
-    }
-
+    // 2. Derive/generate local vault key OUTSIDE the SQLite lock
     let (local_key, salt_b64) = match mode {
         SecurityMode::MasterPassword => {
             let pwd = master_password.unwrap_or_default();
@@ -578,6 +576,12 @@ pub fn setup_from_json(
     let verification = crypto::create_verification_token(&local_key)?;
 
     // 3. Transactionally initialize security config and populate DB from JSON
+    let mut conn = state.db_lock()?;
+    if db::get_security_mode(&conn)?.is_some() {
+        return Err(AppError::Validation(
+            "Security mode is already initialized".into(),
+        ));
+    }
     let tx = conn.transaction()?;
 
     db::set_config_value(&tx, "security_mode", mode.as_str())?;
@@ -664,8 +668,9 @@ pub fn setup_from_json(
         db::insert_session(&tx, &session)?;
     }
 
+    let vault_id = db::get_or_create_vault_id(&tx)?;
     if mode == SecurityMode::Transparent {
-        crypto::save_transparent_key(&state.app_data_dir, &local_key)?;
+        crypto::save_transparent_key(&state.app_data_dir, &vault_id, &local_key)?;
     }
 
     tx.commit()?;
@@ -675,12 +680,13 @@ pub fn setup_from_json(
         initialized: true,
         mode: Some(mode),
         unlocked: true,
+        vault_missing: false,
     })
 }
 
 const MAX_BACKUP_FILE_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 
-fn assert_safe_backup_path(app_data_dir: &Path, target: &Path) -> AppResult<()> {
+fn assert_safe_backup_path(state: &AppState, target: &Path) -> AppResult<()> {
     if let Ok(meta) = std::fs::symlink_metadata(target) {
         if meta.file_type().is_symlink() {
             return Err(AppError::Validation(
@@ -688,22 +694,10 @@ fn assert_safe_backup_path(app_data_dir: &Path, target: &Path) -> AppResult<()> 
             ));
         }
     }
-    if let Ok(canon_app) = std::fs::canonicalize(app_data_dir) {
-        if let Ok(canon_target) = std::fs::canonicalize(target) {
-            if canon_target.starts_with(&canon_app) {
-                return Err(AppError::Validation(
-                    "Refusing to access files inside application vault directory".into(),
-                ));
-            }
-        } else if let Some(parent) = target.parent() {
-            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
-                if canon_parent.starts_with(&canon_app) {
-                    return Err(AppError::Validation(
-                        "Refusing to access files inside application vault directory".into(),
-                    ));
-                }
-            }
-        }
+    if state.is_protected_vault_path(target) {
+        return Err(AppError::Validation(
+            "Refusing to access application vault or data directory".into(),
+        ));
     }
     Ok(())
 }
@@ -719,7 +713,7 @@ pub fn write_backup_file(
     if trimmed.is_empty() {
         return Err(AppError::Validation("Backup file path cannot be empty".into()));
     }
-    assert_safe_backup_path(&state.app_data_dir, Path::new(trimmed))?;
+    assert_safe_backup_path(&state, Path::new(trimmed))?;
     #[cfg(unix)]
     {
         use std::io::Write;
@@ -746,7 +740,7 @@ pub fn read_backup_file(state: State<'_, AppState>, path: String) -> AppResult<S
     if trimmed.is_empty() {
         return Err(AppError::Validation("Backup file path cannot be empty".into()));
     }
-    assert_safe_backup_path(&state.app_data_dir, Path::new(trimmed))?;
+    assert_safe_backup_path(&state, Path::new(trimmed))?;
     let meta = std::fs::metadata(trimmed)?;
     if meta.len() > MAX_BACKUP_FILE_BYTES {
         return Err(AppError::Validation(
@@ -784,10 +778,7 @@ pub fn commit_external_import(
         ));
     }
 
-    let mut conn = state
-        .db
-        .lock()
-        .map_err(|_| AppError::Crypto("DB lock poisoned".into()))?;
+    let mut conn = state.db_lock()?;
 
     let existing_folders = db::list_folders(&conn)?;
     let existing_cred_ids: HashSet<String> = db::list_credential_rows(&conn)?

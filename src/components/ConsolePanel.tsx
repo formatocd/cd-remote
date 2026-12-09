@@ -52,7 +52,10 @@ export function ConsolePanel({ tabId, protocol, connected }: ConsolePanelProps) 
 
     setSending(true);
     setCmdInput("");
-    setHistory((prev) => [trimmed, ...prev.slice(0, 49)]);
+    const verb = trimmed.split(/\s+/, 1)[0].toUpperCase();
+    if (verb !== "PASS" && verb !== "ACCT" && verb !== "ADAT") {
+      setHistory((prev) => [trimmed, ...prev.slice(0, 49)]);
+    }
     setHistoryIdx(-1);
     try {
       await api.sendRawCommand(tabId, trimmed);

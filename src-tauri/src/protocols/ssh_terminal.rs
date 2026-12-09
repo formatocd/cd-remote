@@ -257,9 +257,8 @@ pub async fn connect_ssh_terminal(
             }
         }
         AuthType::SshAgent => {
-            return Err(AppError::AuthFailed(
-                "SSH Agent authentication is not yet available; use SSH Key or Password.".into(),
-            ));
+            crate::protocols::ssh_agent::authenticate_with_ssh_agent(&mut session, &auth.username)
+                .await?;
         }
         AuthType::TlsCert => {
             return Err(AppError::Validation(

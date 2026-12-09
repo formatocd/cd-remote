@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
 use std::io::SeekFrom;
 use std::path::Path;
@@ -12,10 +13,11 @@ use suppaftp::{FtpError, Status};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::error::{AppError, AppResult};
-use crate::models::{FileEntry, Protocol};
+use crate::models::{AuthType, FileEntry, Protocol};
 use crate::protocols::{
-    is_safe_remote_entry_name, join_remote_path, sort_entries, ExistingFileInfo,
-    FileTransferClient, LogEmitter, ResolvedAuth, TransferControl, TransferOutcome,
+    is_safe_remote_entry_name, join_remote_path, sort_entries, validate_deletable_remote_path,
+    ExistingFileInfo, FileTransferClient, LogEmitter, ResolvedAuth, TransferControl,
+    TransferOutcome, MAX_RECURSIVE_DELETE_DEPTH,
 };
 
 fn validate_ftp_arg(arg: &str) -> AppResult<()> {
@@ -79,25 +81,74 @@ impl ServerCertVerifier for DangerousServerCertVerifier {
     }
 }
 
-fn build_tls_connector(accept_invalid_certs: bool) -> AppResult<AsyncRustlsConnector> {
+fn parse_client_tls_identity(
+    cert_pem: &str,
+    key_pem: &str,
+) -> AppResult<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
+    if cert_pem.trim().is_empty() {
+        return Err(AppError::Validation(
+            "TLS client certificate PEM is required".into(),
+        ));
+    }
+    if key_pem.trim().is_empty() {
+        return Err(AppError::Validation(
+            "TLS client private key PEM is required".into(),
+        ));
+    }
+    let certs: Vec<CertificateDer<'static>> =
+        CertificateDer::pem_slice_iter(cert_pem.as_bytes())
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| {
+                AppError::Validation(format!("Invalid TLS client certificate PEM: {e}"))
+            })?;
+    if certs.is_empty() {
+        return Err(AppError::Validation(
+            "TLS client certificate PEM contains no certificates".into(),
+        ));
+    }
+    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).map_err(|e| {
+        AppError::Validation(format!("Invalid TLS client private key PEM: {e}"))
+    })?;
+    Ok((certs, key))
+}
+
+fn build_tls_connector(
+    accept_invalid_certs: bool,
+    client_identity: Option<(&str, &str)>,
+) -> AppResult<AsyncRustlsConnector> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let parsed_identity = match client_identity {
+        Some((cert_pem, key_pem)) => Some(parse_client_tls_identity(cert_pem, key_pem)?),
+        None => None,
+    };
+
     let config = if accept_invalid_certs {
         let verifier = Arc::new(DangerousServerCertVerifier {
             provider: Arc::clone(&provider),
         });
-        ClientConfig::builder_with_provider(provider)
+        let builder = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|e| AppError::Protocol(format!("TLS config error: {e}")))?
             .dangerous()
-            .with_custom_certificate_verifier(verifier)
-            .with_no_client_auth()
+            .with_custom_certificate_verifier(verifier);
+        match parsed_identity {
+            Some((certs, key)) => builder
+                .with_client_auth_cert(certs, key)
+                .map_err(|e| AppError::Validation(format!("Invalid mTLS client certificate/key: {e}")))?,
+            None => builder.with_no_client_auth(),
+        }
     } else {
         let root_store = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        ClientConfig::builder_with_provider(provider)
+        let builder = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|e| AppError::Protocol(format!("TLS config error: {e}")))?
-            .with_root_certificates(root_store)
-            .with_no_client_auth()
+            .with_root_certificates(root_store);
+        match parsed_identity {
+            Some((certs, key)) => builder
+                .with_client_auth_cert(certs, key)
+                .map_err(|e| AppError::Validation(format!("Invalid mTLS client certificate/key: {e}")))?,
+            None => builder.with_no_client_auth(),
+        }
     };
     Ok(AsyncRustlsConnector::from(
         tokio_rustls::TlsConnector::from(Arc::new(config)),
@@ -122,6 +173,25 @@ impl FtpClient {
         let addr = format!("{host}:{port}");
         logger.info(format!("Connecting to {addr} ({})...", protocol.as_str()));
         let connect_timeout = std::time::Duration::from_secs(30);
+
+        let client_tls_identity = if auth.auth_type == AuthType::TlsCert {
+            if protocol == Protocol::Ftp {
+                return Err(AppError::Validation(
+                    "TLS client certificate authentication requires FTPS (Explicit or Implicit)"
+                        .into(),
+                ));
+            }
+            let cert = auth.tls_cert.as_deref().ok_or_else(|| {
+                AppError::AuthFailed("No TLS client certificate configured".into())
+            })?;
+            let key = auth.tls_key.as_deref().ok_or_else(|| {
+                AppError::AuthFailed("No TLS client private key configured".into())
+            })?;
+            logger.info("Using mTLS client certificate for FTPS handshake");
+            Some((cert, key))
+        } else {
+            None
+        };
 
         let mut stream = match protocol {
             Protocol::Ftp => tokio::time::timeout(
@@ -155,7 +225,7 @@ impl FtpClient {
                     logger.info("TLS certificate verification disabled for this session");
                 }
                 logger.command("AUTH TLS");
-                let connector = build_tls_connector(accept_invalid_certs)?;
+                let connector = build_tls_connector(accept_invalid_certs, client_tls_identity)?;
                 tokio::time::timeout(connect_timeout, plain.into_secure(connector, host))
                     .await
                     .map_err(|_| {
@@ -171,7 +241,7 @@ impl FtpClient {
                 if accept_invalid_certs {
                     logger.info("TLS certificate verification disabled for this session");
                 }
-                let connector = build_tls_connector(accept_invalid_certs)?;
+                let connector = build_tls_connector(accept_invalid_certs, client_tls_identity)?;
                 tokio::time::timeout(
                     connect_timeout,
                     AsyncRustlsFtpStream::connect_secure_implicit(&addr, connector, host),
@@ -281,6 +351,38 @@ impl FileTransferClient for FtpClient {
         Ok(())
     }
 
+    async fn create_file(&mut self, path: &str) -> AppResult<()> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() || trimmed.ends_with('/') {
+            return Err(AppError::Validation("Invalid remote file path".into()));
+        }
+        validate_ftp_arg(trimmed)?;
+        if self.exists_info(trimmed).await?.is_some() {
+            return Err(AppError::Validation(format!(
+                "File already exists: {trimmed}"
+            )));
+        }
+        self.stream
+            .transfer_type(FileType::Binary)
+            .await
+            .map_err(|e| AppError::Protocol(e.to_string()))?;
+        self.logger.command(format!("STOR {trimmed}"));
+        let data_stream = self
+            .stream
+            .put_with_stream(trimmed)
+            .await
+            .map_err(|e| {
+                self.logger.error(format!("STOR error: {e}"));
+                AppError::Protocol(e.to_string())
+            })?;
+        data_stream.finish().await.map_err(|e| {
+            self.logger.error(format!("Create file finalize error: {e}"));
+            AppError::Protocol(e.to_string())
+        })?;
+        self.logger.response(format!("226 Created file {trimmed}"));
+        Ok(())
+    }
+
     async fn rename(&mut self, from: &str, to: &str) -> AppResult<()> {
         validate_ftp_arg(from)?;
         validate_ftp_arg(to)?;
@@ -313,6 +415,92 @@ impl FileTransferClient for FtpClient {
             AppError::Protocol(e.to_string())
         })?;
         self.logger.response("250 Directory removed");
+        Ok(())
+    }
+
+    async fn delete_dir_recursive(&mut self, path: &str) -> AppResult<()> {
+        validate_deletable_remote_path(path)?;
+        validate_ftp_arg(path)?;
+        self.logger.info(format!("FTP recursive delete: {path}"));
+
+        // Guard against symlinks at the root target by checking the parent directory listing.
+        let trimmed = path.trim_end_matches('/');
+        if let Some((parent_raw, name)) = trimmed.rsplit_once('/') {
+            let parent = if parent_raw.is_empty() { "/" } else { parent_raw };
+            if let Ok(parent_entries) = self.list_dir(parent).await {
+                if let Some(target_entry) = parent_entries.into_iter().find(|e| e.name == name) {
+                    if target_entry.is_symlink {
+                        self.logger.command(format!("DELE {path}"));
+                        self.stream.rm(path).await.map_err(|e| {
+                            self.logger.error(format!("DELE symlink error ({path}): {e}"));
+                            AppError::Protocol(e.to_string())
+                        })?;
+                        self.logger.response(format!("250 Removed symlink {path}"));
+                        return Ok(());
+                    }
+                }
+            }
+        }
+
+        const MAX_RECURSIVE_DELETE_ENTRIES: usize = 50_000;
+        let orig_pwd = self.stream.pwd().await.ok();
+        let mut stack: Vec<(String, usize, bool)> = vec![(path.to_string(), 0, false)];
+        let mut processed_entries: usize = 0;
+
+        while let Some((curr_dir, depth, expanded)) = stack.pop() {
+            if expanded {
+                // Move out of curr_dir before RMD because many FTP servers reject RMD on CWD.
+                let parent = curr_dir
+                    .trim_end_matches('/')
+                    .rsplit_once('/')
+                    .map(|(p, _)| if p.is_empty() { "/" } else { p })
+                    .unwrap_or("/");
+                let _ = self.stream.cwd(parent).await;
+
+                self.logger.command(format!("RMD {curr_dir}"));
+                self.stream.rmdir(&curr_dir).await.map_err(|e| {
+                    self.logger.error(format!("RMD error ({curr_dir}): {e}"));
+                    AppError::Protocol(e.to_string())
+                })?;
+                continue;
+            }
+
+            if depth > MAX_RECURSIVE_DELETE_DEPTH {
+                return Err(AppError::Validation(format!(
+                    "Maximum recursive delete depth ({MAX_RECURSIVE_DELETE_DEPTH}) exceeded at {curr_dir}"
+                )));
+            }
+
+            stack.push((curr_dir.clone(), depth, true));
+
+            let entries = self.list_dir(&curr_dir).await?;
+            for entry in entries {
+                processed_entries += 1;
+                if processed_entries > MAX_RECURSIVE_DELETE_ENTRIES {
+                    return Err(AppError::Validation(format!(
+                        "Recursive delete exceeded maximum entry limit ({MAX_RECURSIVE_DELETE_ENTRIES})"
+                    )));
+                }
+                if entry.is_symlink || !entry.is_dir {
+                    validate_ftp_arg(&entry.path)?;
+                    self.logger.command(format!("DELE {}", entry.path));
+                    self.stream.rm(&entry.path).await.map_err(|e| {
+                        self.logger.error(format!("DELE error ({}): {e}", entry.path));
+                        AppError::Protocol(e.to_string())
+                    })?;
+                } else {
+                    stack.push((entry.path, depth + 1, false));
+                }
+            }
+        }
+
+        if let Some(pwd) = orig_pwd {
+            if !pwd.starts_with(path) {
+                let _ = self.stream.cwd(&pwd).await;
+            }
+        }
+
+        self.logger.response(format!("250 Recursively removed {path}"));
         Ok(())
     }
 
@@ -756,5 +944,14 @@ mod tests {
         assert!(validate_ftp_arg("foo\r\nDELE secret.txt").is_err());
         assert!(validate_ftp_arg("foo\nbar").is_err());
         assert!(validate_ftp_arg("foo\0bar").is_err());
+    }
+
+    #[test]
+    fn parse_client_tls_identity_rejects_empty_and_malformed_pem() {
+        assert!(parse_client_tls_identity("", "key").is_err());
+        assert!(parse_client_tls_identity("cert", "").is_err());
+        assert!(parse_client_tls_identity("not a pem", "also not a pem").is_err());
+        let cert_only = "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n";
+        assert!(parse_client_tls_identity(cert_only, "not a key").is_err());
     }
 }
