@@ -88,18 +88,28 @@ impl AppState {
     }
 
     /// Returns true if `target` is inside `app_data_dir` or points to the active vault file
-    /// (or its SQLite journal/WAL sidecars).
+    /// (or its SQLite journal/WAL sidecars). Walks up existing ancestors so non-existent nested
+    /// paths under `app_data_dir` are also caught.
     pub fn is_protected_vault_path(&self, target: &Path) -> bool {
         let canon_target = std::fs::canonicalize(target).ok();
-        let canon_parent = target.parent().and_then(|p| std::fs::canonicalize(p).ok());
+        let canon_nearest_ancestor = if canon_target.is_some() {
+            canon_target.clone()
+        } else {
+            let mut cursor = target.parent();
+            let mut found = None;
+            while let Some(dir) = cursor {
+                if let Ok(c) = std::fs::canonicalize(dir) {
+                    found = Some(c);
+                    break;
+                }
+                cursor = dir.parent();
+            }
+            found
+        };
 
         if let Ok(canon_app) = std::fs::canonicalize(&self.app_data_dir) {
-            if let Some(ref ct) = canon_target {
+            if let Some(ref ct) = canon_nearest_ancestor {
                 if ct.starts_with(&canon_app) {
-                    return true;
-                }
-            } else if let Some(ref cp) = canon_parent {
-                if cp.starts_with(&canon_app) {
                     return true;
                 }
             }
@@ -123,6 +133,25 @@ impl AppState {
             }
         }
 
+        false
+    }
+
+    /// Returns true if deleting `target` recursively as a directory would delete `app_data_dir`
+    /// or the active vault file.
+    pub fn is_ancestor_of_protected_vault(&self, target: &Path) -> bool {
+        let Ok(canon_target) = std::fs::canonicalize(target) else {
+            return false;
+        };
+        if let Ok(canon_app) = std::fs::canonicalize(&self.app_data_dir) {
+            if canon_app.starts_with(&canon_target) {
+                return true;
+            }
+        }
+        if let Ok(canon_active) = std::fs::canonicalize(self.active_vault_path()) {
+            if canon_active.starts_with(&canon_target) {
+                return true;
+            }
+        }
         false
     }
 

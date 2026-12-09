@@ -396,19 +396,23 @@ impl FileTransferClient for SftpClient {
         self.logger.info(format!("SFTP recursive delete: {path}"));
 
         // Guard against symlinks at root target: never descend into a symlinked directory.
-        if let Ok(meta) = self.sftp.symlink_metadata(path).await {
-            if meta.is_symlink() {
-                self.sftp.remove_file(path).await.map_err(|e| {
-                    self.logger.error(format!("SFTP remove symlink error: {e}"));
-                    AppError::Protocol(e.to_string())
-                })?;
-                self.logger.response(format!("Removed symlink {path}"));
-                return Ok(());
-            }
+        let meta = self.sftp.symlink_metadata(path).await.map_err(|e| {
+            self.logger.error(format!("SFTP lstat error ({path}): {e}"));
+            AppError::Protocol(e.to_string())
+        })?;
+        if meta.is_symlink() {
+            self.sftp.remove_file(path).await.map_err(|e| {
+                self.logger.error(format!("SFTP remove symlink error: {e}"));
+                AppError::Protocol(e.to_string())
+            })?;
+            self.logger.response(format!("Removed symlink {path}"));
+            return Ok(());
         }
 
+        const MAX_RECURSIVE_DELETE_ENTRIES: usize = 50_000;
         // Iterative post-order traversal: (dir_path, depth, expanded)
         let mut stack: Vec<(String, usize, bool)> = vec![(path.to_string(), 0, false)];
+        let mut processed_entries: usize = 0;
         while let Some((curr_dir, depth, expanded)) = stack.pop() {
             if expanded {
                 self.sftp.remove_dir(&curr_dir).await.map_err(|e| {
@@ -432,6 +436,12 @@ impl FileTransferClient for SftpClient {
             })?;
 
             for entry in read_dir {
+                processed_entries += 1;
+                if processed_entries > MAX_RECURSIVE_DELETE_ENTRIES {
+                    return Err(AppError::Validation(format!(
+                        "Recursive delete exceeded maximum entry limit ({MAX_RECURSIVE_DELETE_ENTRIES})"
+                    )));
+                }
                 let name = entry.file_name();
                 if name == "." || name == ".." || name.contains('/') || name.contains('\0') {
                     continue;

@@ -6,7 +6,6 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
-use crate::db;
 use crate::error::{AppError, AppResult};
 use crate::protocols::{BandwidthLimiter, TransferControl};
 use crate::state::AppState;
@@ -76,25 +75,46 @@ pub fn sanitize_edit_filename(remote_path: &str) -> String {
 }
 
 fn ensure_temp_edit_dir(app_data_dir: &Path) -> AppResult<PathBuf> {
-    let dir = std::env::temp_dir().join("cd-remote-edit");
-    if let (Ok(canon_app), Ok(canon_tmp)) = (
+    let base = dirs::cache_dir().unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("cd-remote-edit");
+    if let (Ok(canon_app), Ok(canon_base)) = (
         std::fs::canonicalize(app_data_dir),
-        std::fs::canonicalize(std::env::temp_dir()),
+        std::fs::canonicalize(&base),
     ) {
-        if canon_tmp.starts_with(&canon_app) {
+        if canon_base.starts_with(&canon_app) {
             return Err(AppError::Validation(
                 "Temporary edit directory must not reside inside application vault directory"
                     .into(),
             ));
         }
     }
-    std::fs::create_dir_all(&dir)?;
+    if let Ok(meta) = std::fs::symlink_metadata(&dir) {
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            return Err(AppError::Validation(
+                "Temporary edit directory is invalid or a symbolic link".into(),
+            ));
+        }
+    } else {
+        std::fs::create_dir_all(&dir)?;
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
     }
     Ok(dir)
+}
+
+fn precreate_restricted_temp_file(path: &Path) -> AppResult<()> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)?;
+    Ok(())
 }
 
 fn set_restricted_file_perms(path: &Path) {
@@ -197,18 +217,19 @@ fn open_in_external_editor(path: &Path, custom_command: Option<&str>) -> AppResu
 
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &path.to_string_lossy()])
-            .creation_flags(CREATE_NO_WINDOW)
+        // Use notepad.exe directly instead of `cmd /C start` so downloaded remote files
+        // (.bat, .cmd, .ps1, .vbs, .exe, etc.) are opened as text and never executed.
+        std::process::Command::new("notepad.exe")
+            .arg(path)
             .spawn()
             .map_err(|e| AppError::Protocol(format!("Failed to launch external editor: {e}")))?;
         Ok(())
     }
     #[cfg(target_os = "macos")]
     {
+        // `-t` opens the file in the default plain-text editor instead of executing bundles/scripts.
         std::process::Command::new("open")
+            .arg("-t")
             .arg(path)
             .spawn()
             .map_err(|e| AppError::Protocol(format!("Failed to launch external editor: {e}")))?;
@@ -239,6 +260,7 @@ pub async fn remote_read_text_file(
     let conn = state.get_connection(&tab_id).await?;
     let temp_dir = ensure_temp_edit_dir(&state.app_data_dir)?;
     let temp_path = temp_dir.join(format!("inline_{}.tmp", Uuid::new_v4()));
+    precreate_restricted_temp_file(&temp_path)?;
 
     let result = async {
         let mut client = conn.lock().await;
@@ -365,12 +387,9 @@ pub async fn remote_open_external(
     let initial_mtime = meta.modified().ok();
     let initial_len = meta.len();
 
-    let custom_editor = {
-        let conn = state.db_lock()?;
-        db::load_app_config(&conn)
-            .map(|c| c.external_editor_command)
-            .unwrap_or_default()
-    };
+    let custom_editor = crate::commands::vault::load_vault_config(&state.app_data_dir)
+        .external_editor_command
+        .unwrap_or_default();
 
     if let Err(e) = open_in_external_editor(&temp_path, Some(&custom_editor)) {
         let _ = tokio::fs::remove_file(&temp_path).await;
@@ -419,11 +438,14 @@ pub async fn remote_open_external(
                 break;
             };
 
-            let Ok(meta) = tokio::fs::metadata(&temp_path).await else {
+            let Ok(sym_meta) = tokio::fs::symlink_metadata(&temp_path).await else {
                 break;
             };
-            let curr_mtime = meta.modified().ok();
-            let curr_len = meta.len();
+            if sym_meta.file_type().is_symlink() {
+                break;
+            }
+            let curr_mtime = sym_meta.modified().ok();
+            let curr_len = sym_meta.len();
 
             if curr_mtime == last_mtime && curr_len == last_len {
                 continue;
@@ -432,6 +454,13 @@ pub async fn remote_open_external(
             // Brief debounce so editors finishing atomic/truncate writes complete cleanly
             tokio::time::sleep(Duration::from_millis(300)).await;
             if cancel_flag.load(Ordering::Relaxed) {
+                break;
+            }
+
+            let Ok(sym_meta_after) = tokio::fs::symlink_metadata(&temp_path).await else {
+                continue;
+            };
+            if sym_meta_after.file_type().is_symlink() {
                 break;
             }
 

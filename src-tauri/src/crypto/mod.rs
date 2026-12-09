@@ -109,14 +109,15 @@ fn validate_vault_id(vault_id: &str) -> AppResult<()> {
 }
 
 fn read_key_file(key_path: &Path) -> AppResult<MasterKey> {
-    let encoded = fs::read_to_string(key_path).map_err(|e| {
+    let encoded = zeroize::Zeroizing::new(fs::read_to_string(key_path).map_err(|e| {
         AppError::Crypto(format!(
             "Could not read local transparent vault key: {e}"
         ))
-    })?;
-    let decoded = B64
-        .decode(encoded.trim())
-        .map_err(|e| AppError::Crypto(format!("Invalid local key encoding: {e}")))?;
+    })?);
+    let decoded = zeroize::Zeroizing::new(
+        B64.decode(encoded.trim())
+            .map_err(|e| AppError::Crypto(format!("Invalid local key encoding: {e}")))?,
+    );
     if decoded.len() != 32 {
         return Err(AppError::Crypto("Invalid local key length".into()));
     }
@@ -133,13 +134,18 @@ pub fn save_transparent_key(
     validate_vault_id(vault_id)?;
     let keys_dir = app_data_dir.join(KEYS_SUBDIR);
     fs::create_dir_all(&keys_dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&keys_dir, fs::Permissions::from_mode(0o700));
+    }
     let key_path = keys_dir.join(format!("{vault_id}.key"));
     let encoded = zeroize::Zeroizing::new(B64.encode(key.0));
 
     #[cfg(unix)]
     {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let mut file = fs::OpenOptions::new()
             .write(true)
             .create(true)
@@ -147,6 +153,7 @@ pub fn save_transparent_key(
             .mode(0o600)
             .open(&key_path)?;
         file.write_all(encoded.as_bytes())?;
+        let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
     }
 
     #[cfg(not(unix))]
@@ -157,15 +164,21 @@ pub fn save_transparent_key(
     Ok(())
 }
 
-pub fn load_transparent_key(app_data_dir: &Path, vault_id: &str) -> AppResult<MasterKey> {
+pub fn load_transparent_key(
+    app_data_dir: &Path,
+    vault_id: &str,
+    allow_legacy: bool,
+) -> AppResult<MasterKey> {
     validate_vault_id(vault_id)?;
     let per_vault_path = app_data_dir.join(KEYS_SUBDIR).join(format!("{vault_id}.key"));
     if per_vault_path.exists() {
         return read_key_file(&per_vault_path);
     }
-    let legacy_path = app_data_dir.join(LEGACY_KEY_FILE_NAME);
-    if legacy_path.exists() {
-        return read_key_file(&legacy_path);
+    if allow_legacy {
+        let legacy_path = app_data_dir.join(LEGACY_KEY_FILE_NAME);
+        if legacy_path.exists() {
+            return read_key_file(&legacy_path);
+        }
     }
     Err(AppError::Crypto(
         "Local transparent key for this vault was not found on this device. Switch the vault to Master Password mode on the original device to open it elsewhere.".into(),
@@ -227,15 +240,16 @@ mod tests {
         save_transparent_key(&dir, "vault-1", &k1).unwrap();
         save_transparent_key(&dir, "vault-2", &k2).unwrap();
 
-        assert_eq!(load_transparent_key(&dir, "vault-1").unwrap().0, k1.0);
-        assert_eq!(load_transparent_key(&dir, "vault-2").unwrap().0, k2.0);
+        assert_eq!(load_transparent_key(&dir, "vault-1", false).unwrap().0, k1.0);
+        assert_eq!(load_transparent_key(&dir, "vault-2", false).unwrap().0, k2.0);
         assert!(save_transparent_key(&dir, "../escape", &k1).is_err());
 
-        // Legacy fallback when per-vault key does not exist
+        // Legacy fallback allowed only when `allow_legacy` is true
         let legacy_key = MasterKey::random();
         fs::write(dir.join(LEGACY_KEY_FILE_NAME), B64.encode(legacy_key.0)).unwrap();
+        assert!(load_transparent_key(&dir, "legacy-vault", false).is_err());
         assert_eq!(
-            load_transparent_key(&dir, "legacy-vault").unwrap().0,
+            load_transparent_key(&dir, "legacy-vault", true).unwrap().0,
             legacy_key.0
         );
 

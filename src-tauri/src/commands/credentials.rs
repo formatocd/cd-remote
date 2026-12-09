@@ -56,7 +56,7 @@ fn encrypt_secret_payload(
         tls_key: input.tls_key.clone().filter(|s| !s.trim().is_empty()),
     };
     let has_passphrase = payload.passphrase.is_some();
-    let serialized = serde_json::to_vec(&payload)?;
+    let serialized = zeroize::Zeroizing::new(serde_json::to_vec(&payload)?);
     let (ct, nonce) = crypto::encrypt(key, &serialized)?;
     Ok((ct, nonce, has_passphrase))
 }

@@ -423,8 +423,29 @@ impl FileTransferClient for FtpClient {
         validate_ftp_arg(path)?;
         self.logger.info(format!("FTP recursive delete: {path}"));
 
+        // Guard against symlinks at the root target by checking the parent directory listing.
+        let trimmed = path.trim_end_matches('/');
+        if let Some((parent_raw, name)) = trimmed.rsplit_once('/') {
+            let parent = if parent_raw.is_empty() { "/" } else { parent_raw };
+            if let Ok(parent_entries) = self.list_dir(parent).await {
+                if let Some(target_entry) = parent_entries.into_iter().find(|e| e.name == name) {
+                    if target_entry.is_symlink {
+                        self.logger.command(format!("DELE {path}"));
+                        self.stream.rm(path).await.map_err(|e| {
+                            self.logger.error(format!("DELE symlink error ({path}): {e}"));
+                            AppError::Protocol(e.to_string())
+                        })?;
+                        self.logger.response(format!("250 Removed symlink {path}"));
+                        return Ok(());
+                    }
+                }
+            }
+        }
+
+        const MAX_RECURSIVE_DELETE_ENTRIES: usize = 50_000;
         let orig_pwd = self.stream.pwd().await.ok();
         let mut stack: Vec<(String, usize, bool)> = vec![(path.to_string(), 0, false)];
+        let mut processed_entries: usize = 0;
 
         while let Some((curr_dir, depth, expanded)) = stack.pop() {
             if expanded {
@@ -454,6 +475,12 @@ impl FileTransferClient for FtpClient {
 
             let entries = self.list_dir(&curr_dir).await?;
             for entry in entries {
+                processed_entries += 1;
+                if processed_entries > MAX_RECURSIVE_DELETE_ENTRIES {
+                    return Err(AppError::Validation(format!(
+                        "Recursive delete exceeded maximum entry limit ({MAX_RECURSIVE_DELETE_ENTRIES})"
+                    )));
+                }
                 if entry.is_symlink || !entry.is_dir {
                     validate_ftp_arg(&entry.path)?;
                     self.logger.command(format!("DELE {}", entry.path));

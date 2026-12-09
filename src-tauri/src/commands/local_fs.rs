@@ -242,7 +242,9 @@ fn validate_deletable_path(path: &str) -> AppResult<&Path> {
 pub fn local_delete(state: State<'_, AppState>, path: String, is_dir: bool) -> AppResult<()> {
     let _ = state.get_master_key()?;
     let target = validate_deletable_path(&path)?;
-    if state.is_protected_vault_path(target) {
+    if state.is_protected_vault_path(target)
+        || (is_dir && state.is_ancestor_of_protected_vault(target))
+    {
         return Err(AppError::Validation(
             "Refusing to delete files inside application vault directory".into(),
         ));

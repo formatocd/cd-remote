@@ -63,11 +63,12 @@ pub fn parse_putty_reg(content: &str) -> AppResult<ExternalImportPreview> {
                 sections.push(sec);
             }
             let header = &line[1..line.len() - 1];
-            let lower = header.to_lowercase();
+            let lower = header.to_ascii_lowercase();
             if let Some(pos) = lower.find("\\putty\\sessions\\") {
-                let session_raw = &header[pos + "\\putty\\sessions\\".len()..];
-                if !session_raw.is_empty() && !session_raw.contains('\\') {
-                    current = Some((session_raw.to_string(), HashMap::new()));
+                if let Some(session_raw) = header.get(pos + "\\putty\\sessions\\".len()..) {
+                    if !session_raw.is_empty() && !session_raw.contains('\\') {
+                        current = Some((session_raw.to_string(), HashMap::new()));
+                    }
                 }
             }
             continue;

@@ -515,6 +515,23 @@ pub fn setup_from_json(
     mode: SecurityMode,
     master_password: Option<String>,
 ) -> AppResult<SecurityStatus> {
+    if state.is_vault_missing() {
+        return Err(AppError::NotFound("Active vault file is missing".into()));
+    }
+    if raw_json.len() as u64 > MAX_BACKUP_FILE_BYTES {
+        return Err(AppError::Validation(
+            "Import payload exceeds maximum allowed size (50 MiB)".into(),
+        ));
+    }
+    {
+        let conn = state.db_lock()?;
+        if db::get_security_mode(&conn)?.is_some() {
+            return Err(AppError::Validation(
+                "Security mode is already initialized".into(),
+            ));
+        }
+    }
+
     let bundle: ExportBundle = serde_json::from_str(&raw_json)?;
     if bundle.app != "cd-remote" && bundle.app != "cd-connector" {
         return Err(AppError::Validation(
@@ -541,14 +558,7 @@ pub fn setup_from_json(
         }
     }
 
-    // 2. Prepare new local vault key & config
-    let mut conn = state.db_lock()?;
-    if db::get_security_mode(&conn)?.is_some() {
-        return Err(AppError::Validation(
-            "Security mode is already initialized".into(),
-        ));
-    }
-
+    // 2. Derive/generate local vault key OUTSIDE the SQLite lock
     let (local_key, salt_b64) = match mode {
         SecurityMode::MasterPassword => {
             let pwd = master_password.unwrap_or_default();
@@ -566,6 +576,12 @@ pub fn setup_from_json(
     let verification = crypto::create_verification_token(&local_key)?;
 
     // 3. Transactionally initialize security config and populate DB from JSON
+    let mut conn = state.db_lock()?;
+    if db::get_security_mode(&conn)?.is_some() {
+        return Err(AppError::Validation(
+            "Security mode is already initialized".into(),
+        ));
+    }
     let tx = conn.transaction()?;
 
     db::set_config_value(&tx, "security_mode", mode.as_str())?;

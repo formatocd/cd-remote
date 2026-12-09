@@ -18,6 +18,8 @@ pub struct VaultConfigFile {
     pub active_vault_path: Option<String>,
     #[serde(default)]
     pub recent_vaults: Vec<String>,
+    #[serde(default)]
+    pub external_editor_command: Option<String>,
 }
 
 pub fn default_vault_path(app_data_dir: &Path) -> PathBuf {
@@ -34,9 +36,19 @@ pub fn load_vault_config(app_data_dir: &Path) -> VaultConfigFile {
 
 pub fn save_vault_config(app_data_dir: &Path, cfg: &VaultConfigFile) -> AppResult<()> {
     fs::create_dir_all(app_data_dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(app_data_dir, fs::Permissions::from_mode(0o700));
+    }
     let cfg_path = app_data_dir.join(VAULT_CONFIG_FILE);
     let json = serde_json::to_string_pretty(cfg)?;
-    fs::write(cfg_path, json)?;
+    fs::write(&cfg_path, json)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&cfg_path, fs::Permissions::from_mode(0o600));
+    }
     Ok(())
 }
 
@@ -101,6 +113,14 @@ fn validate_vault_path_input(raw: &str) -> AppResult<PathBuf> {
     if !path.is_absolute() {
         return Err(AppError::Validation(
             "Vault file path must be an absolute path".into(),
+        ));
+    }
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(AppError::Validation(
+            "Vault file path cannot contain '..' segments".into(),
         ));
     }
     if let Ok(meta) = fs::symlink_metadata(&path) {
@@ -232,13 +252,15 @@ async fn open_vault_internal(
 
     // Pre-verify transparent key BEFORE shutting down the currently open vault
     let verified_transparent_key = if mode == Some(SecurityMode::Transparent) {
-        let key = crypto::load_transparent_key(&state.app_data_dir, &vault_id)?;
-        if let Some(token) = db::get_config_value(&new_conn, "verification_hash")? {
-            if !crypto::verify_key(&key, &token)? {
-                return Err(AppError::Crypto(
-                    "Local transparent key does not match this vault. Switch to Master Password mode on the original device.".into(),
-                ));
-            }
+        let is_default = is_same_path(&target, &default_vault_path(&state.app_data_dir));
+        let token = db::get_config_value(&new_conn, "verification_hash")?.ok_or_else(|| {
+            AppError::Crypto("Missing verification token for transparent vault".into())
+        })?;
+        let key = crypto::load_transparent_key(&state.app_data_dir, &vault_id, is_default)?;
+        if !crypto::verify_key(&key, &token)? {
+            return Err(AppError::Crypto(
+                "Local transparent key does not match this vault. Switch to Master Password mode on the original device.".into(),
+            ));
         }
         Some(key)
     } else {
@@ -366,6 +388,7 @@ pub fn move_vault(
 
 #[tauri::command]
 pub fn remove_recent_vault(state: State<'_, AppState>, path: String) -> AppResult<VaultInfo> {
+    let _ = state.get_master_key()?;
     let target = PathBuf::from(path.trim());
     let mut cfg = load_vault_config(&state.app_data_dir);
     cfg.recent_vaults

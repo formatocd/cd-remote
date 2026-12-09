@@ -39,13 +39,18 @@ pub fn get_security_status(state: State<'_, AppState>) -> AppResult<SecurityStat
         }),
         Some(SecurityMode::Transparent) => {
             if !state.is_unlocked() {
-                let key = crypto::load_transparent_key(&state.app_data_dir, &vault_id)?;
-                if let Some(token) = verification_token {
-                    if !crypto::verify_key(&key, &token)? {
-                        return Err(AppError::Crypto(
-                            "Transparent vault key verification failed".into(),
-                        ));
-                    }
+                let is_default = crate::commands::vault::is_same_path(
+                    &state.active_vault_path(),
+                    &crate::commands::vault::default_vault_path(&state.app_data_dir),
+                );
+                let token = verification_token.ok_or_else(|| {
+                    AppError::Crypto("Missing verification token for transparent vault".into())
+                })?;
+                let key = crypto::load_transparent_key(&state.app_data_dir, &vault_id, is_default)?;
+                if !crypto::verify_key(&key, &token)? {
+                    return Err(AppError::Crypto(
+                        "Transparent vault key verification failed".into(),
+                    ));
                 }
                 state.set_master_key(Some(key))?;
             }
