@@ -1,7 +1,7 @@
 use chrono::Utc;
 use rusqlite::Connection;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Duration;
 use tauri::AppHandle;
@@ -24,6 +24,8 @@ pub struct AppState {
     pub db: Mutex<Connection>,
     pub master_key: RwLock<Option<MasterKey>>,
     pub app_data_dir: PathBuf,
+    pub active_vault_path: RwLock<PathBuf>,
+    pub vault_missing: RwLock<bool>,
     pub connections: Arc<AsyncRwLock<HashMap<String, SharedClient>>>,
     pub ssh_terminals: Arc<AsyncRwLock<HashMap<String, SshTerminalHandle>>>,
     pub ssh_log_files: Arc<AsyncRwLock<HashMap<String, SharedLogFile>>>,
@@ -33,11 +35,19 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(conn: Connection, app_data_dir: PathBuf, config: &AppConfig) -> Self {
+    pub fn new(
+        conn: Connection,
+        app_data_dir: PathBuf,
+        active_vault_path: PathBuf,
+        vault_missing: bool,
+        config: &AppConfig,
+    ) -> Self {
         Self {
             db: Mutex::new(conn),
             master_key: RwLock::new(None),
             app_data_dir,
+            active_vault_path: RwLock::new(active_vault_path),
+            vault_missing: RwLock::new(vault_missing),
             connections: Arc::new(AsyncRwLock::new(HashMap::new())),
             ssh_terminals: Arc::new(AsyncRwLock::new(HashMap::new())),
             ssh_log_files: Arc::new(AsyncRwLock::new(HashMap::new())),
@@ -49,6 +59,71 @@ impl AppState {
                 config.download_limit_kbps,
             ),
         }
+    }
+
+    pub fn active_vault_path(&self) -> PathBuf {
+        self.active_vault_path
+            .read()
+            .map(|p| p.clone())
+            .unwrap_or_else(|e| e.into_inner().clone())
+    }
+
+    pub fn set_active_vault_path(&self, path: PathBuf) {
+        if let Ok(mut guard) = self.active_vault_path.write() {
+            *guard = path;
+        }
+    }
+
+    pub fn is_vault_missing(&self) -> bool {
+        self.vault_missing
+            .read()
+            .map(|v| *v)
+            .unwrap_or(false)
+    }
+
+    pub fn set_vault_missing(&self, missing: bool) {
+        if let Ok(mut guard) = self.vault_missing.write() {
+            *guard = missing;
+        }
+    }
+
+    /// Returns true if `target` is inside `app_data_dir` or points to the active vault file
+    /// (or its SQLite journal/WAL sidecars).
+    pub fn is_protected_vault_path(&self, target: &Path) -> bool {
+        let canon_target = std::fs::canonicalize(target).ok();
+        let canon_parent = target.parent().and_then(|p| std::fs::canonicalize(p).ok());
+
+        if let Ok(canon_app) = std::fs::canonicalize(&self.app_data_dir) {
+            if let Some(ref ct) = canon_target {
+                if ct.starts_with(&canon_app) {
+                    return true;
+                }
+            } else if let Some(ref cp) = canon_parent {
+                if cp.starts_with(&canon_app) {
+                    return true;
+                }
+            }
+        }
+
+        let active = self.active_vault_path();
+        let mut protected_candidates = vec![active.clone()];
+        let active_str = active.to_string_lossy();
+        for suffix in ["-wal", "-shm", "-journal"] {
+            protected_candidates.push(PathBuf::from(format!("{active_str}{suffix}")));
+        }
+
+        for candidate in &protected_candidates {
+            if let (Some(ref ct), Ok(cc)) = (&canon_target, std::fs::canonicalize(candidate)) {
+                if ct == &cc {
+                    return true;
+                }
+            }
+            if target == candidate.as_path() {
+                return true;
+            }
+        }
+
+        false
     }
 
     /// Starts a new connection attempt for `tab_id` and returns its unique generation token.
@@ -129,6 +204,12 @@ impl AppState {
                 let _ = client.disconnect().await;
             })
             .await;
+        }
+
+        if !self.is_vault_missing() {
+            if let Ok(conn) = self.db.lock() {
+                db::checkpoint_and_prepare_close(&conn);
+            }
         }
     }
 
@@ -250,7 +331,13 @@ mod tests {
     #[test]
     fn tab_generation_invalidates_in_flight_connects() {
         let conn = Connection::open_in_memory().unwrap();
-        let state = AppState::new(conn, PathBuf::from("."), &AppConfig::default());
+        let state = AppState::new(
+            conn,
+            PathBuf::from("."),
+            PathBuf::from("./cd-remote.db"),
+            false,
+            &AppConfig::default(),
+        );
 
         let g1 = state.begin_tab_connect("tab-1");
         assert!(state.is_tab_generation_current("tab-1", g1));

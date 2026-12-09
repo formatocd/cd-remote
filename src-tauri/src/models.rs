@@ -30,6 +30,27 @@ pub struct SecurityStatus {
     pub initialized: bool,
     pub mode: Option<SecurityMode>,
     pub unlocked: bool,
+    #[serde(default)]
+    pub vault_missing: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecentVaultEntry {
+    pub path: String,
+    pub name: String,
+    pub exists: bool,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultInfo {
+    pub active_path: String,
+    pub name: String,
+    pub is_default: bool,
+    pub is_external: bool,
+    pub missing: bool,
+    pub default_path: String,
+    pub recent_vaults: Vec<RecentVaultEntry>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -475,13 +496,17 @@ pub struct ExportSummary {
     pub sessions_count: usize,
 }
 
-// --- External Importers (MobaXterm, Devolutions RDM) ---
+// --- External Importers (MobaXterm, Devolutions RDM, FileZilla, WinSCP, OpenSSH, PuTTY) ---
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalImportSource {
     Mobaxterm,
     Rdm,
+    Filezilla,
+    Winscp,
+    Openssh,
+    Putty,
 }
 
 impl ExternalImportSource {
@@ -489,6 +514,10 @@ impl ExternalImportSource {
         match self {
             ExternalImportSource::Mobaxterm => "MobaXterm_Import",
             ExternalImportSource::Rdm => "RDM_Import",
+            ExternalImportSource::Filezilla => "FileZilla_Import",
+            ExternalImportSource::Winscp => "WinSCP_Import",
+            ExternalImportSource::Openssh => "OpenSSH_Import",
+            ExternalImportSource::Putty => "PuTTY_Import",
         }
     }
 }

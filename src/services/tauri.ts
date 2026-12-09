@@ -26,6 +26,7 @@ import type {
   SessionInput,
   SshConnectRequest,
   TransferItem,
+  VaultInfo,
 } from "../types";
 
 export const api = {
@@ -49,6 +50,16 @@ export const api = {
       currentPassword: currentPassword ?? null,
       newPassword: newPassword ?? null,
     }),
+
+  // Vault location & multi-vault management
+  getVaultInfo: () => invoke<VaultInfo>("get_vault_info"),
+  createVault: (path: string) => invoke<SecurityStatus>("create_vault", { path }),
+  openVault: (path: string) => invoke<SecurityStatus>("open_vault", { path }),
+  moveVault: (newPath: string, deleteOld: boolean) =>
+    invoke<VaultInfo>("move_vault", { newPath, deleteOld }),
+  useDefaultVault: () => invoke<SecurityStatus>("use_default_vault"),
+  removeRecentVault: (path: string) =>
+    invoke<VaultInfo>("remove_recent_vault", { path }),
 
   // Credentials
   listCredentials: () => invoke<CredentialSummary[]>("list_credentials"),

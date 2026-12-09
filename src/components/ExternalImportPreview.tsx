@@ -300,9 +300,7 @@ export function ExternalImportPreviewView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
-              {preview.source === "mobaxterm"
-                ? t("portability.ext_source_mobaxterm")
-                : t("portability.ext_source_rdm")}
+              {t(`portability.ext_source_${preview.source}`)}
             </span>
             <span className="text-xs text-zinc-500 dark:text-zinc-400">
               {t("portability.sessions_section")}: {activeSessionsCount}/{sessions.length}

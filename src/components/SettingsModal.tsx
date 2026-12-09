@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   Settings,
   Shield,
@@ -13,6 +13,11 @@ import {
   KeyRound,
   Loader2,
   FolderOpen,
+  Database,
+  PlusCircle,
+  FolderInput,
+  Copy,
+  AlertTriangle,
 } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
@@ -36,12 +41,27 @@ type SettingsTab = "general" | "terminal" | "security";
 export function SettingsModal({ onClose }: SettingsModalProps) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
-  const { config, security, updateConfig, setSecurity } = useAppStore(
+  const {
+    config,
+    security,
+    vaultInfo,
+    tabs,
+    transfers,
+    updateConfig,
+    setSecurity,
+    refreshVaultInfo,
+    applyVaultSwitch,
+  } = useAppStore(
     useShallow((s) => ({
       config: s.config,
       security: s.security,
+      vaultInfo: s.vaultInfo,
+      tabs: s.tabs,
+      transfers: s.transfers,
       updateConfig: s.updateConfig,
       setSecurity: s.setSecurity,
+      refreshVaultInfo: s.refreshVaultInfo,
+      applyVaultSwitch: s.applyVaultSwitch,
     }))
   );
 
@@ -114,6 +134,118 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [loadingHosts, setLoadingHosts] = useState(false);
   const [hostsErr, setHostsErr] = useState<string | null>(null);
   const [confirmClearHosts, setConfirmClearHosts] = useState(false);
+
+  // Vault location & multi-vault management state
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [vaultErr, setVaultErr] = useState<string | null>(null);
+  const [vaultMsg, setVaultMsg] = useState<string | null>(null);
+  const [deleteOldOnMove, setDeleteOldOnMove] = useState(true);
+  const [pendingVaultAction, setPendingVaultAction] = useState<{
+    kind: "open" | "create";
+    path: string;
+  } | null>(null);
+
+  const hasActiveWork =
+    tabs.length > 0 ||
+    transfers.some(
+      (tr) =>
+        tr.status === "in_progress" ||
+        tr.status === "queued" ||
+        tr.status === "waiting_conflict"
+    );
+
+  const executeVaultSwitch = async (kind: "open" | "create", path: string) => {
+    setVaultErr(null);
+    setVaultMsg(null);
+    setVaultBusy(true);
+    try {
+      const status =
+        kind === "create"
+          ? await api.createVault(path)
+          : await api.openVault(path);
+      await applyVaultSwitch(status);
+      onClose();
+    } catch (err) {
+      setVaultErr(extractErrorMessage(err));
+    } finally {
+      setVaultBusy(false);
+    }
+  };
+
+  const requestVaultSwitch = (kind: "open" | "create", path: string) => {
+    if (hasActiveWork) {
+      setPendingVaultAction({ kind, path });
+    } else {
+      executeVaultSwitch(kind, path);
+    }
+  };
+
+  const handleOpenVaultDialog = async () => {
+    setVaultErr(null);
+    setVaultMsg(null);
+    const selected = await open({
+      multiple: false,
+      title: t("vault.open_dialog_title"),
+      filters: [{ name: "CD Remote Vault", extensions: ["cdrv", "db"] }],
+    });
+    if (!selected || Array.isArray(selected)) return;
+    requestVaultSwitch("open", selected);
+  };
+
+  const handleCreateVaultDialog = async () => {
+    setVaultErr(null);
+    setVaultMsg(null);
+    const selected = await save({
+      title: t("vault.create_dialog_title"),
+      defaultPath: "cd-remote.cdrv",
+      filters: [{ name: "CD Remote Vault", extensions: ["cdrv", "db"] }],
+    });
+    if (!selected) return;
+    requestVaultSwitch("create", selected);
+  };
+
+  const handleMoveVaultDialog = async () => {
+    setVaultErr(null);
+    setVaultMsg(null);
+    const suggested = vaultInfo?.name ? `${vaultInfo.name}.cdrv` : "cd-remote.cdrv";
+    const selected = await save({
+      title: t("vault.move_dialog_title"),
+      defaultPath: suggested,
+      filters: [{ name: "CD Remote Vault", extensions: ["cdrv", "db"] }],
+    });
+    if (!selected) return;
+    setVaultBusy(true);
+    try {
+      await api.moveVault(selected, deleteOldOnMove);
+      await refreshVaultInfo();
+      setVaultMsg(t("vault.moved_success"));
+    } catch (err) {
+      setVaultErr(extractErrorMessage(err));
+    } finally {
+      setVaultBusy(false);
+    }
+  };
+
+  const handleRemoveRecentVault = async (path: string) => {
+    setVaultErr(null);
+    try {
+      await api.removeRecentVault(path);
+      await refreshVaultInfo();
+    } catch (err) {
+      setVaultErr(extractErrorMessage(err));
+    }
+  };
+
+  const handleCopyVaultPath = async () => {
+    if (!vaultInfo?.active_path) return;
+    try {
+      await navigator.clipboard.writeText(vaultInfo.active_path);
+      setVaultMsg(t("vault.path_copied"));
+      setTimeout(() => setVaultMsg(null), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   const loadKnownHosts = useCallback(async () => {
     setLoadingHosts(true);
@@ -547,6 +679,152 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
 
           {activeTab === "security" && (
             <div className="space-y-6">
+              {/* Vault Location & Multi-Vault Management */}
+              {vaultInfo && (
+                <div className="pb-5 border-b border-zinc-200 dark:border-zinc-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+                      <Database className="w-3.5 h-3.5" />
+                      {t("vault.section_title")}
+                    </h4>
+                    <span
+                      className={`px-2 py-0.5 text-[10px] font-medium rounded-full ${
+                        vaultInfo.is_default
+                          ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                          : "bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300"
+                      }`}
+                    >
+                      {vaultInfo.is_default ? t("vault.badge_default") : t("vault.badge_custom")}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                    <div
+                      title={vaultInfo.active_path}
+                      className="text-[11px] font-mono text-zinc-700 dark:text-zinc-300 truncate flex-1"
+                    >
+                      {vaultInfo.active_path}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyVaultPath}
+                      title={t("vault.copy_path")}
+                      className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer shrink-0"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {vaultInfo.is_external && security.mode === "transparent" && (
+                    <div className="flex items-start gap-2 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/70 rounded-lg px-3 py-2">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{t("vault.external_transparent_warning")}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={vaultBusy}
+                      onClick={handleOpenVaultDialog}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 disabled:opacity-50 cursor-pointer"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      {t("vault.open_existing")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={vaultBusy}
+                      onClick={handleCreateVaultDialog}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 disabled:opacity-50 cursor-pointer"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      {t("vault.create_new")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={vaultBusy}
+                      onClick={handleMoveVaultDialog}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 disabled:opacity-50 cursor-pointer"
+                    >
+                      <FolderInput className="w-3.5 h-3.5" />
+                      {t("vault.move_current")}
+                    </button>
+                  </div>
+
+                  <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={deleteOldOnMove}
+                      onChange={(e) => setDeleteOldOnMove(e.target.checked)}
+                      className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    {t("vault.delete_old_on_move")}
+                  </label>
+
+                  {vaultErr && (
+                    <div className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2">
+                      {vaultErr}
+                    </div>
+                  )}
+                  {vaultMsg && (
+                    <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-2">
+                      <CheckCircle2 className="w-4 h-4" />
+                      {vaultMsg}
+                    </div>
+                  )}
+
+                  {vaultInfo.recent_vaults.filter((r) => r.path !== vaultInfo.active_path).length >
+                    0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                        {t("vault.recent_title")}
+                      </div>
+                      <div className="max-h-32 overflow-y-auto divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-lg">
+                        {vaultInfo.recent_vaults
+                          .filter((r) => r.path !== vaultInfo.active_path)
+                          .map((rv) => (
+                            <div
+                              key={rv.path}
+                              className="px-2.5 py-1.5 flex items-center justify-between gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/40"
+                            >
+                              <button
+                                type="button"
+                                disabled={vaultBusy || !rv.exists}
+                                onClick={() => requestVaultSwitch("open", rv.path)}
+                                className="min-w-0 flex-1 text-left disabled:opacity-50 cursor-pointer"
+                              >
+                                <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate flex items-center gap-1.5">
+                                  <span className="truncate">{rv.name}</span>
+                                  {!rv.exists && (
+                                    <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                                      ({t("vault.not_found_badge")})
+                                    </span>
+                                  )}
+                                </div>
+                                <div
+                                  title={rv.path}
+                                  className="text-[10px] font-mono text-zinc-500 truncate"
+                                >
+                                  {rv.path}
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveRecentVault(rv.path)}
+                                title={t("app.delete")}
+                                className="p-1 rounded text-zinc-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <form onSubmit={handleSecurityChange} className="space-y-4">
                 <div className="text-xs text-zinc-600 dark:text-zinc-400">
                   {t("settings.current_mode")}:{" "}
@@ -726,6 +1004,18 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           message={t("settings.known_hosts_desc")}
           onConfirm={handleClearAllKnownHosts}
           onCancel={() => setConfirmClearHosts(false)}
+        />
+      )}
+      {pendingVaultAction && (
+        <ConfirmActionModal
+          title={t("vault.switch_confirm_title")}
+          message={t("vault.switch_confirm_message")}
+          onConfirm={async () => {
+            const action = pendingVaultAction;
+            setPendingVaultAction(null);
+            await executeVaultSwitch(action.kind, action.path);
+          }}
+          onCancel={() => setPendingVaultAction(null)}
         />
       )}
     </div>

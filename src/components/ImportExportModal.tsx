@@ -137,8 +137,12 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
         filters: [
           {
             name: "Supported Imports",
-            extensions: ["json", "mxtsessions", "rdm"],
+            extensions: ["json", "xml", "ini", "reg", "mxtsessions", "rdm"],
           },
+          { name: "All Files (OpenSSH config, etc.)", extensions: ["*"] },
+          { name: "FileZilla (sitemanager.xml)", extensions: ["xml"] },
+          { name: "WinSCP (.ini)", extensions: ["ini"] },
+          { name: "PuTTY (.reg)", extensions: ["reg"] },
           { name: "JSON (CD Remote / RDM)", extensions: ["json"] },
           { name: "MobaXterm", extensions: ["mxtsessions"] },
           { name: "Devolutions RDM", extensions: ["rdm"] },

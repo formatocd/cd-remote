@@ -652,8 +652,9 @@ pub fn setup_from_json(
         db::insert_session(&tx, &session)?;
     }
 
+    let vault_id = db::get_or_create_vault_id(&tx)?;
     if mode == SecurityMode::Transparent {
-        crypto::save_transparent_key(&state.app_data_dir, &local_key)?;
+        crypto::save_transparent_key(&state.app_data_dir, &vault_id, &local_key)?;
     }
 
     tx.commit()?;
@@ -663,12 +664,13 @@ pub fn setup_from_json(
         initialized: true,
         mode: Some(mode),
         unlocked: true,
+        vault_missing: false,
     })
 }
 
 const MAX_BACKUP_FILE_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 
-fn assert_safe_backup_path(app_data_dir: &Path, target: &Path) -> AppResult<()> {
+fn assert_safe_backup_path(state: &AppState, target: &Path) -> AppResult<()> {
     if let Ok(meta) = std::fs::symlink_metadata(target) {
         if meta.file_type().is_symlink() {
             return Err(AppError::Validation(
@@ -676,22 +678,10 @@ fn assert_safe_backup_path(app_data_dir: &Path, target: &Path) -> AppResult<()> 
             ));
         }
     }
-    if let Ok(canon_app) = std::fs::canonicalize(app_data_dir) {
-        if let Ok(canon_target) = std::fs::canonicalize(target) {
-            if canon_target.starts_with(&canon_app) {
-                return Err(AppError::Validation(
-                    "Refusing to access files inside application vault directory".into(),
-                ));
-            }
-        } else if let Some(parent) = target.parent() {
-            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
-                if canon_parent.starts_with(&canon_app) {
-                    return Err(AppError::Validation(
-                        "Refusing to access files inside application vault directory".into(),
-                    ));
-                }
-            }
-        }
+    if state.is_protected_vault_path(target) {
+        return Err(AppError::Validation(
+            "Refusing to access application vault or data directory".into(),
+        ));
     }
     Ok(())
 }
@@ -707,7 +697,7 @@ pub fn write_backup_file(
     if trimmed.is_empty() {
         return Err(AppError::Validation("Backup file path cannot be empty".into()));
     }
-    assert_safe_backup_path(&state.app_data_dir, Path::new(trimmed))?;
+    assert_safe_backup_path(&state, Path::new(trimmed))?;
     #[cfg(unix)]
     {
         use std::io::Write;
@@ -734,7 +724,7 @@ pub fn read_backup_file(state: State<'_, AppState>, path: String) -> AppResult<S
     if trimmed.is_empty() {
         return Err(AppError::Validation("Backup file path cannot be empty".into()));
     }
-    assert_safe_backup_path(&state.app_data_dir, Path::new(trimmed))?;
+    assert_safe_backup_path(&state, Path::new(trimmed))?;
     let meta = std::fs::metadata(trimmed)?;
     if meta.len() > MAX_BACKUP_FILE_BYTES {
         return Err(AppError::Validation(

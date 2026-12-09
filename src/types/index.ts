@@ -4,6 +4,24 @@ export interface SecurityStatus {
   initialized: boolean;
   mode: SecurityMode | null;
   unlocked: boolean;
+  vault_missing?: boolean;
+}
+
+export interface RecentVaultEntry {
+  path: string;
+  name: string;
+  exists: boolean;
+  is_default: boolean;
+}
+
+export interface VaultInfo {
+  active_path: string;
+  name: string;
+  is_default: boolean;
+  is_external: boolean;
+  missing: boolean;
+  default_path: string;
+  recent_vaults: RecentVaultEntry[];
 }
 
 export type AuthType = "password" | "ssh_key" | "ssh_agent" | "tls_cert";
@@ -201,7 +219,13 @@ export interface ExportSummary {
   sessions_count: number;
 }
 
-export type ExternalImportSource = "mobaxterm" | "rdm";
+export type ExternalImportSource =
+  | "mobaxterm"
+  | "rdm"
+  | "filezilla"
+  | "winscp"
+  | "openssh"
+  | "putty";
 
 export interface ExternalImportFolder {
   id: string;

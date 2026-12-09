@@ -12,7 +12,8 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 use crate::error::{AppError, AppResult};
 
 const VERIFICATION_SENTINEL: &[u8] = b"CD_CONNECTOR_VAULT_V1_OK";
-const KEY_FILE_NAME: &str = "vault.key";
+const LEGACY_KEY_FILE_NAME: &str = "vault.key";
+const KEYS_SUBDIR: &str = "keys";
 
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct MasterKey(pub [u8; 32]);
@@ -95,9 +96,44 @@ pub fn verify_key(key: &MasterKey, token_b64: &str) -> AppResult<bool> {
     }
 }
 
-pub fn save_transparent_key(app_data_dir: &Path, key: &MasterKey) -> AppResult<()> {
-    fs::create_dir_all(app_data_dir)?;
-    let key_path = app_data_dir.join(KEY_FILE_NAME);
+fn validate_vault_id(vault_id: &str) -> AppResult<()> {
+    if vault_id.is_empty()
+        || vault_id.len() > 64
+        || !vault_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(AppError::Validation("Invalid vault identifier".into()));
+    }
+    Ok(())
+}
+
+fn read_key_file(key_path: &Path) -> AppResult<MasterKey> {
+    let encoded = fs::read_to_string(key_path).map_err(|e| {
+        AppError::Crypto(format!(
+            "Could not read local transparent vault key: {e}"
+        ))
+    })?;
+    let decoded = B64
+        .decode(encoded.trim())
+        .map_err(|e| AppError::Crypto(format!("Invalid local key encoding: {e}")))?;
+    if decoded.len() != 32 {
+        return Err(AppError::Crypto("Invalid local key length".into()));
+    }
+    let mut bytes = [0u8; 32];
+    bytes.copy_from_slice(&decoded);
+    Ok(MasterKey::from_bytes(bytes))
+}
+
+pub fn save_transparent_key(
+    app_data_dir: &Path,
+    vault_id: &str,
+    key: &MasterKey,
+) -> AppResult<()> {
+    validate_vault_id(vault_id)?;
+    let keys_dir = app_data_dir.join(KEYS_SUBDIR);
+    fs::create_dir_all(&keys_dir)?;
+    let key_path = keys_dir.join(format!("{vault_id}.key"));
     let encoded = zeroize::Zeroizing::new(B64.encode(key.0));
 
     #[cfg(unix)]
@@ -121,28 +157,36 @@ pub fn save_transparent_key(app_data_dir: &Path, key: &MasterKey) -> AppResult<(
     Ok(())
 }
 
-pub fn load_transparent_key(app_data_dir: &Path) -> AppResult<MasterKey> {
-    let key_path = app_data_dir.join(KEY_FILE_NAME);
-    let encoded = fs::read_to_string(&key_path).map_err(|e| {
-        AppError::Crypto(format!(
-            "Could not read local transparent vault key: {e}"
-        ))
-    })?;
-    let decoded = B64
-        .decode(encoded.trim())
-        .map_err(|e| AppError::Crypto(format!("Invalid local key encoding: {e}")))?;
-    if decoded.len() != 32 {
-        return Err(AppError::Crypto("Invalid local key length".into()));
+pub fn load_transparent_key(app_data_dir: &Path, vault_id: &str) -> AppResult<MasterKey> {
+    validate_vault_id(vault_id)?;
+    let per_vault_path = app_data_dir.join(KEYS_SUBDIR).join(format!("{vault_id}.key"));
+    if per_vault_path.exists() {
+        return read_key_file(&per_vault_path);
     }
-    let mut bytes = [0u8; 32];
-    bytes.copy_from_slice(&decoded);
-    Ok(MasterKey::from_bytes(bytes))
+    let legacy_path = app_data_dir.join(LEGACY_KEY_FILE_NAME);
+    if legacy_path.exists() {
+        return read_key_file(&legacy_path);
+    }
+    Err(AppError::Crypto(
+        "Local transparent key for this vault was not found on this device. Switch the vault to Master Password mode on the original device to open it elsewhere.".into(),
+    ))
 }
 
-pub fn remove_transparent_key(app_data_dir: &Path) -> AppResult<()> {
-    let key_path = app_data_dir.join(KEY_FILE_NAME);
-    if key_path.exists() {
-        fs::remove_file(key_path)?;
+pub fn remove_transparent_key(
+    app_data_dir: &Path,
+    vault_id: &str,
+    remove_legacy: bool,
+) -> AppResult<()> {
+    validate_vault_id(vault_id)?;
+    let per_vault_path = app_data_dir.join(KEYS_SUBDIR).join(format!("{vault_id}.key"));
+    if per_vault_path.exists() {
+        fs::remove_file(per_vault_path)?;
+    }
+    if remove_legacy {
+        let legacy_path = app_data_dir.join(LEGACY_KEY_FILE_NAME);
+        if legacy_path.exists() {
+            fs::remove_file(legacy_path)?;
+        }
     }
     Ok(())
 }
@@ -168,5 +212,33 @@ mod tests {
         let token = create_verification_token(&key).unwrap();
         assert!(verify_key(&key, &token).unwrap());
         assert!(!verify_key(&other, &token).unwrap());
+    }
+
+    #[test]
+    fn transparent_key_is_isolated_per_vault_with_legacy_fallback() {
+        let dir = std::env::temp_dir().join(format!(
+            "cd-remote-crypto-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        let k1 = MasterKey::random();
+        let k2 = MasterKey::random();
+        save_transparent_key(&dir, "vault-1", &k1).unwrap();
+        save_transparent_key(&dir, "vault-2", &k2).unwrap();
+
+        assert_eq!(load_transparent_key(&dir, "vault-1").unwrap().0, k1.0);
+        assert_eq!(load_transparent_key(&dir, "vault-2").unwrap().0, k2.0);
+        assert!(save_transparent_key(&dir, "../escape", &k1).is_err());
+
+        // Legacy fallback when per-vault key does not exist
+        let legacy_key = MasterKey::random();
+        fs::write(dir.join(LEGACY_KEY_FILE_NAME), B64.encode(legacy_key.0)).unwrap();
+        assert_eq!(
+            load_transparent_key(&dir, "legacy-vault").unwrap().0,
+            legacy_key.0
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

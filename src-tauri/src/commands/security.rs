@@ -9,15 +9,25 @@ use crate::state::AppState;
 
 #[tauri::command]
 pub fn get_security_status(state: State<'_, AppState>) -> AppResult<SecurityStatus> {
-    let (mode, verification_token) = {
+    if state.is_vault_missing() {
+        return Ok(SecurityStatus {
+            initialized: false,
+            mode: None,
+            unlocked: false,
+            vault_missing: true,
+        });
+    }
+
+    let (mode, verification_token, vault_id) = {
         let conn = state.db_lock()?;
         let mode = db::get_security_mode(&conn)?;
+        let vault_id = db::get_or_create_vault_id(&conn)?;
         let token = if mode == Some(SecurityMode::Transparent) && !state.is_unlocked() {
             db::get_config_value(&conn, "verification_hash")?
         } else {
             None
         };
-        (mode, token)
+        (mode, token, vault_id)
     };
 
     match mode {
@@ -25,10 +35,11 @@ pub fn get_security_status(state: State<'_, AppState>) -> AppResult<SecurityStat
             initialized: false,
             mode: None,
             unlocked: false,
+            vault_missing: false,
         }),
         Some(SecurityMode::Transparent) => {
             if !state.is_unlocked() {
-                let key = crypto::load_transparent_key(&state.app_data_dir)?;
+                let key = crypto::load_transparent_key(&state.app_data_dir, &vault_id)?;
                 if let Some(token) = verification_token {
                     if !crypto::verify_key(&key, &token)? {
                         return Err(AppError::Crypto(
@@ -42,12 +53,14 @@ pub fn get_security_status(state: State<'_, AppState>) -> AppResult<SecurityStat
                 initialized: true,
                 mode: Some(SecurityMode::Transparent),
                 unlocked: true,
+                vault_missing: false,
             })
         }
         Some(SecurityMode::MasterPassword) => Ok(SecurityStatus {
             initialized: true,
             mode: Some(SecurityMode::MasterPassword),
             unlocked: state.is_unlocked(),
+            vault_missing: false,
         }),
     }
 }
@@ -58,14 +71,15 @@ pub fn setup_security_mode(
     mode: SecurityMode,
     master_password: Option<String>,
 ) -> AppResult<SecurityStatus> {
-    {
+    let vault_id = {
         let conn = state.db_lock()?;
         if db::get_security_mode(&conn)?.is_some() {
             return Err(AppError::Validation(
                 "Security mode is already initialized. Use change_security_mode instead.".into(),
             ));
         }
-    }
+        db::get_or_create_vault_id(&conn)?
+    };
 
     // Derive/generate keys and perform disk I/O outside the SQLite lock
     let (key, salt_b64, verification) = match mode {
@@ -84,7 +98,7 @@ pub fn setup_security_mode(
         SecurityMode::Transparent => {
             let key = MasterKey::random();
             let verification = crypto::create_verification_token(&key)?;
-            crypto::save_transparent_key(&state.app_data_dir, &key)?;
+            crypto::save_transparent_key(&state.app_data_dir, &vault_id, &key)?;
             (key, None, verification)
         }
     };
@@ -111,6 +125,7 @@ pub fn setup_security_mode(
         initialized: true,
         mode: Some(mode),
         unlocked: true,
+        vault_missing: false,
     })
 }
 
@@ -147,6 +162,7 @@ pub fn unlock_vault(state: State<'_, AppState>, password: String) -> AppResult<S
         initialized: true,
         mode: Some(SecurityMode::MasterPassword),
         unlocked: true,
+        vault_missing: false,
     })
 }
 
@@ -161,6 +177,7 @@ pub fn lock_vault(state: State<'_, AppState>) -> AppResult<SecurityStatus> {
         initialized: mode.is_some(),
         mode,
         unlocked: state.is_unlocked(),
+        vault_missing: false,
     })
 }
 
@@ -218,8 +235,9 @@ pub fn change_security_mode(
 
     let new_verification = crypto::create_verification_token(&new_key)?;
 
-    {
+    let vault_id = {
         let mut conn = state.db_lock()?;
+        let vault_id = db::get_or_create_vault_id(&conn)?;
         let rows = db::list_credential_rows(&conn)?;
 
         let tx = conn.transaction()?;
@@ -240,13 +258,18 @@ pub fn change_security_mode(
         }
 
         if target_mode == SecurityMode::Transparent {
-            crypto::save_transparent_key(&state.app_data_dir, &new_key)?;
+            crypto::save_transparent_key(&state.app_data_dir, &vault_id, &new_key)?;
         }
         tx.commit()?;
-    }
+        vault_id
+    };
 
     if target_mode == SecurityMode::MasterPassword {
-        let _ = crypto::remove_transparent_key(&state.app_data_dir);
+        let is_default = crate::commands::vault::is_same_path(
+            &state.active_vault_path(),
+            &crate::commands::vault::default_vault_path(&state.app_data_dir),
+        );
+        let _ = crypto::remove_transparent_key(&state.app_data_dir, &vault_id, is_default);
     }
 
     state.set_master_key(Some(new_key))?;
@@ -255,5 +278,6 @@ pub fn change_security_mode(
         initialized: true,
         mode: Some(target_mode),
         unlocked: true,
+        vault_missing: false,
     })
 }

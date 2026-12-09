@@ -11,10 +11,13 @@ pub fn init_db(db_path: &Path) -> AppResult<Connection> {
         std::fs::create_dir_all(parent)?;
     }
     let conn = Connection::open(db_path)?;
+    // Merge any existing WAL sidecars before switching to single-file DELETE journal mode
+    // so vaults stored in synced folders (OneDrive/Dropbox) or removable drives stay atomic.
+    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
     conn.execute_batch(
         "
         PRAGMA foreign_keys = ON;
-        PRAGMA journal_mode = WAL;
+        PRAGMA journal_mode = DELETE;
 
         CREATE TABLE IF NOT EXISTS credentials (
             id TEXT PRIMARY KEY,
@@ -114,7 +117,61 @@ pub fn init_db(db_path: &Path) -> AppResult<Connection> {
         )?;
     }
 
+    let _ = get_or_create_vault_id(&conn)?;
+
     Ok(conn)
+}
+
+pub fn checkpoint_and_prepare_close(conn: &Connection) {
+    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+}
+
+/// Validates that an existing file on disk is a valid SQLite database containing CD Remote's core tables.
+pub fn validate_existing_vault(path: &Path) -> AppResult<()> {
+    use rusqlite::OpenFlags;
+    if !path.is_file() {
+        return Err(AppError::NotFound(format!(
+            "Vault file not found: {}",
+            path.display()
+        )));
+    }
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| {
+        AppError::Validation(format!("Selected file is not a valid SQLite vault: {e}"))
+    })?;
+    let mut stmt = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .map_err(|e| {
+            AppError::Validation(format!("Selected file is not a valid CD Remote vault: {e}"))
+        })?;
+    let tables: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(|e| {
+            AppError::Validation(format!("Selected file is not a valid CD Remote vault: {e}"))
+        })?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| {
+            AppError::Validation(format!("Selected file is not a valid CD Remote vault: {e}"))
+        })?;
+
+    for required in ["app_config", "credentials", "folders", "sessions"] {
+        if !tables.iter().any(|t| t == required) {
+            return Err(AppError::Validation(
+                "Selected SQLite file is not a valid CD Remote vault".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn get_or_create_vault_id(conn: &Connection) -> AppResult<String> {
+    if let Some(existing) = get_config_value(conn, "vault_id")? {
+        if !existing.trim().is_empty() {
+            return Ok(existing);
+        }
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    set_config_value(conn, "vault_id", &id)?;
+    Ok(id)
 }
 
 // --- app_config helpers ---

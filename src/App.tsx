@@ -25,6 +25,7 @@ import { isTerminalProtocol, protocolLabel } from "./utils/protocols";
 import { CommandPalette, type CommandPaletteItem } from "./components/CommandPalette";
 import { SetupWizard } from "./components/SetupWizard";
 import { UnlockModal } from "./components/UnlockModal";
+import { VaultMissingModal } from "./components/VaultMissingModal";
 import { Sidebar } from "./components/Sidebar";
 import { CredentialsModal } from "./components/CredentialsModal";
 import { SessionModal } from "./components/SessionModal";
@@ -591,6 +592,10 @@ export function App() {
         {t("app.loading")}
       </div>
     );
+  }
+
+  if (security.vault_missing) {
+    return <VaultMissingModal />;
   }
 
   if (!security.initialized) {

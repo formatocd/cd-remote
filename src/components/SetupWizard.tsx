@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import {
   ShieldCheck,
   KeyRound,
@@ -8,6 +9,8 @@ import {
   Upload,
   FileJson,
   Database,
+  FolderOpen,
+  FolderInput,
 } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
@@ -21,14 +24,17 @@ import {
 
 export function SetupWizard() {
   const { t } = useTranslation();
-  const { config, setSecurity, refreshVaultData, updateConfig } = useAppStore(
-    useShallow((s) => ({
-      config: s.config,
-      setSecurity: s.setSecurity,
-      refreshVaultData: s.refreshVaultData,
-      updateConfig: s.updateConfig,
-    }))
-  );
+  const { config, vaultInfo, setSecurity, refreshVaultData, updateConfig, applyVaultSwitch } =
+    useAppStore(
+      useShallow((s) => ({
+        config: s.config,
+        vaultInfo: s.vaultInfo,
+        setSecurity: s.setSecurity,
+        refreshVaultData: s.refreshVaultData,
+        updateConfig: s.updateConfig,
+        applyVaultSwitch: s.applyVaultSwitch,
+      }))
+    );
 
   const [tab, setTab] = useState<"new" | "from_json">("new");
   const [mode, setMode] = useState<SecurityMode>("master_password");
@@ -150,6 +156,44 @@ export function SetupWizard() {
     }
   };
 
+  const handleChangeVaultLocation = async () => {
+    setError(null);
+    const selected = await saveDialog({
+      title: t("vault.create_dialog_title"),
+      defaultPath: "cd-remote.cdrv",
+      filters: [{ name: "CD Remote Vault", extensions: ["cdrv", "db"] }],
+    });
+    if (!selected) return;
+    setSubmitting(true);
+    try {
+      const status = await api.createVault(selected);
+      await applyVaultSwitch(status);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenExistingVault = async () => {
+    setError(null);
+    const selected = await openDialog({
+      multiple: false,
+      title: t("vault.open_dialog_title"),
+      filters: [{ name: "CD Remote Vault", extensions: ["cdrv", "db"] }],
+    });
+    if (!selected || Array.isArray(selected)) return;
+    setSubmitting(true);
+    try {
+      const status = await api.openVault(selected);
+      await applyVaultSwitch(status);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const showNewMasterPasswordFields =
     mode === "master_password" &&
     (tab === "new" || !summary?.encrypted || !reusePassword);
@@ -169,9 +213,49 @@ export function SetupWizard() {
           </div>
         </div>
 
-        <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-5">
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-4">
           {t("setup.subtitle")}
         </p>
+
+        {/* Active vault location bar */}
+        {vaultInfo && (
+          <div className="mb-5 px-3 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 flex items-center gap-2">
+              <Database className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                  {t("vault.location_label")}
+                </div>
+                <div
+                  title={vaultInfo.active_path}
+                  className="text-[11px] font-mono text-zinc-700 dark:text-zinc-300 truncate"
+                >
+                  {vaultInfo.active_path}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleChangeVaultLocation}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              >
+                <FolderInput className="w-3 h-3" />
+                {t("vault.change_location")}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleOpenExistingVault}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              >
+                <FolderOpen className="w-3 h-3" />
+                {t("vault.open_existing")}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Source Selector Tabs */}
         <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 mb-5">

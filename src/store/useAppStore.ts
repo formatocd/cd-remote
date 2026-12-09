@@ -12,6 +12,7 @@ import type {
   SessionLogEvent,
   TransferItem,
   TransientAuth,
+  VaultInfo,
 } from "../types";
 
 const DEFAULT_CONFIG: AppConfig = {
@@ -50,6 +51,7 @@ export interface SessionLogEntry extends SessionLogEvent {
 interface AppStoreState {
   loading: boolean;
   security: SecurityStatus;
+  vaultInfo: VaultInfo | null;
   config: AppConfig;
   folders: Folder[];
   sessions: Session[];
@@ -68,6 +70,8 @@ interface AppStoreState {
 
   initialize: () => Promise<void>;
   refreshVaultData: () => Promise<void>;
+  refreshVaultInfo: () => Promise<void>;
+  applyVaultSwitch: (status: SecurityStatus) => Promise<void>;
   setSecurity: (status: SecurityStatus) => void;
   updateConfig: (patch: Partial<AppConfig>) => Promise<void>;
 
@@ -95,7 +99,8 @@ let nextLogEntryId = 1;
 
 export const useAppStore = create<AppStoreState>((set, get) => ({
   loading: true,
-  security: { initialized: false, mode: null, unlocked: false },
+  security: { initialized: false, mode: null, unlocked: false, vault_missing: false },
+  vaultInfo: null,
   config: DEFAULT_CONFIG,
   folders: [],
   sessions: [],
@@ -115,13 +120,14 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   initialize: async () => {
     set({ loading: true });
     try {
-      const [security, config] = await Promise.all([
+      const [security, config, vaultInfo] = await Promise.all([
         api.getSecurityStatus(),
         api.getAppConfig(),
+        api.getVaultInfo(),
       ]);
       i18n.changeLanguage(config.language);
-      set({ security, config });
-      if (security.initialized && security.unlocked) {
+      set({ security, config, vaultInfo });
+      if (security.initialized && security.unlocked && !security.vault_missing) {
         await get().refreshVaultData();
       }
     } catch (err) {
@@ -138,6 +144,40 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       api.listCredentials(),
     ]);
     set({ folders, sessions, credentials });
+  },
+
+  refreshVaultInfo: async () => {
+    const vaultInfo = await api.getVaultInfo();
+    set({ vaultInfo });
+  },
+
+  applyVaultSwitch: async (status) => {
+    set({
+      security: status,
+      folders: [],
+      sessions: [],
+      credentials: [],
+      tabs: [],
+      activeTabId: null,
+      secondaryTabId: null,
+      splitDirection: "none",
+      focusedPane: 1,
+      sidebarMode: "sessions",
+      sshRuntimeState: {},
+      sftpSidebarTabs: {},
+      sessionLogs: {},
+      transfers: [],
+      conflictQueue: [],
+    });
+    const [vaultInfo, config] = await Promise.all([
+      api.getVaultInfo(),
+      api.getAppConfig(),
+    ]);
+    i18n.changeLanguage(config.language);
+    set({ vaultInfo, config });
+    if (status.initialized && status.unlocked && !status.vault_missing) {
+      await get().refreshVaultData();
+    }
   },
 
   setSecurity: (security) => {

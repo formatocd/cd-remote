@@ -7,6 +7,9 @@ use crate::state::AppState;
 
 #[tauri::command]
 pub fn get_app_config(state: State<'_, AppState>) -> AppResult<AppConfig> {
+    if state.is_vault_missing() {
+        return Ok(AppConfig::default());
+    }
     let conn = state.db_lock()?;
     db::load_app_config(&conn)
 }
