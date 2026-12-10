@@ -126,10 +126,22 @@ struct SshTermHandler {
     expected_fingerprint: Option<String>,
     prompt_info: Arc<Mutex<Option<HostKeyPromptInfo>>>,
     accepted_key: Arc<Mutex<Option<(String, String)>>>,
+    banner: Arc<Mutex<String>>,
 }
 
 impl client::Handler for SshTermHandler {
     type Error = russh::Error;
+
+    async fn auth_banner(
+        &mut self,
+        banner: &str,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        if let Ok(mut guard) = self.banner.lock() {
+            guard.push_str(banner);
+        }
+        Ok(())
+    }
 
     async fn check_server_key(
         &mut self,
@@ -188,7 +200,9 @@ pub async fn connect_ssh_terminal(
     let prompt_info = Arc::new(Mutex::new(None));
     let accepted_key = Arc::new(Mutex::new(None));
 
+    let banner = Arc::new(Mutex::new(String::new()));
     let handler = SshTermHandler {
+        banner: banner.clone(),
         host: host.to_string(),
         port,
         known_hosts,
@@ -200,6 +214,7 @@ pub async fn connect_ssh_terminal(
     let config = Config {
         inactivity_timeout: Some(Duration::from_secs(600)),
         keepalive_interval: Some(Duration::from_secs(30)),
+        preferred: crate::protocols::ssh_compat::preferred_algorithms(),
         ..Default::default()
     };
 
@@ -224,12 +239,23 @@ pub async fn connect_ssh_terminal(
     match auth.auth_type {
         AuthType::Password => {
             let password = auth.password.as_deref().unwrap_or("");
-            let res = session
-                .authenticate_password(&auth.username, password)
-                .await
-                .map_err(|e| AppError::AuthFailed(e.to_string()))?;
-            if !res.success() {
-                return Err(AppError::AuthFailed("Invalid username or password".into()));
+            let authenticated = crate::protocols::ssh_compat::authenticate_password(
+                &mut session,
+                &auth.username,
+                password,
+                &crate::protocols::ssh_compat::LoginContext {
+                    app: &app,
+                    host,
+                    port,
+                    banner: &banner,
+                },
+            )
+            .await
+            .map_err(|e| AppError::AuthFailed(e.to_string()))?;
+            if let Err(detail) = authenticated {
+                return Err(AppError::AuthFailed(format!(
+                    "SSH login rejected ({detail})"
+                )));
             }
         }
         AuthType::SshKey => {

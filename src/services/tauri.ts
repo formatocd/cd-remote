@@ -213,6 +213,8 @@ export const api = {
     invoke<ConnectResponse>("local_shell_connect", { request }),
   sshConnect: (request: SshConnectRequest) =>
     invoke<ConnectResponse>("ssh_connect", { request }),
+  sshDisclaimerRespond: (requestId: string, accept: boolean) =>
+    invoke<void>("ssh_disclaimer_respond", { requestId, accept }),
   sshWrite: (tabId: string, data: string) =>
     invoke<void>("ssh_write", { tabId, data }),
   sshResize: (tabId: string, cols: number, rows: number) =>

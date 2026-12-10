@@ -451,6 +451,12 @@
     "auto_rename": "Auto-rename (e.g. file (1).ext)",
     "apply_all": "Apply this action to remaining conflicts"
   },
+  "ssh_disclaimer": {
+    "title": "Server notice",
+    "desc": "{{host}}:{{port}} requires you to accept this notice to log in. It will be remembered while the text stays the same.",
+    "desc_changed": "The notice from {{host}}:{{port}} has changed since you accepted it. Please review it again.",
+    "accept": "Accept notice"
+  },
   "host_key": {
     "title_new": "Verify SSH Host Key",
     "title_mismatch": "WARNING: Host Key Changed!",

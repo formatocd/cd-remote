@@ -202,6 +202,7 @@ window.CD_MANUAL_LANGS.de = {
         <h3>Häufige Probleme</h3>
         <ul>
           <li><strong>SSH-Host-Schlüssel hat sich geändert:</strong> Nach einer Server-Neuinstallation den alten Eintrag unter <em>Einstellungen → Tresor-Sicherheit → Bekannte Hosts</em> löschen und neu verbinden.</li>
+          <li><strong>Der Server verlangt die Zustimmung zu einem Hinweis (SSH/SFTP):</strong> Manche Firewalls fordern dies bei der Anmeldung. CD Remote zeigt den Text an und merkt sich Ihre Zustimmung für diesen Server, solange er unverändert bleibt.</li>
           <li><strong>Selbstsigniertes TLS-Zertifikat (FTPS):</strong> In der Sitzung <em>Selbstsignierte TLS-Zertifikate akzeptieren</em> aktivieren.</li>
           <li><strong>FTP verbindet, listet aber keine Dateien:</strong> Sicherstellen, dass der <em>Passivmodus (PASV)</em> aktiviert ist.</li>
           <li><strong>PuTTY-/MobaXterm-Schlüssel im <code>.ppk</code>-Format:</strong> Mit PuTTYgen als OpenSSH-Schlüssel exportieren und dann in CD Remote laden.</li>

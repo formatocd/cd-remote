@@ -451,6 +451,12 @@
     "auto_rename": "Automatisch umbenennen (z. B. datei (1).ext)",
     "apply_all": "Diese Aktion auf verbleibende Konflikte anwenden"
   },
+  "ssh_disclaimer": {
+    "title": "Serverhinweis",
+    "desc": "{{host}}:{{port}} verlangt zur Anmeldung die Zustimmung zu diesem Hinweis. Sie wird gespeichert, solange der Text gleich bleibt.",
+    "desc_changed": "Der Hinweis von {{host}}:{{port}} wurde seit Ihrer Zustimmung geändert. Bitte erneut prüfen.",
+    "accept": "Hinweis akzeptieren"
+  },
   "host_key": {
     "title_new": "SSH-Host-Schlüssel überprüfen",
     "title_mismatch": "WARNUNG: Host-Schlüssel hat sich geändert!",

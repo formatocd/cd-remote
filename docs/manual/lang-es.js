@@ -347,6 +347,7 @@ window.CD_MANUAL_LANGS.es = {
         <h3>Solución de problemas frecuentes</h3>
         <ul>
           <li><strong>«¡ATENCIÓN: La clave de host ha cambiado!» al conectar por SSH/SFTP:</strong> si acabas de reinstalar el servidor o regenerar sus claves SSH, ve a <em>Ajustes → Seguridad de la Bóveda → Hosts conocidos</em>, elimina la entrada de ese host y vuelve a conectar. Si no has hecho cambios en el servidor, verifica con tu administrador antes de confiar.</li>
+          <li><strong>El servidor pide aceptar un aviso (SSH/SFTP):</strong> algunos firewalls lo exigen para iniciar sesión. CD Remote muestra el texto y, cuando lo aceptas, lo recuerda para ese servidor mientras no cambie.</li>
           <li><strong>Error de certificado TLS al conectar por FTPS:</strong> muchos servidores FTPS internos usan certificados autofirmados. Edita la sesión y activa la casilla <em>Aceptar certificados TLS autofirmados / no confiables</em>.</li>
           <li><strong>En FTP conecta pero no lista archivos (timeout):</strong> comprueba que la opción <em>Modo pasivo (PASV)</em> esté activada en la sesión (es necesaria detrás de la mayoría de routers/NAT).</li>
           <li><strong>Mi clave SSH de MobaXterm/PuTTY es <code>.ppk</code>:</strong> CD Remote utiliza formato estándar OpenSSH/PEM. Puedes convertir tu archivo <code>.ppk</code> con PuTTYgen (<em>Conversions → Export OpenSSH key</em>) y cargarlo en tu credencial.</li>

@@ -2,6 +2,7 @@ pub mod ftp;
 pub mod local_shell;
 pub mod sftp;
 pub mod ssh_agent;
+pub mod ssh_compat;
 pub mod ssh_terminal;
 
 use async_trait::async_trait;
@@ -103,6 +104,10 @@ pub struct LogEmitter {
 impl LogEmitter {
     pub fn new(app: AppHandle, tab_id: String) -> Self {
         Self { app, tab_id }
+    }
+
+    pub fn app(&self) -> &AppHandle {
+        &self.app
     }
 
     pub fn emit(&self, level: LogLevel, message: impl Into<String>) {
