@@ -451,6 +451,12 @@
     "auto_rename": "Renommer automatiquement (ex. fichier (1).ext)",
     "apply_all": "Appliquer cette action aux conflits restants"
   },
+  "ssh_disclaimer": {
+    "title": "Avis du serveur",
+    "desc": "{{host}}:{{port}} exige que vous acceptiez cet avis pour vous connecter. Votre choix est mémorisé tant que le texte ne change pas.",
+    "desc_changed": "L’avis de {{host}}:{{port}} a changé depuis votre acceptation. Veuillez le relire.",
+    "accept": "Accepter l’avis"
+  },
   "host_key": {
     "title_new": "Vérifier la clé d'hôte SSH",
     "title_mismatch": "ATTENTION : La clé d'hôte a changé !",

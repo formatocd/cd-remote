@@ -189,6 +189,7 @@ pub fn run() {
             commands::ssh::local_shell_connect,
             commands::ssh::ssh_connect,
             commands::ssh::ssh_write,
+            commands::ssh::ssh_disclaimer_respond,
             commands::ssh::ssh_resize,
             commands::ssh::ssh_disconnect,
             commands::ssh::ssh_start_log,

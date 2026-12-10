@@ -169,6 +169,17 @@ pub async fn ssh_connect(
 }
 
 #[tauri::command]
+pub async fn ssh_disclaimer_respond(
+    state: State<'_, AppState>,
+    request_id: String,
+    accept: bool,
+) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    crate::protocols::ssh_compat::answer_disclaimer(&request_id, accept);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn ssh_write(state: State<'_, AppState>, tab_id: String, data: String) -> AppResult<()> {
     let _ = state.get_master_key()?;
     let map = state.ssh_terminals.read().await;

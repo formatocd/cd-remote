@@ -106,6 +106,10 @@ impl LogEmitter {
         Self { app, tab_id }
     }
 
+    pub fn app(&self) -> &AppHandle {
+        &self.app
+    }
+
     pub fn emit(&self, level: LogLevel, message: impl Into<String>) {
         let event = SessionLogEvent {
             tab_id: self.tab_id.clone(),

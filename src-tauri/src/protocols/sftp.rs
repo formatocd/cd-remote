@@ -36,11 +36,23 @@ struct SftpHandler {
     expected_fingerprint: Option<String>,
     prompt_info: Arc<Mutex<Option<HostKeyPromptInfo>>>,
     accepted_key: Arc<Mutex<Option<(String, String)>>>,
+    banner: Arc<Mutex<String>>,
     logger: LogEmitter,
 }
 
 impl client::Handler for SftpHandler {
     type Error = russh::Error;
+
+    async fn auth_banner(
+        &mut self,
+        banner: &str,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        if let Ok(mut guard) = self.banner.lock() {
+            guard.push_str(banner);
+        }
+        Ok(())
+    }
 
     async fn check_server_key(
         &mut self,
@@ -117,7 +129,9 @@ impl SftpClient {
         let prompt_info = Arc::new(Mutex::new(None));
         let accepted_key = Arc::new(Mutex::new(None));
 
+        let banner = Arc::new(Mutex::new(String::new()));
         let handler = SftpHandler {
+            banner: banner.clone(),
             host: host.to_string(),
             port,
             known_hosts,
@@ -170,6 +184,12 @@ impl SftpClient {
                     &mut handle,
                     &auth.username,
                     password,
+                    &crate::protocols::ssh_compat::LoginContext {
+                        app: logger.app(),
+                        host,
+                        port,
+                        banner: &banner,
+                    },
                 )
                 .await
                 .map_err(|e| {
@@ -179,7 +199,7 @@ impl SftpClient {
                 if let Err(detail) = authenticated {
                     logger.error(format!("SSH password authentication rejected: {detail}"));
                     return Err(AppError::AuthFailed(format!(
-                        "Invalid username or password ({detail})"
+                        "SSH login rejected ({detail})"
                     )));
                 }
             }

@@ -37,6 +37,7 @@ import { SshSftpSidebarPanel } from "./components/SshSftpSidebarPanel";
 import { ConflictModal } from "./components/ConflictModal";
 import { HomePage } from "./components/HomePage";
 import { AboutModal } from "./components/AboutModal";
+import { SshDisclaimerModal } from "./components/SshDisclaimerModal";
 import {
   QuickConnectBar,
   type QuickConnectPreset,
@@ -1150,6 +1151,7 @@ export function App() {
       )}
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
       {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
+      <SshDisclaimerModal />
       {sessionModal && (
         <SessionModal
           mode={sessionModal.mode}

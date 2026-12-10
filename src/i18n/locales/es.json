@@ -451,6 +451,12 @@
     "auto_rename": "Renombrar automáticamente (ej. archivo (1).ext)",
     "apply_all": "Aplicar esta acción al resto de conflictos"
   },
+  "ssh_disclaimer": {
+    "title": "Aviso del servidor",
+    "desc": "{{host}}:{{port}} exige aceptar este aviso para iniciar sesión. Se recordará mientras el texto no cambie.",
+    "desc_changed": "El aviso de {{host}}:{{port}} ha cambiado desde que lo aceptaste. Revísalo de nuevo.",
+    "accept": "Aceptar aviso"
+  },
   "host_key": {
     "title_new": "Verificar clave de host SSH",
     "title_mismatch": "¡ATENCIÓN: La clave de host ha cambiado!",
