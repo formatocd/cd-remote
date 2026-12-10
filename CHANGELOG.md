@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **SSH/SFTP password login on firewalls:** try `keyboard-interactive` first (as OpenSSH does), then the `password` method.
+- **SSH/SFTP with older appliances (e.g. F5):** also offer `ecdh-sha2-nistp256/384/521` key exchange and `hmac-sha1`, at the lowest priority.
+
 ## [1.5.0] - 2026-12-09
 
 ### Added

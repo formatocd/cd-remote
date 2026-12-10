@@ -200,6 +200,7 @@ pub async fn connect_ssh_terminal(
     let config = Config {
         inactivity_timeout: Some(Duration::from_secs(600)),
         keepalive_interval: Some(Duration::from_secs(30)),
+        preferred: crate::protocols::ssh_compat::preferred_algorithms(),
         ..Default::default()
     };
 
@@ -224,12 +225,17 @@ pub async fn connect_ssh_terminal(
     match auth.auth_type {
         AuthType::Password => {
             let password = auth.password.as_deref().unwrap_or("");
-            let res = session
-                .authenticate_password(&auth.username, password)
-                .await
-                .map_err(|e| AppError::AuthFailed(e.to_string()))?;
-            if !res.success() {
-                return Err(AppError::AuthFailed("Invalid username or password".into()));
+            let authenticated = crate::protocols::ssh_compat::authenticate_password(
+                &mut session,
+                &auth.username,
+                password,
+            )
+            .await
+            .map_err(|e| AppError::AuthFailed(e.to_string()))?;
+            if let Err(detail) = authenticated {
+                return Err(AppError::AuthFailed(format!(
+                    "Invalid username or password ({detail})"
+                )));
             }
         }
         AuthType::SshKey => {

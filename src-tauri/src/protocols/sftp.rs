@@ -130,6 +130,7 @@ impl SftpClient {
         let config = Config {
             inactivity_timeout: Some(Duration::from_secs(600)),
             keepalive_interval: Some(Duration::from_secs(30)),
+            preferred: crate::protocols::ssh_compat::preferred_algorithms(),
             ..Default::default()
         };
 
@@ -165,18 +166,21 @@ impl SftpClient {
                     "Authenticating user '{}' with password...",
                     auth.username
                 ));
-                let res = handle
-                    .authenticate_password(&auth.username, password)
-                    .await
-                    .map_err(|e| {
-                        logger.error(format!("SSH password auth error: {e}"));
-                        AppError::AuthFailed(e.to_string())
-                    })?;
-                if !res.success() {
-                    logger.error("SSH password authentication rejected");
-                    return Err(AppError::AuthFailed(
-                        "Invalid username or password".into(),
-                    ));
+                let authenticated = crate::protocols::ssh_compat::authenticate_password(
+                    &mut handle,
+                    &auth.username,
+                    password,
+                )
+                .await
+                .map_err(|e| {
+                    logger.error(format!("SSH password auth error: {e}"));
+                    AppError::AuthFailed(e.to_string())
+                })?;
+                if let Err(detail) = authenticated {
+                    logger.error(format!("SSH password authentication rejected: {detail}"));
+                    return Err(AppError::AuthFailed(format!(
+                        "Invalid username or password ({detail})"
+                    )));
                 }
             }
             AuthType::SshKey => {

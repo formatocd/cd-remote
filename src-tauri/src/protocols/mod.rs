@@ -2,6 +2,7 @@ pub mod ftp;
 pub mod local_shell;
 pub mod sftp;
 pub mod ssh_agent;
+pub mod ssh_compat;
 pub mod ssh_terminal;
 
 use async_trait::async_trait;
