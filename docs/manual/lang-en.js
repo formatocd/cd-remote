@@ -346,6 +346,7 @@ window.CD_MANUAL_LANGS.en = {
         <h3>Common Troubleshooting</h3>
         <ul>
           <li><strong>"WARNING: Host key has changed!" on SSH/SFTP:</strong> if you reinstalled the server or regenerated SSH host keys, go to <em>Settings → Vault Security → Known Hosts</em>, delete the old entry, and reconnect. Otherwise, verify with your administrator before trusting.</li>
+          <li><strong>The server asks you to accept a notice (SSH/SFTP):</strong> some firewalls require it before logging in. CD Remote shows the text and, once you accept it, remembers it for that server until the text changes.</li>
           <li><strong>TLS certificate error on FTPS:</strong> edit the session and enable <em>Accept self-signed / untrusted TLS certificates</em> for internal servers using self-signed certs.</li>
           <li><strong>FTP connects but fails to list files (timeout):</strong> ensure <em>Passive mode (PASV)</em> is enabled in the session settings.</li>
           <li><strong>My PuTTY / MobaXterm SSH key is <code>.ppk</code>:</strong> convert it to OpenSSH format using PuTTYgen (<em>Conversions → Export OpenSSH key</em>), then load it into your CD Remote credential.</li>

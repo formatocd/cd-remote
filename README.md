@@ -67,6 +67,7 @@ brew install --cask --no-quarantine cd-remote
   - **FTP** (plain), **FTPS** (Explicit `AUTH TLS` & Implicit `990` with `rustls`), **SFTP** (pure Rust via `russh` + `russh-sftp`), **SSH Terminal** (interactive PTY + `@xterm/xterm`), and **Local Terminal** (native PTY via `portable-pty` with auto-detection of WSL distros, Git Bash, PowerShell, CMD on Windows, and `$SHELL`/Bash/Zsh/Fish on Linux/macOS, plus custom shell paths).
   - Passive/Active mode for FTP and optional per-session self-signed TLS certificate acceptance for FTPS.
   - **TOFU Host Key Verification** (`known_hosts` stored in SQLite) with mismatch warnings for SFTP and SSH, plus a **Known Hosts Manager** under **Settings → Vault Security** to inspect and remove saved host keys.
+  - **Firewall & Appliance Compatibility** for SSH and SFTP: `keyboard-interactive` login, login notices that must be accepted (`yes/no`, remembered per server while unchanged), and NIST ECDH key exchange / `hmac-sha1` for older devices.
 - **Encrypted Local Vault & Flexible Security**
   - **Mode A (Master Password):** Key derived via **Argon2id**, secrets encrypted with **AES-256-GCM**, master key kept strictly in volatile memory and securely wiped (`zeroize`).
   - **Mode B (Transparent Encryption):** Zero-prompt startup using a locally generated high-entropy key.

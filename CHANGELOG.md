@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-10
+
 ### Fixed
 - **SSH/SFTP password login on firewalls:** try `keyboard-interactive` first (as OpenSSH does), then the `password` method.
 - **SSH/SFTP login notices:** servers that require accepting a notice (`yes/no`) now show it; the acceptance is remembered per server while the text is unchanged.
@@ -131,7 +133,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asynchronous Transfer Queue:** Recursive uploads/downloads with real-time progress, speed, ETA, byte-level pause/resume, bandwidth limits, conflict resolution modal, and bidirectional + OS drag-and-drop transfers.
 - **Themes & Localization:** Light, Dark, and System themes with English and Spanish UI translations.
 
-[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/formatocd/cd-remote/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/formatocd/cd-remote/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/formatocd/cd-remote/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/formatocd/cd-remote/compare/v1.2.0...v1.3.0

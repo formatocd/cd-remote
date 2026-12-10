@@ -202,6 +202,7 @@ window.CD_MANUAL_LANGS.it = {
         <h3>Problemi comuni</h3>
         <ul>
           <li><strong>Chiave host SSH cambiata:</strong> se il server è stato reinstallato, elimina la vecchia chiave in <em>Impostazioni → Sicurezza Vault → Host conosciuti</em> e riconnettiti.</li>
+          <li><strong>Il server chiede di accettare un avviso (SSH/SFTP):</strong> alcuni firewall lo richiedono per accedere. CD Remote mostra il testo e ricorda il tuo consenso per quel server finché non cambia.</li>
           <li><strong>Certificato FTPS autofirmato:</strong> attiva <em>Accetta certificati TLS autofirmati</em> nelle impostazioni della sessione.</li>
           <li><strong>Timeout elenco file FTP:</strong> verifica che la <em>Modalità passiva (PASV)</em> sia attiva.</li>
           <li><strong>Chiave <code>.ppk</code> di PuTTY/MobaXterm:</strong> convertila in formato OpenSSH con PuTTYgen prima di caricarla.</li>

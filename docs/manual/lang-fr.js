@@ -202,6 +202,7 @@ window.CD_MANUAL_LANGS.fr = {
         <h3>Dépannage courant</h3>
         <ul>
           <li><strong>Clé d'hôte SSH modifiée :</strong> après une réinstallation du serveur, supprimez l'ancienne entrée dans <em>Paramètres → Sécurité → Hôtes connus</em> puis reconnectez-vous.</li>
+          <li><strong>Le serveur demande d’accepter un avis (SSH/SFTP) :</strong> certains pare-feu l’exigent à la connexion. CD Remote affiche le texte et mémorise votre accord pour ce serveur tant qu’il ne change pas.</li>
           <li><strong>Certificat TLS auto-signé (FTPS) :</strong> activez <em>Accepter les certificats TLS auto-signés</em> dans la session.</li>
           <li><strong>Délai dépassé lors du listage FTP :</strong> vérifiez que le <em>Mode passif (PASV)</em> est activé.</li>
           <li><strong>Clé <code>.ppk</code> PuTTY/MobaXterm :</strong> convertissez-la au format OpenSSH avec PuTTYgen avant de l'importer.</li>
