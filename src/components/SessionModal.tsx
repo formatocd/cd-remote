@@ -15,7 +15,6 @@ import {
   Globe,
   Download,
   Loader2,
-  Trash2,
 } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
@@ -123,7 +122,10 @@ export function SessionModal({
         setLocalShells(shells);
         if (defaultProtocol === "local_shell" && session?.host) {
           const saved = session.host.trim();
-          const isKnown = saved === "auto" || shells.some((s) => s.id === saved);
+          const isKnown =
+            saved === "auto" ||
+            saved === "msys2" ||
+            shells.some((s) => s.id === saved);
           if (!isKnown) {
             setLocalShellChoice("custom");
             setCustomShellPath(saved);
@@ -215,23 +217,13 @@ export function SessionModal({
     }
   };
 
-  const handleUninstallLinuxEnv = async () => {
-    setLinuxEnvError(null);
-    setInstallingLinuxEnv(true);
-    try {
-      const updatedStatus = await api.uninstallLinuxEnv();
-      setLinuxEnvStatus(updatedStatus);
-      const shells = await api.listLocalShells();
-      setLocalShells(shells);
-      if (localShellChoice === "msys2" && !shells.some((s) => s.id === "msys2")) {
-        setLocalShellChoice("auto");
-      }
-    } catch (err) {
-      setLinuxEnvError(extractErrorMessage(err));
-    } finally {
-      setInstallingLinuxEnv(false);
-    }
-  };
+  const isWindows = Boolean(linuxEnvStatus?.is_windows);
+  const isMsys2Installed = Boolean(linuxEnvStatus?.installed);
+  const needsMsys2Install =
+    protocol === "local_shell" &&
+    isWindows &&
+    localShellChoice === "msys2" &&
+    !isMsys2Installed;
 
   // Auth state
   const [authMode, setAuthMode] = useState<SessionAuthMode>(initialAuthMode);
@@ -363,6 +355,10 @@ export function SessionModal({
     setError(null);
 
     const isLocalShell = protocol === "local_shell";
+    if (needsMsys2Install) {
+      setError(t("session.linux_env_required_error"));
+      return;
+    }
     const resolvedHost = isLocalShell
       ? localShellChoice === "custom"
         ? customShellPath.trim()
@@ -642,12 +638,21 @@ export function SessionModal({
                   onChange={(e) => setLocalShellChoice(e.target.value)}
                   className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="auto">{t("session.shell_auto")}</option>
-                  {localShells.map((sh) => (
-                    <option key={sh.id} value={sh.id}>
-                      {sh.label}
-                    </option>
-                  ))}
+                  <option value="auto">
+                    {isMsys2Installed
+                      ? t("session.shell_auto_msys2")
+                      : t("session.shell_auto")}
+                  </option>
+                  {isWindows && (
+                    <option value="msys2">{t("session.shell_msys2")}</option>
+                  )}
+                  {localShells
+                    .filter((sh) => sh.id !== "msys2")
+                    .map((sh) => (
+                      <option key={sh.id} value={sh.id}>
+                        {sh.label}
+                      </option>
+                    ))}
                   <option value="custom">{t("session.shell_custom")}</option>
                 </select>
                 <p className="text-[11px] text-zinc-500 mt-1">
@@ -655,84 +660,62 @@ export function SessionModal({
                 </p>
               </div>
 
-              {linuxEnvStatus?.is_windows && (
-                <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3 space-y-2">
-                  {linuxEnvStatus.installed ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>{t("session.linux_env_installed")}</span>
+              {needsMsys2Install && linuxEnvStatus && (
+                <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-3 space-y-2">
+                  <div className="space-y-1">
+                    <div className="text-xs font-medium text-amber-900 dark:text-amber-200">
+                      {t("session.linux_env_title")}
+                    </div>
+                    <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90">
+                      {t("session.linux_env_desc")}
+                    </p>
+                  </div>
+
+                  {installingLinuxEnv ? (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-[11px] text-zinc-700 dark:text-zinc-300">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+                          {linuxEnvProgress?.stage
+                            ? t(`session.linux_env_stage_${linuxEnvProgress.stage}`, {
+                                defaultValue: linuxEnvProgress.message,
+                              })
+                            : t("session.linux_env_stage_downloading")}
+                        </span>
+                        {typeof linuxEnvProgress?.percent === "number" && (
+                          <span className="font-mono">{linuxEnvProgress.percent}%</span>
+                        )}
                       </div>
-                      {linuxEnvStatus.can_uninstall && (
-                        <button
-                          type="button"
-                          disabled={installingLinuxEnv}
-                          onClick={handleUninstallLinuxEnv}
-                          className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-md text-zinc-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          {t("session.linux_env_uninstall")}
-                        </button>
-                      )}
+                      <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full bg-indigo-500 transition-all duration-200"
+                          style={{
+                            width: `${linuxEnvProgress?.percent ?? 15}%`,
+                          }}
+                        />
+                      </div>
                     </div>
                   ) : (
-                    <>
-                      <div className="space-y-1">
-                        <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                          {t("session.linux_env_title")}
-                        </div>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                          {t("session.linux_env_desc")}
-                        </p>
-                      </div>
-
-                      {installingLinuxEnv ? (
-                        <div className="space-y-1.5 pt-1">
-                          <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-300">
-                            <span className="inline-flex items-center gap-1.5">
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
-                              {linuxEnvProgress?.stage
-                                ? t(`session.linux_env_stage_${linuxEnvProgress.stage}`, {
-                                    defaultValue: linuxEnvProgress.message,
-                                  })
-                                : t("session.linux_env_stage_downloading")}
-                            </span>
-                            {typeof linuxEnvProgress?.percent === "number" && (
-                              <span className="font-mono">{linuxEnvProgress.percent}%</span>
-                            )}
-                          </div>
-                          <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                            <div
-                              className="h-full bg-indigo-500 transition-all duration-200"
-                              style={{
-                                width: `${linuxEnvProgress?.percent ?? 15}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={handleInstallLinuxEnv}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            {t("session.linux_env_download_btn", {
-                              size: linuxEnvStatus.estimated_size_mb,
-                            })}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleImportLinuxEnv}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                            {t("session.linux_env_import_btn")}
-                          </button>
-                        </div>
-                      )}
-                    </>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleInstallLinuxEnv}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {t("session.linux_env_download_btn", {
+                          size: linuxEnvStatus.estimated_size_mb,
+                        })}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleImportLinuxEnv}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        {t("session.linux_env_import_btn")}
+                      </button>
+                    </div>
                   )}
 
                   {linuxEnvError && (
@@ -1208,7 +1191,8 @@ export function SessionModal({
             {mode === "quick" ? (
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                disabled={saving || installingLinuxEnv || needsMsys2Install}
+                className="px-4 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white cursor-pointer"
               >
                 {t("session.connect_now")}
               </button>
@@ -1216,16 +1200,16 @@ export function SessionModal({
               <>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 text-xs font-medium rounded-lg border border-indigo-600 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer"
+                  disabled={saving || installingLinuxEnv || needsMsys2Install}
+                  className="px-4 py-2 text-xs font-medium rounded-lg border border-indigo-600 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {t("app.save")}
                 </button>
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || installingLinuxEnv || needsMsys2Install}
                   onClick={(e) => handleSubmit(e, true)}
-                  className="px-4 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white cursor-pointer"
                 >
                   {t("session.save_and_connect")}
                 </button>
