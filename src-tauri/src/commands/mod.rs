@@ -1,6 +1,7 @@
 pub mod config;
 pub mod credentials;
 pub mod editor;
+pub mod linux_env;
 pub mod local_fs;
 pub mod portability;
 pub mod remote;

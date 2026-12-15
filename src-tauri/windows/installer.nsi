@@ -70,12 +70,16 @@ ${StrLoc}
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
+!define MSYS2_DOWNLOAD_URL "https://github.com/msys2/msys2-installer/releases/download/2025-12-13/msys2-base-x86_64-20251213.sfx.exe"
+!define MSYS2_SHA256_URL "https://github.com/msys2/msys2-installer/releases/download/2025-12-13/msys2-base-x86_64-20251213.sfx.exe.sha256"
 
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
+Var InstallLinuxEnv
+Var LinuxEnvCheckbox
 
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
@@ -424,6 +428,52 @@ Var AppStartMenuFolder
 !endif
 !insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
 
+; 6b. Optional built-in Linux terminal environment (MSYS2) page
+Page custom PageLinuxEnv PageLeaveLinuxEnv
+
+Function PageLinuxEnv
+  ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
+    Abort
+  ${EndIf}
+  ; Skip if already installed in either the app directory or user LocalAppData
+  ${If} ${FileExists} "$INSTDIR\linux-env\msys64\usr\bin\bash.exe"
+  ${OrIf} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\linux-env\msys64\usr\bin\bash.exe"
+    Abort
+  ${EndIf}
+
+  !insertmacro MUI_HEADER_TEXT "$(linuxEnvTitle)" "$(linuxEnvSubtitle)"
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
+
+  ${NSD_CreateLabel} 0 0 100% 42u "$(linuxEnvDescription)"
+  Pop $1
+
+  ${NSD_CreateCheckbox} 0 50u 100% 16u "$(linuxEnvCheckbox)"
+  Pop $LinuxEnvCheckbox
+  ${If} $InstallLinuxEnv = 1
+    SendMessage $LinuxEnvCheckbox ${BM_SETCHECK} ${BST_CHECKED} 0
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 76u 100% 34u "$(linuxEnvNote)"
+  Pop $2
+
+  nsDialogs::Show
+FunctionEnd
+
+Function PageLeaveLinuxEnv
+  ${NSD_GetState} $LinuxEnvCheckbox $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $InstallLinuxEnv 1
+  ${Else}
+    StrCpy $InstallLinuxEnv 0
+  ${EndIf}
+FunctionEnd
+
 ; 7. Installation page
 !insertmacro MUI_PAGE_INSTFILES
 
@@ -506,6 +556,62 @@ LangString choowHowToInstall 0 ""
 {{#each language_files}}
   !include "{{this}}"
 {{/each}}
+
+; Localized strings for the optional MSYS2 Linux terminal environment page
+LangString linuxEnvTitle ${LANG_ENGLISH} "Linux Terminal Environment (Optional)"
+LangString linuxEnvSubtitle ${LANG_ENGLISH} "Install a built-in Linux shell (MSYS2 Bash) for local terminals on Windows."
+LangString linuxEnvDescription ${LANG_ENGLISH} "CD Remote can optionally download and install a self-contained MSYS2 Linux environment (Bash, curl, grep, awk, sed, tar, coreutils) so local terminals work like Linux without requiring WSL or Git Bash."
+LangString linuxEnvCheckbox ${LANG_ENGLISH} "Install built-in Linux environment (MSYS2, ~45 MB download)"
+LangString linuxEnvNote ${LANG_ENGLISH} "Requires an active internet connection during setup. You can also download and install it later at any time when creating or editing a local terminal inside CD Remote."
+LangString linuxEnvDownloading ${LANG_ENGLISH} "Downloading built-in Linux environment (MSYS2)..."
+LangString linuxEnvExtracting ${LANG_ENGLISH} "Extracting MSYS2 Linux environment..."
+LangString linuxEnvInitializing ${LANG_ENGLISH} "Initializing MSYS2 Linux environment..."
+LangString linuxEnvInstalled ${LANG_ENGLISH} "MSYS2 Linux environment installed."
+LangString linuxEnvFailed ${LANG_ENGLISH} "Could not download or install the optional MSYS2 Linux environment. CD Remote installation will continue, and you can install it later from the Local Terminal dialog."
+
+LangString linuxEnvTitle ${LANG_SPANISH} "Entorno de terminal Linux (Opcional)"
+LangString linuxEnvSubtitle ${LANG_SPANISH} "Instala una shell Linux integrada (MSYS2 Bash) para terminales locales en Windows."
+LangString linuxEnvDescription ${LANG_SPANISH} "CD Remote puede descargar e instalar opcionalmente un entorno Linux MSYS2 autónomo (Bash, curl, grep, awk, sed, tar, coreutils) para que las terminales locales funcionen como Linux sin necesidad de tener WSL o Git Bash."
+LangString linuxEnvCheckbox ${LANG_SPANISH} "Instalar entorno Linux integrado (MSYS2, descarga de ~45 MB)"
+LangString linuxEnvNote ${LANG_SPANISH} "Requiere conexión a internet durante la instalación. También podrás descargarlo e instalarlo más adelante en cualquier momento al crear o editar una terminal local en CD Remote."
+LangString linuxEnvDownloading ${LANG_SPANISH} "Descargando entorno Linux integrado (MSYS2)..."
+LangString linuxEnvExtracting ${LANG_SPANISH} "Extrayendo entorno Linux MSYS2..."
+LangString linuxEnvInitializing ${LANG_SPANISH} "Inicializando entorno Linux MSYS2..."
+LangString linuxEnvInstalled ${LANG_SPANISH} "Entorno Linux MSYS2 instalado."
+LangString linuxEnvFailed ${LANG_SPANISH} "No se pudo descargar o instalar el entorno Linux opcional MSYS2. La instalación de CD Remote continuará y podrás instalarlo más tarde desde la configuración de terminal local."
+
+LangString linuxEnvTitle ${LANG_ITALIAN} "Ambiente terminale Linux (Opzionale)"
+LangString linuxEnvSubtitle ${LANG_ITALIAN} "Installa una shell Linux integrata (MSYS2 Bash) per i terminali locali su Windows."
+LangString linuxEnvDescription ${LANG_ITALIAN} "CD Remote può scaricare e installare opzionalmente un ambiente Linux MSYS2 autonomo (Bash, curl, grep, awk, sed, tar, coreutils) così i terminali locali funzionano come su Linux senza richiedere WSL o Git Bash."
+LangString linuxEnvCheckbox ${LANG_ITALIAN} "Installa ambiente Linux integrato (MSYS2, download ~45 MB)"
+LangString linuxEnvNote ${LANG_ITALIAN} "Richiede una connessione Internet attiva durante l'installazione. Puoi anche scaricarlo e installarlo successivamente quando crei o modifichi un terminale locale in CD Remote."
+LangString linuxEnvDownloading ${LANG_ITALIAN} "Download dell'ambiente Linux integrato (MSYS2)..."
+LangString linuxEnvExtracting ${LANG_ITALIAN} "Estrazione dell'ambiente Linux MSYS2..."
+LangString linuxEnvInitializing ${LANG_ITALIAN} "Inizializzazione dell'ambiente Linux MSYS2..."
+LangString linuxEnvInstalled ${LANG_ITALIAN} "Ambiente Linux MSYS2 installato."
+LangString linuxEnvFailed ${LANG_ITALIAN} "Impossibile scaricare o installare l'ambiente Linux opzionale MSYS2. L'installazione di CD Remote continuerà e potrai installarlo in seguito dalla finestra del terminale locale."
+
+LangString linuxEnvTitle ${LANG_FRENCH} "Environnement terminal Linux (Optionnel)"
+LangString linuxEnvSubtitle ${LANG_FRENCH} "Installer un shell Linux intégré (MSYS2 Bash) pour les terminaux locaux sous Windows."
+LangString linuxEnvDescription ${LANG_FRENCH} "CD Remote peut télécharger et installer en option un environnement Linux MSYS2 autonome (Bash, curl, grep, awk, sed, tar, coreutils) afin que les terminaux locaux fonctionnent comme sous Linux sans WSL ni Git Bash."
+LangString linuxEnvCheckbox ${LANG_FRENCH} "Installer l'environnement Linux intégré (MSYS2, téléchargement ~45 Mo)"
+LangString linuxEnvNote ${LANG_FRENCH} "Nécessite une connexion Internet active pendant l'installation. Vous pouvez également le télécharger et l'installer plus tard lors de la création ou de la modification d'un terminal local dans CD Remote."
+LangString linuxEnvDownloading ${LANG_FRENCH} "Téléchargement de l'environnement Linux intégré (MSYS2)..."
+LangString linuxEnvExtracting ${LANG_FRENCH} "Extraction de l'environnement Linux MSYS2..."
+LangString linuxEnvInitializing ${LANG_FRENCH} "Initialisation de l'environnement Linux MSYS2..."
+LangString linuxEnvInstalled ${LANG_FRENCH} "Environnement Linux MSYS2 installé."
+LangString linuxEnvFailed ${LANG_FRENCH} "Impossible de télécharger ou d'installer l'environnement Linux optionnel MSYS2. L'installation de CD Remote va continuer et vous pourrez l'installer plus tard depuis la fenêtre de terminal local."
+
+LangString linuxEnvTitle ${LANG_GERMAN} "Linux-Terminalumgebung (Optional)"
+LangString linuxEnvSubtitle ${LANG_GERMAN} "Eine integrierte Linux-Shell (MSYS2 Bash) für lokale Terminals unter Windows installieren."
+LangString linuxEnvDescription ${LANG_GERMAN} "CD Remote kann optional eine eigenständige MSYS2-Linux-Umgebung (Bash, curl, grep, awk, sed, tar, coreutils) herunterladen und installieren, damit lokale Terminals ohne WSL oder Git Bash wie unter Linux funktionieren."
+LangString linuxEnvCheckbox ${LANG_GERMAN} "Integrierte Linux-Umgebung installieren (MSYS2, ca. 45 MB Download)"
+LangString linuxEnvNote ${LANG_GERMAN} "Erfordert eine aktive Internetverbindung während der Installation. Sie können die Umgebung auch jederzeit später beim Erstellen oder Bearbeiten eines lokalen Terminals in CD Remote installieren."
+LangString linuxEnvDownloading ${LANG_GERMAN} "Integrierte Linux-Umgebung (MSYS2) wird heruntergeladen..."
+LangString linuxEnvExtracting ${LANG_GERMAN} "MSYS2-Linux-Umgebung wird entpackt..."
+LangString linuxEnvInitializing ${LANG_GERMAN} "MSYS2-Linux-Umgebung wird initialisiert..."
+LangString linuxEnvInstalled ${LANG_GERMAN} "MSYS2-Linux-Umgebung wurde installiert."
+LangString linuxEnvFailed ${LANG_GERMAN} "Die optionale MSYS2-Linux-Umgebung konnte nicht heruntergeladen oder installiert werden. Die Installation von CD Remote wird fortgesetzt; Sie können sie später im Dialog für lokale Terminals installieren."
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -795,6 +901,50 @@ Section Install
     !insertmacro NSIS_HOOK_POSTINSTALL
   !endif
 
+  ; Optional MSYS2 built-in Linux environment installation
+  ${If} $InstallLinuxEnv = 1
+  ${AndIf} $UpdateMode <> 1
+    ${IfNot} ${FileExists} "$INSTDIR\linux-env\msys64\usr\bin\bash.exe"
+      DetailPrint "$(linuxEnvDownloading)"
+      Delete "$TEMP\cd-remote-msys2.sfx.exe"
+      Delete "$TEMP\cd-remote-msys2.sfx.exe.sha256"
+      nsExec::ExecToLog 'cmd.exe /c curl.exe -fsSL --retry 2 -o "$TEMP\cd-remote-msys2.sfx.exe.sha256" "${MSYS2_SHA256_URL}" && curl.exe -fsSL --retry 2 -o "$TEMP\cd-remote-msys2.sfx.exe" "${MSYS2_DOWNLOAD_URL}"'
+      Pop $0
+      ${If} $0 = 0
+      ${AndIf} ${FileExists} "$TEMP\cd-remote-msys2.sfx.exe"
+      ${AndIf} ${FileExists} "$TEMP\cd-remote-msys2.sfx.exe.sha256"
+        ; Verify SHA-256 checksum via PowerShell
+        nsExec::ExecToLog "powershell.exe -NoProfile -NonInteractive -Command $\"$$e = ((Get-Content -Raw '$TEMP\cd-remote-msys2.sfx.exe.sha256').Trim() -split '\s+')[0].ToLower(); $$a = (Get-FileHash -Algorithm SHA256 '$TEMP\cd-remote-msys2.sfx.exe').Hash.ToLower(); if ($$e -ne $$a) { exit 1 }$\""
+        Pop $1
+        ${If} $1 = 0
+          DetailPrint "$(linuxEnvExtracting)"
+          CreateDirectory "$INSTDIR\linux-env"
+          nsExec::ExecToLog '"$TEMP\cd-remote-msys2.sfx.exe" -y -o"$INSTDIR\linux-env"'
+          Pop $2
+          ${If} $2 = 0
+          ${AndIf} ${FileExists} "$INSTDIR\linux-env\msys64\usr\bin\bash.exe"
+            DetailPrint "$(linuxEnvInitializing)"
+            nsExec::ExecToLog '"$INSTDIR\linux-env\msys64\usr\bin\bash.exe" -lc "true"'
+            Pop $3
+            FileOpen $4 "$INSTDIR\linux-env\.cd-remote-ready" w
+            FileWrite $4 "version=2025-12-13$\r$\n"
+            FileClose $4
+            DetailPrint "$(linuxEnvInstalled)"
+          ${Else}
+            RMDir /r "$INSTDIR\linux-env"
+            MessageBox MB_ICONEXCLAMATION "$(linuxEnvFailed)"
+          ${EndIf}
+        ${Else}
+          MessageBox MB_ICONEXCLAMATION "$(linuxEnvFailed)"
+        ${EndIf}
+      ${Else}
+        MessageBox MB_ICONEXCLAMATION "$(linuxEnvFailed)"
+      ${EndIf}
+      Delete "$TEMP\cd-remote-msys2.sfx.exe"
+      Delete "$TEMP\cd-remote-msys2.sfx.exe.sha256"
+    ${EndIf}
+  ${EndIf}
+
   ; Auto close this page for passive mode
   ${If} $PassiveMode = 1
     SetAutoClose true
@@ -875,6 +1025,11 @@ Section Uninstall
 
   ; Delete uninstaller
   Delete "$INSTDIR\uninstall.exe"
+
+  ; Remove installer-managed MSYS2 environment unless updating
+  ${If} $UpdateMode <> 1
+    RMDir /r "$INSTDIR\linux-env"
+  ${EndIf}
 
   {{#each resources_ancestors}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"

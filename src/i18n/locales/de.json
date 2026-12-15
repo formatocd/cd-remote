@@ -183,10 +183,21 @@
     "ssh_mode_remote": "Remote (SSH)",
     "ssh_mode_local": "Lokal (Terminal)",
     "local_shell": "Shell",
-    "shell_auto": "Automatisch (Linux bevorzugt: WSL → Git Bash → PowerShell)",
+    "shell_auto": "Automatisch (Linux bevorzugt: WSL → MSYS2 → Git Bash → PowerShell)",
     "shell_custom": "Benutzerdefinierter Pfad...",
     "shell_custom_placeholder": "z. B. C:\\Program Files\\Git\\bin\\bash.exe oder /bin/zsh",
-    "local_shell_hint": "Läuft lokal auf diesem Rechner ohne Netzwerkverbindung."
+    "local_shell_hint": "Läuft lokal auf diesem Rechner ohne Netzwerkverbindung.",
+    "linux_env_title": "Integrierte Linux-Umgebung (MSYS2)",
+    "linux_env_desc": "Installiert eine eigenständige MSYS2-Bash-Umgebung (curl, grep, awk, sed, tar, coreutils), damit Linux-Befehle unter Windows ohne WSL oder Git Bash funktionieren.",
+    "linux_env_download_btn": "Herunterladen & installieren (~{{size}} MB)",
+    "linux_env_import_btn": "Lokales Archiv importieren...",
+    "linux_env_installed": "Integrierte Linux-Umgebung (MSYS2) installiert",
+    "linux_env_uninstall": "Deinstallieren",
+    "linux_env_stage_downloading": "MSYS2-Linux-Umgebung wird heruntergeladen...",
+    "linux_env_stage_verifying": "SHA-256-Prüfsumme wird überprüft...",
+    "linux_env_stage_extracting": "MSYS2-Linux-Umgebung wird entpackt...",
+    "linux_env_stage_initializing": "MSYS2-Linux-Umgebung wird initialisiert...",
+    "linux_env_stage_done": "MSYS2-Linux-Umgebung installiert."
   },
   "portability": {
     "title": "Konfiguration importieren / exportieren",

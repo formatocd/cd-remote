@@ -9,6 +9,8 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 use tokio::sync::RwLock as AsyncRwLock;
 
+#[cfg(windows)]
+use crate::commands::linux_env::find_builtin_msys2;
 use crate::error::{AppError, AppResult};
 use crate::models::{LocalShellOption, SshClosedEvent, SshDataEvent};
 use crate::protocols::ssh_terminal::{write_to_log_if_active, SshCommand, SshTerminalHandle};
@@ -102,6 +104,14 @@ pub fn detect_local_shells() -> Vec<LocalShellOption> {
                     is_linux_like: true,
                 });
             }
+        }
+        if let Some(msys2_bash) = find_builtin_msys2() {
+            shells.push(LocalShellOption {
+                id: "msys2".to_string(),
+                label: "Built-in Linux (MSYS2 Bash)".to_string(),
+                command: msys2_bash.to_string_lossy().to_string(),
+                is_linux_like: true,
+            });
         }
         if let Some(git_bash) = find_git_bash() {
             shells.push(LocalShellOption {
@@ -207,6 +217,17 @@ fn resolve_shell_command(shell_id: &str) -> AppResult<(String, Vec<String>)> {
                 vec!["-d".to_string(), distro.to_string()],
             ));
         }
+        if trimmed == "msys2" {
+            let path = find_builtin_msys2().ok_or_else(|| {
+                AppError::Validation(
+                    "Built-in Linux (MSYS2) environment is not installed".into(),
+                )
+            })?;
+            return Ok((
+                path.to_string_lossy().to_string(),
+                vec!["--login".to_string(), "-i".to_string()],
+            ));
+        }
         if trimmed == "git_bash" {
             let path = find_git_bash().unwrap_or_else(|| "bash.exe".to_string());
             return Ok((path, vec!["--login".to_string(), "-i".to_string()]));
@@ -294,6 +315,19 @@ pub fn spawn_local_shell(
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
+
+    #[cfg(windows)]
+    {
+        let is_msys2 = shell_id.trim() == "msys2"
+            || find_builtin_msys2()
+                .map(|p| p.to_string_lossy().eq_ignore_ascii_case(&program))
+                .unwrap_or(false);
+        if is_msys2 {
+            cmd.env("MSYSTEM", "MSYS");
+            cmd.env("MSYS2_PATH_TYPE", "inherit");
+            cmd.env("CHERE_INVOKING", "1");
+        }
+    }
 
     if let Some(dir) = initial_dir.map(str::trim).filter(|d| !d.is_empty()) {
         // Reject UNC paths (including mixed-slash variants like \/ or /\) to avoid unintended outbound SMB/NTLM connections

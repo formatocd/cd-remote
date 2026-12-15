@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   FolderTree,
@@ -12,6 +13,9 @@ import {
   CheckCircle2,
   Laptop,
   Globe,
+  Download,
+  Loader2,
+  Trash2,
 } from "lucide-react";
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
@@ -21,6 +25,8 @@ import {
   defaultPortForProtocol,
   extractErrorMessage,
   type AuthType,
+  type LinuxEnvProgressEvent,
+  type LinuxEnvStatus,
   type LocalShellOption,
   type Protocol,
   type Session,
@@ -102,6 +108,10 @@ export function SessionModal({
     defaultProtocol === "local_shell" ? session?.host || "auto" : "auto"
   );
   const [customShellPath, setCustomShellPath] = useState<string>("");
+  const [linuxEnvStatus, setLinuxEnvStatus] = useState<LinuxEnvStatus | null>(null);
+  const [installingLinuxEnv, setInstallingLinuxEnv] = useState(false);
+  const [linuxEnvProgress, setLinuxEnvProgress] = useState<LinuxEnvProgressEvent | null>(null);
+  const [linuxEnvError, setLinuxEnvError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isSsh) return;
@@ -121,10 +131,107 @@ export function SessionModal({
         }
       })
       .catch(() => {});
+    api
+      .getLinuxEnvStatus()
+      .then((status) => {
+        if (!cancelled) setLinuxEnvStatus(status);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [isSsh, defaultProtocol, session]);
+
+  useEffect(() => {
+    if (!installingLinuxEnv) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    listen<LinuxEnvProgressEvent>("linux-env-progress", (event) => {
+      if (!cancelled) {
+        setLinuxEnvProgress(event.payload);
+      }
+    }).then((fn) => {
+      if (cancelled) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [installingLinuxEnv]);
+
+  const handleInstallLinuxEnv = async () => {
+    setLinuxEnvError(null);
+    setLinuxEnvProgress(null);
+    setInstallingLinuxEnv(true);
+    try {
+      const updatedStatus = await api.installLinuxEnv();
+      setLinuxEnvStatus(updatedStatus);
+      const shells = await api.listLocalShells();
+      setLocalShells(shells);
+      if (shells.some((s) => s.id === "msys2")) {
+        setLocalShellChoice("msys2");
+      }
+    } catch (err) {
+      setLinuxEnvError(extractErrorMessage(err));
+    } finally {
+      setInstallingLinuxEnv(false);
+    }
+  };
+
+  const handleImportLinuxEnv = async () => {
+    try {
+      const selected = await open({
+        multiple: false,
+        filters: [
+          {
+            name: "MSYS2 Archive",
+            extensions: ["exe", "zip", "xz", "zst", "gz", "tar"],
+          },
+        ],
+      });
+      if (typeof selected !== "string") return;
+      setLinuxEnvError(null);
+      setLinuxEnvProgress(null);
+      setInstallingLinuxEnv(true);
+      try {
+        const updatedStatus = await api.importLinuxEnvArchive(selected);
+        setLinuxEnvStatus(updatedStatus);
+        const shells = await api.listLocalShells();
+        setLocalShells(shells);
+        if (shells.some((s) => s.id === "msys2")) {
+          setLocalShellChoice("msys2");
+        }
+      } catch (err) {
+        setLinuxEnvError(extractErrorMessage(err));
+      } finally {
+        setInstallingLinuxEnv(false);
+      }
+    } catch {
+      // ignore if dialog cancelled
+    }
+  };
+
+  const handleUninstallLinuxEnv = async () => {
+    setLinuxEnvError(null);
+    setInstallingLinuxEnv(true);
+    try {
+      const updatedStatus = await api.uninstallLinuxEnv();
+      setLinuxEnvStatus(updatedStatus);
+      const shells = await api.listLocalShells();
+      setLocalShells(shells);
+      if (localShellChoice === "msys2" && !shells.some((s) => s.id === "msys2")) {
+        setLocalShellChoice("auto");
+      }
+    } catch (err) {
+      setLinuxEnvError(extractErrorMessage(err));
+    } finally {
+      setInstallingLinuxEnv(false);
+    }
+  };
 
   // Auth state
   const [authMode, setAuthMode] = useState<SessionAuthMode>(initialAuthMode);
@@ -547,6 +654,94 @@ export function SessionModal({
                   {t("session.local_shell_hint")}
                 </p>
               </div>
+
+              {linuxEnvStatus?.is_windows && (
+                <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3 space-y-2">
+                  {linuxEnvStatus.installed ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>{t("session.linux_env_installed")}</span>
+                      </div>
+                      {linuxEnvStatus.can_uninstall && (
+                        <button
+                          type="button"
+                          disabled={installingLinuxEnv}
+                          onClick={handleUninstallLinuxEnv}
+                          className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-md text-zinc-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          {t("session.linux_env_uninstall")}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-1">
+                        <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                          {t("session.linux_env_title")}
+                        </div>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {t("session.linux_env_desc")}
+                        </p>
+                      </div>
+
+                      {installingLinuxEnv ? (
+                        <div className="space-y-1.5 pt-1">
+                          <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-300">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+                              {linuxEnvProgress?.stage
+                                ? t(`session.linux_env_stage_${linuxEnvProgress.stage}`, {
+                                    defaultValue: linuxEnvProgress.message,
+                                  })
+                                : t("session.linux_env_stage_downloading")}
+                            </span>
+                            {typeof linuxEnvProgress?.percent === "number" && (
+                              <span className="font-mono">{linuxEnvProgress.percent}%</span>
+                            )}
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                            <div
+                              className="h-full bg-indigo-500 transition-all duration-200"
+                              style={{
+                                width: `${linuxEnvProgress?.percent ?? 15}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={handleInstallLinuxEnv}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            {t("session.linux_env_download_btn", {
+                              size: linuxEnvStatus.estimated_size_mb,
+                            })}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleImportLinuxEnv}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            {t("session.linux_env_import_btn")}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {linuxEnvError && (
+                    <p className="text-[11px] text-red-600 dark:text-red-400">
+                      {linuxEnvError}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {localShellChoice === "custom" && (
                 <div>

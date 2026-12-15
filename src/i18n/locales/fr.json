@@ -183,10 +183,21 @@
     "ssh_mode_remote": "Distant (SSH)",
     "ssh_mode_local": "Local (Terminal)",
     "local_shell": "Interpréteur de commandes (Shell)",
-    "shell_auto": "Automatique (Linux préféré : WSL → Git Bash → PowerShell)",
+    "shell_auto": "Automatique (Linux préféré : WSL → MSYS2 → Git Bash → PowerShell)",
     "shell_custom": "Chemin personnalisé...",
     "shell_custom_placeholder": "Ex. C:\\Program Files\\Git\\bin\\bash.exe ou /bin/zsh",
-    "local_shell_hint": "S'exécute localement sur votre machine sans connexion réseau."
+    "local_shell_hint": "S'exécute localement sur votre machine sans connexion réseau.",
+    "linux_env_title": "Environnement Linux intégré (MSYS2)",
+    "linux_env_desc": "Installe un environnement MSYS2 Bash autonome (curl, grep, awk, sed, tar, coreutils) pour utiliser les commandes Linux sous Windows sans WSL ni Git Bash.",
+    "linux_env_download_btn": "Télécharger et installer (~{{size}} Mo)",
+    "linux_env_import_btn": "Importer une archive locale...",
+    "linux_env_installed": "Environnement Linux intégré (MSYS2) installé",
+    "linux_env_uninstall": "Désinstaller",
+    "linux_env_stage_downloading": "Téléchargement de l'environnement Linux MSYS2...",
+    "linux_env_stage_verifying": "Vérification de la somme SHA-256...",
+    "linux_env_stage_extracting": "Extraction de l'environnement Linux MSYS2...",
+    "linux_env_stage_initializing": "Initialisation de l'environnement Linux MSYS2...",
+    "linux_env_stage_done": "Environnement Linux MSYS2 installé."
   },
   "portability": {
     "title": "Importer / Exporter la Configuration",
