@@ -29,6 +29,18 @@ fn normalize_app_config(mut config: AppConfig) -> AppResult<AppConfig> {
     }
     config.max_concurrent_transfers = config.max_concurrent_transfers.min(20);
     config.terminal_font_size = config.terminal_font_size.clamp(10, 28);
+    if !matches!(
+        config.duplicate_session_action.as_str(),
+        "ask" | "focus" | "duplicate"
+    ) {
+        config.duplicate_session_action = "ask".to_string();
+    }
+    if !matches!(
+        config.terminal_mouse_paste.as_str(),
+        "right" | "middle" | "disabled"
+    ) {
+        config.terminal_mouse_paste = "right".to_string();
+    }
     Ok(config)
 }
 

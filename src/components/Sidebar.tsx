@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  CopyPlus,
   Folder as FolderIcon,
   FolderOpen,
   FolderPlus,
@@ -69,10 +70,11 @@ export function Sidebar({
   onDuplicateSession,
 }: SidebarProps) {
   const { t } = useTranslation();
-  const { folders, sessions, refreshVaultData, openSessionTab } = useAppStore(
+  const { folders, sessions, tabs, refreshVaultData, openSessionTab } = useAppStore(
     useShallow((s) => ({
       folders: s.folders,
       sessions: s.sessions,
+      tabs: s.tabs,
       refreshVaultData: s.refreshVaultData,
       openSessionTab: s.openSessionTab,
     }))
@@ -937,6 +939,19 @@ export function Sidebar({
                 <Play className="w-3.5 h-3.5 text-indigo-500" />
                 {t("sidebar.connect")}
               </button>
+              {tabs.some((tab) => tab.session.id === contextMenu.session.id) && (
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    openSessionTab(contextMenu.session, undefined, { forceNew: true });
+                    setContextMenu(null);
+                  }}
+                >
+                  <CopyPlus className="w-3.5 h-3.5 text-emerald-500" />
+                  {t("sidebar.open_additional_tab")}
+                </button>
+              )}
               <button
                 type="button"
                 className={menuItemClass}

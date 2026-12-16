@@ -292,6 +292,14 @@ pub struct AppConfig {
     pub terminal_cursor_color: String,
     #[serde(default)]
     pub external_editor_command: String,
+    #[serde(default = "default_duplicate_session_action")]
+    pub duplicate_session_action: String,
+    #[serde(default)]
+    pub confirm_duplicate_shortcut: bool,
+    #[serde(default = "default_true")]
+    pub show_tab_overflow_dropdown: bool,
+    #[serde(default = "default_terminal_mouse_paste")]
+    pub terminal_mouse_paste: String,
 }
 
 fn default_terminal_font_family() -> String {
@@ -318,6 +326,14 @@ fn default_terminal_cursor_color() -> String {
     "#818cf8".to_string()
 }
 
+fn default_duplicate_session_action() -> String {
+    "ask".to_string()
+}
+
+fn default_terminal_mouse_paste() -> String {
+    "right".to_string()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -338,6 +354,10 @@ impl Default for AppConfig {
             terminal_fg_color: default_terminal_fg_color(),
             terminal_cursor_color: default_terminal_cursor_color(),
             external_editor_command: String::new(),
+            duplicate_session_action: default_duplicate_session_action(),
+            confirm_duplicate_shortcut: false,
+            show_tab_overflow_dropdown: true,
+            terminal_mouse_paste: default_terminal_mouse_paste(),
         }
     }
 }

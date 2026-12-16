@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
+### Added
+- **Optional Built-in MSYS2 Linux Terminal on Windows (#29):**
+  - Added an optional **Linux Terminal Environment (MSYS2)** page to the Windows NSIS installer (localized in EN, ES, IT, FR, DE) that downloads, verifies (SHA-256), extracts, and initializes a self-contained MSYS2 Bash environment (`bash`, `curl`, `grep`, `awk`, `sed`, `tar`, GNU coreutils) without requiring WSL or Git Bash.
+  - Added a **Linux Terminal** option in the Local Terminal selector on Windows; selecting it before MSYS2 is installed displays an inline installer with live progress bar, SHA-256 verification, and offline archive import (`.sfx.exe`, `.zip`, `.tar.xz`, `.tar.zst`, `.tar.gz`), blocking session creation until installation completes and disappearing automatically once ready.
+  - Automatic detection of the installed MSYS2 environment (`%LOCALAPPDATA%` or app installation directory) with `MSYSTEM=MSYS`, `MSYS2_PATH_TYPE=inherit`, and `CHERE_INVOKING=1` so initial directories work cleanly.
+- **Session & Tab Management Improvements (#30):**
+  - **Already-open session guard (configurable):** Opening a session that is already open (from the sessions tree, Command Palette, or Home recent sessions) now defaults to prompting whether to activate the existing tab or open a duplicate, and can be configured in **Settings → General → Sessions & Tabs** to *Ask*, *Activate existing tab*, or *Always open duplicate*.
+  - **Sessions tree context menu:** Added **Duplicate tab** for sessions that already have an open tab, and renamed cloning a saved connection to **Clone connection** (using the standard creation modal title).
+  - **Duplicate active tab shortcut (`Ctrl+Shift+D`):** Global shortcut (works even when focus is inside `xterm.js`) with a configurable confirmation prompt in Settings.
+  - **Tab right-click context menu:** Right-click any open tab to **Rename tab** (temporary per-tab display label reflected in the tab bar and Command Palette), **Duplicate tab**, **Close tab**, or **Close other tabs**.
+  - **Hidden tabs overflow dropdown (configurable):** Displays a `+N` dropdown button at the end of the tab bar whenever open tabs exceed the available width, listing off-screen tabs and smoothly scrolling selected tabs into view.
+  - **Configurable terminal mouse paste:** Paste into SSH and local terminals using **Right-click** *(default)*, **Middle-click**, or **Disabled** under **Settings → SSH Terminal**, reusing the multiline paste confirmation guard.
+
+### Fixed
+- **Local Linux Terminal `exit` on Windows ConPTY:** Added a child-process watcher thread in `local_shell.rs` so typing `exit` in MSYS2 Bash closes the PTY master handle promptly and disconnects the session instead of hanging after printing `logout`.
+
+### Security
+- **MSYS2 Installer & Offline Import Hardening:** Enforced unlocked-vault checks on all `linux_env` IPC commands; enforced HTTPS-only (`https_only(true)` / `--proto =https --tlsv1.2`), connection/transfer timeouts, 4 KiB checksum and 256 MiB archive download caps; rejected UNC, relative, symlinked, vault-protected, and non-archive paths on offline import; verified extracted `bash.exe` is not a symlink and remains inside the extraction root; prevented symlink deletion on uninstall; and cleared `pendingDuplicateSession` (including transient auth) when locking the vault.
+
 ## [1.5.1] - 2026-12-10
 
 ### Fixed
@@ -133,7 +154,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asynchronous Transfer Queue:** Recursive uploads/downloads with real-time progress, speed, ETA, byte-level pause/resume, bandwidth limits, conflict resolution modal, and bidirectional + OS drag-and-drop transfers.
 - **Themes & Localization:** Light, Dark, and System themes with English and Spanish UI translations.
 
-[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/formatocd/cd-remote/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/formatocd/cd-remote/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/formatocd/cd-remote/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/formatocd/cd-remote/compare/v1.3.0...v1.4.0

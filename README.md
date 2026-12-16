@@ -64,7 +64,7 @@ brew install --cask --no-quarantine cd-remote
 ## Features
 
 - **Multi-Protocol Support**
-  - **FTP** (plain), **FTPS** (Explicit `AUTH TLS` & Implicit `990` with `rustls`), **SFTP** (pure Rust via `russh` + `russh-sftp`), **SSH Terminal** (interactive PTY + `@xterm/xterm`), and **Local Terminal** (native PTY via `portable-pty` with auto-detection of WSL distros, Git Bash, PowerShell, CMD on Windows, and `$SHELL`/Bash/Zsh/Fish on Linux/macOS, plus custom shell paths).
+  - **FTP** (plain), **FTPS** (Explicit `AUTH TLS` & Implicit `990` with `rustls`), **SFTP** (pure Rust via `russh` + `russh-sftp`), **SSH Terminal** (interactive PTY + `@xterm/xterm`), and **Local Terminal** (native PTY via `portable-pty` with an optional built-in **MSYS2 Linux Terminal** on Windows—installable via the Windows setup wizard or on demand with SHA-256 verification and offline archive import—plus auto-detection of WSL distros, Git Bash, PowerShell, CMD on Windows, and `$SHELL`/Bash/Zsh/Fish on Linux/macOS, plus custom shell paths).
   - Passive/Active mode for FTP and optional per-session self-signed TLS certificate acceptance for FTPS.
   - **TOFU Host Key Verification** (`known_hosts` stored in SQLite) with mismatch warnings for SFTP and SSH, plus a **Known Hosts Manager** under **Settings → Vault Security** to inspect and remove saved host keys.
   - **Firewall & Appliance Compatibility** for SSH and SFTP: `keyboard-interactive` login, login notices that must be accepted (`yes/no`, remembered per server while unchanged), and NIST ECDH key exchange / `hmac-sha1` for older devices.
@@ -79,7 +79,7 @@ brew install --cask --no-quarantine cd-remote
 - **Modern Modular Workspace**
   - Inline **Quick Connect Bar** with protocol selector, recent-connections history (without storing passwords), and one-click save to the connections tree, paired with an interactive Homepage featuring instant search and recently opened sessions.
   - Resizable, collapsible left sidebar with a hierarchical session tree (nested folders, Drag & Drop organization, `Ctrl` / `Shift` + click multi-selection with bulk context menu actions, folder-aware creation, and customizable icon colors) that swaps cleanly into an integrated **SFTP file browser** when working in an SSH terminal.
-  - Multi-tab simultaneous sessions with split-screen view (side-by-side or top/bottom), resizable panels (`react-resizable-panels`), and independent toggleable Local Explorer, Directory Tree, Console, and Transfer Queue panels.
+  - Multi-tab simultaneous sessions with split-screen view (side-by-side or top/bottom), configurable already-open session handling (ask, focus existing, or open duplicate), tab right-click context menu (temporary rename, duplicate, close, close others), `Ctrl+Shift+D` tab duplication shortcut, configurable hidden-tabs overflow dropdown, resizable panels (`react-resizable-panels`), and independent toggleable Local Explorer, Directory Tree, Console, and Transfer Queue panels.
   - Virtualized file tables (`@tanstack/react-virtual`) capable of smoothly rendering 10,000+ entries, extension-based file icons, standard desktop multi-selection, right-click context menus, editable breadcrumb bars, per-panel hidden files & folders toggle (hidden by default, including Windows `HIDDEN` attribute support), and interactive `chmod` modal.
   - Tabbed Settings (**General**, **SSH Terminal**, **Vault Security**), Light/Dark/System themes, and multi-language UI (**English**, **Spanish**, **Italian**, **French**, and **German**).
 - **Asynchronous Transfer Queue & Drag & Drop**
@@ -89,7 +89,7 @@ brew install --cask --no-quarantine cd-remote
   - Bidirectional internal Drag & Drop (Local ↔ Remote) and native OS-to-App Drag & Drop uploads.
 - **Integrated SSH & Local Terminal Emulator**
   - Full ANSI/256-color PTY terminal (`@xterm/xterm`) with **independent terminal color schemes** (10 built-in presets including Dark, Light, Dracula, Monokai, Nord, Solarized, Gruvbox, Tokyo Night, Retro Green, plus custom background/text/cursor colors — decoupled from the app's Light/Dark theme).
-  - Customizable font family (including Nerd Fonts), font size, copy-on-select toggle, multiline paste confirmation, and manual plain-text session logging to file.
+  - Customizable font family (including Nerd Fonts), font size, copy-on-select toggle, configurable mouse paste (right-click by default, middle-click, or disabled), multiline paste confirmation, in-terminal search (`Ctrl+Shift+F`), and manual plain-text session logging to file.
   - Seamless SSH ↔ SFTP workflow: one-click **"Open SSH Terminal"** from any active SFTP tab, one-click **"Open SFTP"** (full dual-pane tab) from any connected SSH terminal, and an on-demand **swappable SFTP sidebar panel** with automatic **"Follow terminal folder"** synchronization (OSC 7, window title, and prompt fallback), manual sync button, OS drag-and-drop uploads, folder-picker downloads, and file operations.
 
 ---
@@ -98,11 +98,15 @@ brew install --cask --no-quarantine cd-remote
 
 | Shortcut | Action |
 | :--- | :--- |
+| `Ctrl + K` | Open Command Palette |
 | `Ctrl + B` | Toggle left sidebar (Sessions / SFTP) |
 | `Ctrl + 1` | Toggle local file explorer |
 | `Ctrl + 2` | Toggle console / session log |
 | `Ctrl + 3` | Toggle transfer queue |
 | `Ctrl + Tab` / `Ctrl + Shift + Tab` | Switch between open tabs (next / previous) |
+| `Ctrl + Shift + D` | Duplicate active tab (optional confirmation) |
+| `Ctrl + F` | Quick filter in file explorer |
+| `Ctrl + Shift + F` | Search in SSH / local terminal |
 | `F2` | Rename selected file or folder |
 | `Delete` | Delete selected file(s) or folder(s) |
 | `F5` | Refresh active directory |

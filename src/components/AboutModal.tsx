@@ -17,6 +17,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
     { keys: "Ctrl + 2", desc: t("about.sc_console") },
     { keys: "Ctrl + 3", desc: t("about.sc_queue") },
     { keys: "Ctrl + (Shift +) Tab", desc: t("about.sc_switch_tabs") },
+    { keys: "Ctrl + Shift + D", desc: t("tabs.duplicate") },
     { keys: "Ctrl + F", desc: t("workspace.quick_filter_tooltip") },
     { keys: "Ctrl + Shift + F", desc: t("workspace.terminal_search_tooltip") },
     { keys: "Ctrl + Shift + C / V", desc: t("about.sc_terminal_cp") },

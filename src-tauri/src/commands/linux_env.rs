@@ -1,13 +1,18 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 
 use crate::error::AppResult;
 #[cfg(not(windows))]
 use crate::error::AppError;
+use crate::state::AppState;
 
 pub const MSYS2_VERSION: &str = "2025-12-13";
 pub const MSYS2_ESTIMATED_SIZE_MB: u32 = 45;
+#[cfg(windows)]
+const MAX_SHA256_BYTES: usize = 4096;
+#[cfg(windows)]
+const MAX_MSYS2_ARCHIVE_BYTES: u64 = 256 * 1024 * 1024;
 #[cfg(windows)]
 const MSYS2_DOWNLOAD_URL: &str =
     "https://github.com/msys2/msys2-installer/releases/download/2025-12-13/msys2-base-x86_64-20251213.sfx.exe";
@@ -142,7 +147,8 @@ fn build_status() -> LinuxEnvStatus {
 }
 
 #[tauri::command]
-pub async fn get_linux_env_status() -> AppResult<LinuxEnvStatus> {
+pub async fn get_linux_env_status(state: State<'_, AppState>) -> AppResult<LinuxEnvStatus> {
+    let _ = state.get_master_key()?;
     Ok(build_status())
 }
 
@@ -216,6 +222,25 @@ mod win_installer {
                 "Extracted archive does not contain a valid MSYS2 bash.exe (expected msys64\\usr\\bin\\bash.exe or usr\\bin\\bash.exe)".into(),
             )
         })?;
+        let bash_meta = std::fs::symlink_metadata(&bash_path).map_err(|e| {
+            AppError::Protocol(format!("Failed to inspect extracted bash.exe: {e}"))
+        })?;
+        if bash_meta.file_type().is_symlink() {
+            return Err(AppError::Validation(
+                "Refusing to execute symlinked bash.exe from archive".into(),
+            ));
+        }
+        let canon_tmp = std::fs::canonicalize(tmp_dir).map_err(|e| {
+            AppError::Protocol(format!("Failed to canonicalize extraction directory: {e}"))
+        })?;
+        let canon_bash = std::fs::canonicalize(&bash_path).map_err(|e| {
+            AppError::Protocol(format!("Failed to canonicalize extracted bash.exe: {e}"))
+        })?;
+        if !canon_bash.starts_with(&canon_tmp) {
+            return Err(AppError::Validation(
+                "Extracted bash.exe escapes target extraction directory".into(),
+            ));
+        }
 
         emit_progress(
             app,
@@ -303,6 +328,9 @@ mod win_installer {
 
             let client = reqwest::Client::builder()
                 .user_agent("cd-remote")
+                .https_only(true)
+                .connect_timeout(std::time::Duration::from_secs(30))
+                .timeout(std::time::Duration::from_secs(600))
                 .build()
                 .map_err(|e| AppError::Protocol(format!("HTTP client error: {e}")))?;
 
@@ -318,10 +346,22 @@ mod win_installer {
                     sha_resp.status()
                 )));
             }
+            if let Some(len) = sha_resp.content_length() {
+                if len as usize > MAX_SHA256_BYTES {
+                    return Err(AppError::Protocol(
+                        "SHA-256 checksum response exceeded maximum allowed size".into(),
+                    ));
+                }
+            }
             let sha_text = sha_resp
                 .text()
                 .await
                 .map_err(|e| AppError::Protocol(format!("Failed to read SHA-256 checksum: {e}")))?;
+            if sha_text.len() > MAX_SHA256_BYTES {
+                return Err(AppError::Protocol(
+                    "SHA-256 checksum response exceeded maximum allowed size".into(),
+                ));
+            }
             let expected_sha = parse_expected_sha256(&sha_text).ok_or_else(|| {
                 AppError::Protocol("Invalid SHA-256 checksum format from server".into())
             })?;
@@ -340,6 +380,13 @@ mod win_installer {
             }
 
             let total_bytes = resp.content_length();
+            if let Some(total) = total_bytes {
+                if total > MAX_MSYS2_ARCHIVE_BYTES {
+                    return Err(AppError::Protocol(
+                        "MSYS2 archive exceeds maximum allowed download size".into(),
+                    ));
+                }
+            }
             let mut file = std::fs::File::create(&download_path)
                 .map_err(|e| AppError::Protocol(format!("Failed to create temp archive: {e}")))?;
             let mut hasher = Sha256::new();
@@ -350,10 +397,15 @@ mod win_installer {
             while let Some(chunk) = stream.next().await {
                 let bytes =
                     chunk.map_err(|e| AppError::Protocol(format!("Download stream error: {e}")))?;
+                downloaded = downloaded.saturating_add(bytes.len() as u64);
+                if downloaded > MAX_MSYS2_ARCHIVE_BYTES {
+                    return Err(AppError::Protocol(
+                        "MSYS2 archive exceeded maximum allowed download size".into(),
+                    ));
+                }
                 file.write_all(&bytes)
                     .map_err(|e| AppError::Protocol(format!("Failed writing archive: {e}")))?;
                 hasher.update(&bytes);
-                downloaded += bytes.len() as u64;
 
                 let pct = total_bytes.map(|t| {
                     if t == 0 {
@@ -446,7 +498,11 @@ mod win_installer {
         Ok(build_status())
     }
 
-    pub async fn import_offline(app: AppHandle, archive_path: String) -> AppResult<LinuxEnvStatus> {
+    pub async fn import_offline(
+        app: AppHandle,
+        state: &AppState,
+        archive_path: String,
+    ) -> AppResult<LinuxEnvStatus> {
         let _guard = InstallGuard::acquire()?;
         let trimmed = archive_path.trim().to_string();
         if trimmed.is_empty() {
@@ -461,9 +517,22 @@ mod win_installer {
             ));
         }
         let src_path = PathBuf::from(&trimmed);
-        if !src_path.is_file() {
+        if !src_path.is_absolute() {
             return Err(AppError::Validation(
-                "Selected archive file does not exist".into(),
+                "Archive path must be an absolute path".into(),
+            ));
+        }
+        let meta = std::fs::symlink_metadata(&src_path).map_err(|_| {
+            AppError::Validation("Selected archive file does not exist".into())
+        })?;
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            return Err(AppError::Validation(
+                "Selected archive must be a regular local file".into(),
+            ));
+        }
+        if state.is_protected_vault_path(&src_path) {
+            return Err(AppError::Validation(
+                "Refusing to import archive from protected application vault directory".into(),
             ));
         }
 
@@ -494,7 +563,7 @@ mod win_installer {
             );
 
             let lower = src_path.to_string_lossy().to_ascii_lowercase();
-            let status = if lower.ends_with(".exe") {
+            let status = if lower.ends_with(".sfx.exe") {
                 let out_arg = format!("-o{}", tmp_clone.to_string_lossy());
                 std::process::Command::new(&src_path)
                     .args(["-y", &out_arg])
@@ -503,7 +572,13 @@ mod win_installer {
                     .map_err(|e| {
                         AppError::Protocol(format!("Failed to execute self-extracting archive: {e}"))
                     })?
-            } else {
+            } else if lower.ends_with(".zip")
+                || lower.ends_with(".tar.xz")
+                || lower.ends_with(".tar.zst")
+                || lower.ends_with(".tar.gz")
+                || lower.ends_with(".tgz")
+                || lower.ends_with(".tar")
+            {
                 // Windows 10/11 built-in bsdtar supports .zip, .tar.xz, .tar.gz, .tar.zst
                 std::process::Command::new("tar.exe")
                     .arg("-xf")
@@ -515,6 +590,10 @@ mod win_installer {
                     .map_err(|e| {
                         AppError::Protocol(format!("Failed to extract archive with tar.exe: {e}"))
                     })?
+            } else {
+                return Err(AppError::Validation(
+                    "Unsupported archive format (expected .sfx.exe, .zip, .tar.xz, .tar.zst, or .tar.gz)".into(),
+                ));
             };
 
             if !status.success() {
@@ -541,7 +620,12 @@ mod win_installer {
     pub async fn uninstall() -> AppResult<LinuxEnvStatus> {
         let _guard = InstallGuard::acquire()?;
         if let Some(dir) = user_linux_env_dir() {
-            if dir.exists() {
+            if let Ok(meta) = std::fs::symlink_metadata(&dir) {
+                if meta.file_type().is_symlink() {
+                    return Err(AppError::Validation(
+                        "Refusing to delete symlinked Linux environment directory".into(),
+                    ));
+                }
                 tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&dir))
                     .await
                     .map_err(|e| AppError::Protocol(format!("Uninstall task failed: {e}")))?
@@ -557,7 +641,11 @@ mod win_installer {
 }
 
 #[tauri::command]
-pub async fn install_linux_env(app: AppHandle) -> AppResult<LinuxEnvStatus> {
+pub async fn install_linux_env(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<LinuxEnvStatus> {
+    let _ = state.get_master_key()?;
     #[cfg(windows)]
     {
         win_installer::install_online(app).await
@@ -574,11 +662,13 @@ pub async fn install_linux_env(app: AppHandle) -> AppResult<LinuxEnvStatus> {
 #[tauri::command]
 pub async fn import_linux_env_archive(
     app: AppHandle,
+    state: State<'_, AppState>,
     archive_path: String,
 ) -> AppResult<LinuxEnvStatus> {
+    let _ = state.get_master_key()?;
     #[cfg(windows)]
     {
-        win_installer::import_offline(app, archive_path).await
+        win_installer::import_offline(app, &state, archive_path).await
     }
     #[cfg(not(windows))]
     {
@@ -590,7 +680,8 @@ pub async fn import_linux_env_archive(
 }
 
 #[tauri::command]
-pub async fn uninstall_linux_env() -> AppResult<LinuxEnvStatus> {
+pub async fn uninstall_linux_env(state: State<'_, AppState>) -> AppResult<LinuxEnvStatus> {
+    let _ = state.get_master_key()?;
     #[cfg(windows)]
     {
         win_installer::uninstall().await

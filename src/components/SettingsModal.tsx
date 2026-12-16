@@ -27,8 +27,10 @@ import { PasswordStrengthMeter } from "./PasswordStrengthMeter";
 import {
   extractErrorMessage,
   type AppConfig,
+  type DuplicateSessionAction,
   type KnownHost,
   type SecurityMode,
+  type TerminalMousePasteMode,
   type TerminalThemeId,
 } from "../types";
 
@@ -94,6 +96,16 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [externalEditorCommand, setExternalEditorCommand] = useState(
     config.external_editor_command || ""
   );
+  const [duplicateSessionAction, setDuplicateSessionAction] =
+    useState<DuplicateSessionAction>(config.duplicate_session_action || "ask");
+  const [confirmDuplicateShortcut, setConfirmDuplicateShortcut] = useState<boolean>(
+    Boolean(config.confirm_duplicate_shortcut)
+  );
+  const [showTabOverflowDropdown, setShowTabOverflowDropdown] = useState<boolean>(
+    config.show_tab_overflow_dropdown ?? true
+  );
+  const [terminalMousePaste, setTerminalMousePaste] =
+    useState<TerminalMousePasteMode>(config.terminal_mouse_paste || "right");
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const previewTerminalTheme = useMemo(
@@ -310,6 +322,10 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         terminal_fg_color: terminalFgColor,
         terminal_cursor_color: terminalCursorColor,
         external_editor_command: externalEditorCommand.trim(),
+        duplicate_session_action: duplicateSessionAction,
+        confirm_duplicate_shortcut: confirmDuplicateShortcut,
+        show_tab_overflow_dropdown: showTabOverflowDropdown,
+        terminal_mouse_paste: terminalMousePaste,
       });
       setSavedMsg(t("settings.saved"));
     } catch (err) {
@@ -511,6 +527,54 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                       {t("settings.external_editor_hint")}
                     </p>
                   </div>
+
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 pt-2">
+                    {t("settings.tabs_section")}
+                  </h3>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t("settings.duplicate_session_action")}
+                      </label>
+                      <select
+                        value={duplicateSessionAction}
+                        onChange={(e) =>
+                          setDuplicateSessionAction(
+                            e.target.value as DuplicateSessionAction
+                          )
+                        }
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      >
+                        <option value="ask">
+                          {t("settings.duplicate_action_ask")}
+                        </option>
+                        <option value="focus">
+                          {t("settings.duplicate_action_focus")}
+                        </option>
+                        <option value="duplicate">
+                          {t("settings.duplicate_action_duplicate")}
+                        </option>
+                      </select>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={confirmDuplicateShortcut}
+                        onChange={(e) => setConfirmDuplicateShortcut(e.target.checked)}
+                        className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      {t("settings.confirm_duplicate_shortcut")}
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showTabOverflowDropdown}
+                        onChange={(e) => setShowTabOverflowDropdown(e.target.checked)}
+                        className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      {t("settings.show_tab_overflow_dropdown")}
+                    </label>
+                  </div>
                 </>
               )}
 
@@ -655,6 +719,30 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                     />
                     {t("settings.terminal_copy_on_select")}
                   </label>
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t("settings.terminal_mouse_paste")}
+                    </label>
+                    <select
+                      value={terminalMousePaste}
+                      onChange={(e) =>
+                        setTerminalMousePaste(
+                          e.target.value as TerminalMousePasteMode
+                        )
+                      }
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                    >
+                      <option value="right">
+                        {t("settings.terminal_mouse_paste_right")}
+                      </option>
+                      <option value="middle">
+                        {t("settings.terminal_mouse_paste_middle")}
+                      </option>
+                      <option value="disabled">
+                        {t("settings.terminal_mouse_paste_disabled")}
+                      </option>
+                    </select>
+                  </div>
                 </>
               )}
 
