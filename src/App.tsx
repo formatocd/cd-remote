@@ -1454,6 +1454,7 @@ export function App() {
                 <input
                   type="text"
                   autoFocus
+                  maxLength={120}
                   value={renameTabInput}
                   onChange={(e) => setRenameTabInput(e.target.value)}
                   placeholder={targetTab.session.name}

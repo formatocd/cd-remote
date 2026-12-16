@@ -908,7 +908,7 @@ Section Install
       DetailPrint "$(linuxEnvDownloading)"
       Delete "$TEMP\cd-remote-msys2.sfx.exe"
       Delete "$TEMP\cd-remote-msys2.sfx.exe.sha256"
-      nsExec::ExecToLog 'cmd.exe /c curl.exe -fsSL --retry 2 -o "$TEMP\cd-remote-msys2.sfx.exe.sha256" "${MSYS2_SHA256_URL}" && curl.exe -fsSL --retry 2 -o "$TEMP\cd-remote-msys2.sfx.exe" "${MSYS2_DOWNLOAD_URL}"'
+      nsExec::ExecToLog 'cmd.exe /c curl.exe -fsSL --proto =https --tlsv1.2 --retry 2 --max-time 600 -o "$TEMP\cd-remote-msys2.sfx.exe.sha256" "${MSYS2_SHA256_URL}" && curl.exe -fsSL --proto =https --tlsv1.2 --retry 2 --max-time 600 -o "$TEMP\cd-remote-msys2.sfx.exe" "${MSYS2_DOWNLOAD_URL}"'
       Pop $0
       ${If} $0 = 0
       ${AndIf} ${FileExists} "$TEMP\cd-remote-msys2.sfx.exe"

@@ -213,6 +213,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           folders: [],
           sessions: [],
           credentials: [],
+          pendingDuplicateSession: null,
           tabs: state.tabs.map((tab) =>
             tab.transientAuth ? { ...tab, transientAuth: undefined } : tab
           ),
@@ -413,7 +414,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   renameTab: (tabId, customTitle) =>
     set((state) => {
-      const trimmed = customTitle.trim();
+      const trimmed = customTitle.trim().slice(0, 120);
       return {
         tabs: state.tabs.map((tab) => {
           if (tab.tabId !== tabId) return tab;

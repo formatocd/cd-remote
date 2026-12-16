@@ -462,6 +462,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       if (mousePasteRef.current !== "right") return;
       ev.preventDefault();
       ev.stopPropagation();
+      if (connStateRef.current !== "connected") return;
       navigator.clipboard
         .readText()
         .then((text) => {
@@ -473,6 +474,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       if (ev.button === 1 && mousePasteRef.current === "middle") {
         ev.preventDefault();
         ev.stopPropagation();
+        if (connStateRef.current !== "connected") return;
         navigator.clipboard
           .readText()
           .then((text) => {
