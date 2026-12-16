@@ -495,6 +495,23 @@ export interface LocalShellConnectRequest {
   rows?: number;
 }
 
+export interface LinuxEnvStatus {
+  is_windows: boolean;
+  installed: boolean;
+  install_path: string | null;
+  can_uninstall: boolean;
+  version: string;
+  estimated_size_mb: number;
+}
+
+export interface LinuxEnvProgressEvent {
+  stage: "downloading" | "verifying" | "extracting" | "initializing" | "done" | "error";
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  percent: number | null;
+  message: string;
+}
+
 export interface BackendError {
   code?: string;
   message?: string;

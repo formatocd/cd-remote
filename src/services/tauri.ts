@@ -18,6 +18,7 @@ import type {
   ImportPreview,
   ImportResult,
   KnownHost,
+  LinuxEnvStatus,
   LocalShellConnectRequest,
   LocalShellOption,
   SecurityMode,
@@ -211,6 +212,11 @@ export const api = {
   listLocalShells: () => invoke<LocalShellOption[]>("list_local_shells"),
   localShellConnect: (request: LocalShellConnectRequest) =>
     invoke<ConnectResponse>("local_shell_connect", { request }),
+  getLinuxEnvStatus: () => invoke<LinuxEnvStatus>("get_linux_env_status"),
+  installLinuxEnv: () => invoke<LinuxEnvStatus>("install_linux_env"),
+  importLinuxEnvArchive: (archivePath: string) =>
+    invoke<LinuxEnvStatus>("import_linux_env_archive", { archivePath }),
+  uninstallLinuxEnv: () => invoke<LinuxEnvStatus>("uninstall_linux_env"),
   sshConnect: (request: SshConnectRequest) =>
     invoke<ConnectResponse>("ssh_connect", { request }),
   sshDisclaimerRespond: (requestId: string, accept: boolean) =>
