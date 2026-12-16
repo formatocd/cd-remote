@@ -361,9 +361,20 @@ pub fn spawn_local_shell(
         .map_err(|e| AppError::Protocol(format!("Failed to acquire PTY writer: {e}")))?;
     let master = pair.master;
 
+    let mut killer = child.clone_killer();
     let (tx, mut rx) = mpsc::unbounded_channel::<SshCommand>();
     let tx_identity = tx.clone();
+    let watcher_tx = tx.clone();
     let silent_close = Arc::new(AtomicBool::new(false));
+
+    // Watcher thread: on Windows ConPTY (especially MSYS2/Cygwin bash), reader.read() can stay
+    // blocked even after the shell process exits until the PTY master handle is dropped.
+    // Waiting on the child process guarantees we close the PTY promptly when the user runs `exit`.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let _ = watcher_tx.send(SshCommand::Close { silent: false });
+    });
 
     // Blocking reader thread: streams PTY output to frontend & active log file
     let reader_app = app.clone();
@@ -447,13 +458,12 @@ pub fn spawn_local_shell(
                     if silent {
                         cmd_silent.store(true, Ordering::Relaxed);
                     }
-                    let _ = child.kill();
+                    let _ = killer.kill();
                     break;
                 }
             }
         }
-        let _ = child.kill();
-        let _ = child.wait();
+        let _ = killer.kill();
         drop(writer);
         drop(master);
     });
