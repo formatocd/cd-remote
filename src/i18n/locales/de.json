@@ -101,7 +101,7 @@
     "new_session": "Neue Sitzung",
     "new_ssh": "Neues SSH-Terminal",
     "new_transfer": "Neue Transfersitzung",
-    "duplicate": "Duplizieren",
+    "duplicate": "Verbindung klonen",
     "folder_name_placeholder": "Ordnername",
     "empty": "Noch keine gespeicherten Sitzungen. Erstelle eine Sitzung oder einen Ordner, um zu starten.",
     "root_drop": "Hier ablegen, um in das Stammverzeichnis zu verschieben",
@@ -109,7 +109,7 @@
     "delete_folder_children": "Auch alle enthaltenen Unterordner und Sitzungen löschen",
     "confirm_delete_session": "Sitzung „{{name}}“ löschen?",
     "connect": "Verbinden",
-    "open_additional_tab": "Zusätzlichen Tab öffnen",
+    "open_additional_tab": "Tab duplizieren",
     "icon_color": "Symbolfarbe"
   },
   "credentials": {

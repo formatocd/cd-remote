@@ -495,15 +495,11 @@ export function SessionModal({
       ? t("session.quick_ssh_title")
       : mode === "edit"
       ? t("session.edit_ssh_title")
-      : mode === "duplicate"
-      ? t("session.duplicate_ssh_title")
       : t("session.new_ssh_title")
     : mode === "quick"
     ? t("session.quick_transfer_title")
     : mode === "edit"
     ? t("session.edit_transfer_title")
-    : mode === "duplicate"
-    ? t("session.duplicate_transfer_title")
     : t("session.new_transfer_title");
 
   return (

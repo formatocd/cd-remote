@@ -101,7 +101,7 @@
     "new_session": "Nueva sesión",
     "new_ssh": "Nuevo terminal SSH",
     "new_transfer": "Nueva sesión de transferencia",
-    "duplicate": "Duplicar",
+    "duplicate": "Clonar conexión",
     "folder_name_placeholder": "Nombre de la carpeta",
     "empty": "Aún no tienes sesiones guardadas. Crea una sesión o carpeta para empezar.",
     "root_drop": "Soltar aquí para mover a la raíz",
@@ -109,7 +109,7 @@
     "delete_folder_children": "Eliminar también todas las subcarpetas y sesiones contenidas",
     "confirm_delete_session": "¿Eliminar la sesión \"{{name}}\"?",
     "connect": "Conectar",
-    "open_additional_tab": "Abrir pestaña adicional",
+    "open_additional_tab": "Duplicar pestaña",
     "icon_color": "Color del icono"
   },
   "credentials": {

@@ -101,7 +101,7 @@
     "new_session": "New session",
     "new_ssh": "New SSH terminal",
     "new_transfer": "New transfer session",
-    "duplicate": "Duplicate",
+    "duplicate": "Clone connection",
     "folder_name_placeholder": "Folder name",
     "empty": "No saved sessions yet. Create a session or folder to get started.",
     "root_drop": "Drop here to move to root",
@@ -109,7 +109,7 @@
     "delete_folder_children": "Also delete all subfolders and sessions inside",
     "confirm_delete_session": "Delete session \"{{name}}\"?",
     "connect": "Connect",
-    "open_additional_tab": "Open additional tab",
+    "open_additional_tab": "Duplicate tab",
     "icon_color": "Icon color"
   },
   "credentials": {
