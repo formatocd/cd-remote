@@ -18,6 +18,9 @@ import {
   Square,
   Zap,
   Search,
+  ChevronDown,
+  Pencil,
+  XCircle,
 } from "lucide-react";
 import { api } from "./services/tauri";
 import { useAppStore } from "./store/useAppStore";
@@ -48,6 +51,7 @@ import { TerminalSolidIcon } from "./components/TerminalSolidIcon";
 import { readStorageItem, writeStorageItem } from "./utils/storage";
 import type {
   ConflictPromptEvent,
+  OpenTab,
   Session,
   SessionKind,
   SessionLogEvent,
@@ -73,8 +77,11 @@ export function App() {
     setSecurity,
     updateConfig,
     openSessionTab,
+    clearPendingDuplicateSession,
     setActiveTab,
     closeTab,
+    closeOtherTabs,
+    renameTab,
     duplicateTab,
     reorderTabs,
     setSplitDirection,
@@ -83,6 +90,7 @@ export function App() {
     openSftpSidebarForTab,
     appendSessionLog,
     conflictQueue,
+    pendingDuplicateSession,
     setTransfers,
     pushConflict,
     removeConflict,
@@ -104,8 +112,11 @@ export function App() {
       setSecurity: s.setSecurity,
       updateConfig: s.updateConfig,
       openSessionTab: s.openSessionTab,
+      clearPendingDuplicateSession: s.clearPendingDuplicateSession,
       setActiveTab: s.setActiveTab,
       closeTab: s.closeTab,
+      closeOtherTabs: s.closeOtherTabs,
+      renameTab: s.renameTab,
       duplicateTab: s.duplicateTab,
       reorderTabs: s.reorderTabs,
       setSplitDirection: s.setSplitDirection,
@@ -114,6 +125,7 @@ export function App() {
       openSftpSidebarForTab: s.openSftpSidebarForTab,
       appendSessionLog: s.appendSessionLog,
       conflictQueue: s.conflictQueue,
+      pendingDuplicateSession: s.pendingDuplicateSession,
       setTransfers: s.setTransfers,
       pushConflict: s.pushConflict,
       removeConflict: s.removeConflict,
@@ -136,6 +148,22 @@ export function App() {
     session?: Session | null;
     initialAuth?: { username?: string; password?: string } | null;
   } | null>(null);
+  const [tabContextMenu, setTabContextMenu] = useState<{
+    tabId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
+  const [renameTabInput, setRenameTabInput] = useState("");
+  const [pendingShortcutDuplicateTabId, setPendingShortcutDuplicateTabId] =
+    useState<string | null>(null);
+  const [hiddenTabIds, setHiddenTabIds] = useState<string[]>([]);
+  const [showOverflowMenu, setShowOverflowMenu] = useState(false);
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const tabContextMenuRef = useRef<HTMLDivElement>(null);
+  const overflowDropdownRef = useRef<HTMLDivElement>(null);
+
+  const getTabLabel = (tab: OpenTab) => tab.customTitle || tab.session.name;
 
   const handleSaveQuickToTree = (draft: QuickConnectSaveDraft) => {
     const draftSession: Session = {
@@ -357,6 +385,100 @@ export function App() {
     initialize();
   }, [initialize]);
 
+  // Dismiss tab context menu and overflow dropdown on outside click or Escape
+  useEffect(() => {
+    if (!tabContextMenu && !showOverflowMenu) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (
+        tabContextMenu &&
+        tabContextMenuRef.current &&
+        target &&
+        !tabContextMenuRef.current.contains(target)
+      ) {
+        setTabContextMenu(null);
+      }
+      if (
+        showOverflowMenu &&
+        overflowDropdownRef.current &&
+        target &&
+        !overflowDropdownRef.current.contains(target)
+      ) {
+        setShowOverflowMenu(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setTabContextMenu(null);
+        setShowOverflowMenu(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [tabContextMenu, showOverflowMenu]);
+
+  // Detect hidden/clipped tabs in the horizontal tab strip for the overflow dropdown
+  useEffect(() => {
+    const container = tabsScrollRef.current;
+    if (!container || config.show_tab_overflow_dropdown === false) {
+      setHiddenTabIds([]);
+      setShowOverflowMenu(false);
+      return;
+    }
+
+    const computeHidden = () => {
+      const cRect = container.getBoundingClientRect();
+      if (cRect.width <= 0) {
+        setHiddenTabIds([]);
+        return;
+      }
+      const hidden: string[] = [];
+      const tabEls = container.querySelectorAll<HTMLElement>("[data-tab-id]");
+      tabEls.forEach((el) => {
+        const id = el.dataset.tabId;
+        if (!id) return;
+        const r = el.getBoundingClientRect();
+        if (r.left < cRect.left - 2 || r.right > cRect.right + 2) {
+          hidden.push(id);
+        }
+      });
+      setHiddenTabIds((prev) =>
+        prev.length === hidden.length && prev.every((id, i) => id === hidden[i])
+          ? prev
+          : hidden
+      );
+      if (hidden.length === 0) {
+        setShowOverflowMenu(false);
+      }
+    };
+
+    computeHidden();
+    const raf = window.requestAnimationFrame(computeHidden);
+    const observer = new ResizeObserver(computeHidden);
+    observer.observe(container);
+    container.addEventListener("scroll", computeHidden, { passive: true });
+    window.addEventListener("resize", computeHidden);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      observer.disconnect();
+      container.removeEventListener("scroll", computeHidden);
+      window.removeEventListener("resize", computeHidden);
+    };
+  }, [tabs, config.show_tab_overflow_dropdown, config.ui_show_sidebar, sidebarWidth]);
+
+  // Keep the active/focused tab scrolled into view when switching tabs
+  useEffect(() => {
+    if (!focusedTabId || !tabsScrollRef.current) return;
+    const el = tabsScrollRef.current.querySelector<HTMLElement>(
+      `[data-tab-id="${CSS.escape(focusedTabId)}"]`
+    );
+    el?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+  }, [focusedTabId]);
+
   // Subscribe to real-time backend session logs & transfer queue events
   useEffect(() => {
     let cancelled = false;
@@ -410,6 +532,25 @@ export function App() {
         return;
       }
 
+      // Ctrl+Shift+D / Cmd+Shift+D: duplicate currently focused tab (works even inside xterm)
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "d"
+      ) {
+        if (focusedTabId) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (config.confirm_duplicate_shortcut) {
+            setPendingShortcutDuplicateTabId(focusedTabId);
+          } else {
+            duplicateTab(focusedTabId);
+          }
+        }
+        return;
+      }
+
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -442,7 +583,9 @@ export function App() {
     tabs,
     focusedTabId,
     setActiveTab,
+    duplicateTab,
     isTransferTabActive,
+    config.confirm_duplicate_shortcut,
     config.ui_show_sidebar,
     config.ui_show_local_panel,
     config.ui_show_command_panel,
@@ -474,7 +617,7 @@ export function App() {
       items.push({
         id: `tab:${tab.tabId}`,
         category: "tab",
-        title: tab.session.name,
+        title: tab.customTitle || tab.session.name,
         subtitle:
           tab.session.protocol === "local_shell"
             ? `local://${tab.session.host || "auto"}`
@@ -866,8 +1009,12 @@ export function App() {
           {/* Tabs Bar */}
           {tabs.length > 0 && (
             <div className="h-9 shrink-0 px-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/50 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 overflow-x-auto min-w-0 flex-1">
+              <div
+                ref={tabsScrollRef}
+                className="flex items-center gap-1 overflow-x-auto min-w-0 flex-1"
+              >
                 {tabs.map((tab) => {
+                  const tabLabel = getTabLabel(tab);
                   const isPane1 = tab.tabId === activeTabId;
                   const isPane2 =
                     splitDirection !== "none" && tab.tabId === secondaryTabId;
@@ -883,12 +1030,22 @@ export function App() {
                     <div
                       key={tab.tabId}
                       data-tab-id={tab.tabId}
+                      title={tabLabel}
                       onPointerDown={(e) =>
-                        startTabPointerDrag(e, tab.tabId, tab.session.name)
+                        startTabPointerDrag(e, tab.tabId, tabLabel)
                       }
                       onClick={() => {
                         if (suppressTabClickRef.current) return;
                         setActiveTab(tab.tabId);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setTabContextMenu({
+                          tabId: tab.tabId,
+                          x: e.clientX,
+                          y: e.clientY,
+                        });
                       }}
                       className={`group flex items-center gap-1.5 px-3 py-1 rounded-t-md text-xs cursor-pointer transition-colors shrink-0 select-none ${
                         draggingTabId === tab.tabId ? "opacity-40" : ""
@@ -930,7 +1087,7 @@ export function App() {
                           }}
                         />
                       )}
-                      <span className="max-w-36 truncate">{tab.session.name}</span>
+                      <span className="max-w-36 truncate">{tabLabel}</span>
                       <button
                         type="button"
                         title={t("tabs.duplicate")}
@@ -957,6 +1114,71 @@ export function App() {
                   );
                 })}
               </div>
+
+              {/* Hidden tabs overflow dropdown */}
+              {config.show_tab_overflow_dropdown !== false && hiddenTabIds.length > 0 && (
+                <div ref={overflowDropdownRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    title={t("tabs.hidden_tabs_tooltip")}
+                    onClick={() => setShowOverflowMenu((prev) => !prev)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-zinc-200/80 dark:bg-zinc-800/80 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                  >
+                    <span className="text-[10px] font-semibold">+{hiddenTabIds.length}</span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+                  {showOverflowMenu && (
+                    <div className="absolute right-0 top-full mt-1 z-50 w-60 max-h-72 overflow-y-auto py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl">
+                      <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                        {t("tabs.hidden_tabs_title")}
+                      </div>
+                      {tabs
+                        .filter((tab) => hiddenTabIds.includes(tab.tabId))
+                        .map((tab) => {
+                          const label = getTabLabel(tab);
+                          const isCurrent = tab.tabId === focusedTabId;
+                          return (
+                            <button
+                              key={tab.tabId}
+                              type="button"
+                              onClick={() => {
+                                setActiveTab(tab.tabId);
+                                setShowOverflowMenu(false);
+                              }}
+                              className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer ${
+                                isCurrent
+                                  ? "font-semibold text-indigo-600 dark:text-indigo-400"
+                                  : "text-zinc-700 dark:text-zinc-200"
+                              }`}
+                            >
+                              {isTerminalProtocol(tab.session.protocol) ? (
+                                <TerminalSolidIcon
+                                  className="w-3.5 h-3.5 shrink-0"
+                                  style={{
+                                    color: resolveIconColor(
+                                      tab.session.icon_color,
+                                      tab.session.protocol === "local_shell"
+                                        ? "#10b981"
+                                        : "#a855f7"
+                                    ),
+                                  }}
+                                />
+                              ) : (
+                                <FolderTree
+                                  className="w-3 h-3 shrink-0"
+                                  style={{
+                                    color: resolveIconColor(tab.session.icon_color, "#38bdf8"),
+                                  }}
+                                />
+                              )}
+                              <span className="truncate flex-1">{label}</span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Split Screen Controls */}
               <div className="flex items-center gap-0.5 shrink-0 bg-zinc-200/70 dark:bg-zinc-800/70 p-0.5 rounded-md">
@@ -1135,6 +1357,238 @@ export function App() {
           {tabDragGhost.label}
         </div>
       )}
+
+      {/* Tab Right-Click Context Menu */}
+      {tabContextMenu && (() => {
+        const ctxTab = tabs.find((tab) => tab.tabId === tabContextMenu.tabId);
+        if (!ctxTab) return null;
+        return (
+          <div
+            ref={tabContextMenuRef}
+            style={{
+              left: Math.max(8, Math.min(tabContextMenu.x, window.innerWidth - 208)),
+              top: Math.max(8, Math.min(tabContextMenu.y, window.innerHeight - 170)),
+              width: 200,
+            }}
+            className="fixed z-50 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl select-none"
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setRenamingTabId(ctxTab.tabId);
+                setRenameTabInput(getTabLabel(ctxTab));
+                setTabContextMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5 text-zinc-500" />
+              {t("tabs.ctx_rename")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                duplicateTab(ctxTab.tabId);
+                setTabContextMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5 text-zinc-500" />
+              {t("tabs.ctx_duplicate")}
+            </button>
+            <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+            <button
+              type="button"
+              onClick={() => {
+                closeTab(ctxTab.tabId);
+                setTabContextMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5 text-zinc-500" />
+              {t("tabs.ctx_close")}
+            </button>
+            <button
+              type="button"
+              disabled={tabs.length <= 1}
+              onClick={() => {
+                closeOtherTabs(ctxTab.tabId);
+                setTabContextMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <XCircle className="w-3.5 h-3.5 text-zinc-500" />
+              {t("tabs.ctx_close_others")}
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* Rename Tab Modal (temporary per-tab display name) */}
+      {renamingTabId && (() => {
+        const targetTab = tabs.find((tab) => tab.tabId === renamingTabId);
+        if (!targetTab) return null;
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                renameTab(renamingTabId, renameTabInput);
+                setRenamingTabId(null);
+              }}
+              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t("tabs.rename_title")}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setRenamingTabId(null)}
+                  className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  value={renameTabInput}
+                  onChange={(e) => setRenameTabInput(e.target.value)}
+                  placeholder={targetTab.session.name}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {t("tabs.rename_hint")}
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRenamingTabId(null)}
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  {t("app.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                >
+                  {t("app.save")}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
+
+      {/* Duplicate Session Already Open Prompt */}
+      {pendingDuplicateSession && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {t("tabs.already_open_title")}
+              </h3>
+              <button
+                type="button"
+                onClick={clearPendingDuplicateSession}
+                className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              {t("tabs.already_open_message", {
+                name: pendingDuplicateSession.session.name,
+              })}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={clearPendingDuplicateSession}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                {t("app.cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openSessionTab(
+                    pendingDuplicateSession.session,
+                    pendingDuplicateSession.transientAuth,
+                    { forceNew: true }
+                  )
+                }
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-indigo-600 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer"
+              >
+                {t("tabs.already_open_duplicate")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab(pendingDuplicateSession.existingTabId);
+                  clearPendingDuplicateSession();
+                }}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+              >
+                {t("tabs.already_open_focus")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Shortcut Duplicate Confirmation Modal */}
+      {pendingShortcutDuplicateTabId && (() => {
+        const targetTab = tabs.find(
+          (tab) => tab.tabId === pendingShortcutDuplicateTabId
+        );
+        if (!targetTab) return null;
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t("tabs.confirm_duplicate_title")}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPendingShortcutDuplicateTabId(null)}
+                  className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                {t("tabs.confirm_duplicate_message", {
+                  name: getTabLabel(targetTab),
+                })}
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingShortcutDuplicateTabId(null)}
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  {t("app.cancel")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    duplicateTab(targetTab.tabId);
+                    setPendingShortcutDuplicateTabId(null);
+                  }}
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                >
+                  {t("tabs.ctx_duplicate")}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Modals */}
       {showCommandPalette && (

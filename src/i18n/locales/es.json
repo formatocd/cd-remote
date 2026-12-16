@@ -109,6 +109,7 @@
     "delete_folder_children": "Eliminar también todas las subcarpetas y sesiones contenidas",
     "confirm_delete_session": "¿Eliminar la sesión \"{{name}}\"?",
     "connect": "Conectar",
+    "open_additional_tab": "Abrir pestaña adicional",
     "icon_color": "Color del icono"
   },
   "credentials": {
@@ -292,7 +293,18 @@
     "external_editor_title": "Editor externo",
     "external_editor_placeholder": "Por defecto del SO (o ej. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Examinar",
-    "external_editor_hint": "Déjalo vacío para usar la aplicación predeterminada del sistema. Puedes elegir un ejecutable (Notepad++, VS Code, Vim...) o indicar argumentos con {file} opcional."
+    "external_editor_hint": "Déjalo vacío para usar la aplicación predeterminada del sistema. Puedes elegir un ejecutable (Notepad++, VS Code, Vim...) o indicar argumentos con {file} opcional.",
+    "tabs_section": "Sesiones y pestañas",
+    "duplicate_session_action": "Al abrir una sesión que ya está abierta",
+    "duplicate_action_ask": "Preguntar (activar la existente o abrir duplicado)",
+    "duplicate_action_focus": "Activar la pestaña existente",
+    "duplicate_action_duplicate": "Abrir siempre un duplicado",
+    "confirm_duplicate_shortcut": "Pedir confirmación al duplicar la pestaña activa con Ctrl+Shift+D",
+    "show_tab_overflow_dropdown": "Mostrar desplegable de pestañas ocultas cuando excedan el ancho",
+    "terminal_mouse_paste": "Pegar en la terminal con el ratón",
+    "terminal_mouse_paste_right": "Botón derecho",
+    "terminal_mouse_paste_middle": "Botón central",
+    "terminal_mouse_paste_disabled": "Desactivado"
   },
   "workspace": {
     "welcome_title": "Listo para conectar",
@@ -425,7 +437,21 @@
     "split_horizontal": "Dividir lado a lado",
     "split_vertical": "Dividir arriba y abajo",
     "split_empty_hint": "Abre otra sesión o haz clic en una pestaña para mostrarla en este panel.",
-    "split_duplicate_current": "Duplicar la pestaña actual aquí"
+    "split_duplicate_current": "Duplicar la pestaña actual aquí",
+    "ctx_rename": "Renombrar pestaña",
+    "ctx_duplicate": "Duplicar pestaña",
+    "ctx_close": "Cerrar pestaña",
+    "ctx_close_others": "Cerrar otras",
+    "rename_title": "Renombrar pestaña",
+    "rename_hint": "Solo cambia el nombre visible de esta pestaña abierta. Déjalo vacío para restaurar el nombre original.",
+    "already_open_title": "Sesión ya abierta",
+    "already_open_message": "La sesión \"{{name}}\" ya está abierta en otra pestaña. ¿Quieres activar la pestaña existente o abrir un duplicado?",
+    "already_open_focus": "Activar existente",
+    "already_open_duplicate": "Abrir duplicado",
+    "confirm_duplicate_title": "Duplicar pestaña activa",
+    "confirm_duplicate_message": "¿Quieres abrir una pestaña duplicada de \"{{name}}\"?",
+    "hidden_tabs_tooltip": "Pestañas ocultas",
+    "hidden_tabs_title": "Pestañas ocultas"
   },
   "queue": {
     "filter_all": "Todas",

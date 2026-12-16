@@ -33,6 +33,10 @@ const DEFAULT_CONFIG: AppConfig = {
   terminal_fg_color: "#e4e4e7",
   terminal_cursor_color: "#818cf8",
   external_editor_command: "",
+  duplicate_session_action: "ask",
+  confirm_duplicate_shortcut: false,
+  show_tab_overflow_dropdown: true,
+  terminal_mouse_paste: "right",
 };
 
 export type SplitDirection = "none" | "horizontal" | "vertical";
@@ -46,6 +50,12 @@ export interface SshTabRuntimeState {
 
 export interface SessionLogEntry extends SessionLogEvent {
   id: number;
+}
+
+export interface PendingDuplicateSessionPrompt {
+  session: Session;
+  transientAuth?: TransientAuth;
+  existingTabId: string;
 }
 
 interface AppStoreState {
@@ -67,6 +77,7 @@ interface AppStoreState {
   sessionLogs: Record<string, SessionLogEntry[]>;
   transfers: TransferItem[];
   conflictQueue: ConflictPromptEvent[];
+  pendingDuplicateSession: PendingDuplicateSessionPrompt | null;
 
   initialize: () => Promise<void>;
   refreshVaultData: () => Promise<void>;
@@ -75,8 +86,15 @@ interface AppStoreState {
   setSecurity: (status: SecurityStatus) => void;
   updateConfig: (patch: Partial<AppConfig>) => Promise<void>;
 
-  openSessionTab: (session: Session, transientAuth?: TransientAuth) => void;
+  openSessionTab: (
+    session: Session,
+    transientAuth?: TransientAuth,
+    options?: { forceNew?: boolean }
+  ) => void;
+  clearPendingDuplicateSession: () => void;
   closeTab: (tabId: string) => void;
+  closeOtherTabs: (keepTabId: string) => void;
+  renameTab: (tabId: string, customTitle: string) => void;
   duplicateTab: (tabId: string) => void;
   setActiveTab: (tabId: string) => void;
   reorderTabs: (sourceTabId: string, targetTabId: string, position: "before" | "after") => void;
@@ -116,6 +134,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   sessionLogs: {},
   transfers: [],
   conflictQueue: [],
+  pendingDuplicateSession: null,
 
   initialize: async () => {
     set({ loading: true });
@@ -168,6 +187,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       sessionLogs: {},
       transfers: [],
       conflictQueue: [],
+      pendingDuplicateSession: null,
     });
     const [vaultInfo, config] = await Promise.all([
       api.getVaultInfo(),
@@ -221,12 +241,35 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     }
   },
 
-  openSessionTab: (session, transientAuth) => {
-    const tabId = crypto.randomUUID();
+  openSessionTab: (session, transientAuth, options) => {
     const isSaved =
       !session.id.startsWith("quick-") &&
       !session.id.startsWith("ssh-from-") &&
       !session.id.startsWith("sftp-from-");
+
+    if (!options?.forceNew && isSaved) {
+      const state = get();
+      const existing = state.tabs.find((t) => t.session.id === session.id);
+      if (existing) {
+        const action = state.config.duplicate_session_action ?? "ask";
+        if (action === "focus") {
+          state.setActiveTab(existing.tabId);
+          return;
+        }
+        if (action === "ask") {
+          set({
+            pendingDuplicateSession: {
+              session,
+              transientAuth,
+              existingTabId: existing.tabId,
+            },
+          });
+          return;
+        }
+      }
+    }
+
+    const tabId = crypto.randomUUID();
     const nowIso = new Date().toISOString();
 
     set((state) => {
@@ -234,6 +277,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         state.splitDirection !== "none" &&
         (state.focusedPane === 2 || state.secondaryTabId === null);
       return {
+        pendingDuplicateSession: null,
         tabs: [...state.tabs, { tabId, session, transientAuth }],
         activeTabId: assignToSecondary ? state.activeTabId ?? tabId : tabId,
         secondaryTabId: assignToSecondary ? tabId : state.secondaryTabId,
@@ -249,6 +293,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       api.markSessionOpened(session.id).catch(() => {});
     }
   },
+
+  clearPendingDuplicateSession: () => set({ pendingDuplicateSession: null }),
 
   closeTab: (tabId) => {
     const targetTab = get().tabs.find((t) => t.tabId === tabId);
@@ -322,10 +368,66 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     });
   },
 
+  closeOtherTabs: (keepTabId) => {
+    const state = get();
+    const toClose = state.tabs.filter((t) => t.tabId !== keepTabId);
+    for (const targetTab of toClose) {
+      if (
+        targetTab.session.protocol === "ssh" ||
+        targetTab.session.protocol === "local_shell"
+      ) {
+        api.sshDisconnect(targetTab.tabId).catch(() => {});
+        api.sshStopLog(targetTab.tabId).catch(() => {});
+        if (state.sftpSidebarTabs[targetTab.tabId]) {
+          api.disconnectSession(`${targetTab.tabId}:sftp`).catch(() => {});
+        }
+      } else {
+        api.disconnectSession(targetTab.tabId).catch(() => {});
+      }
+    }
+    set((s) => {
+      const kept = s.tabs.filter((t) => t.tabId === keepTabId);
+      const nextLogs: Record<string, SessionLogEntry[]> = {};
+      if (s.sessionLogs[keepTabId]) nextLogs[keepTabId] = s.sessionLogs[keepTabId];
+      const nextSshRuntime: Record<string, SshTabRuntimeState> = {};
+      if (s.sshRuntimeState[keepTabId]) {
+        nextSshRuntime[keepTabId] = s.sshRuntimeState[keepTabId];
+      }
+      const nextSftpTabs: Record<string, boolean> = {};
+      if (s.sftpSidebarTabs[keepTabId]) {
+        nextSftpTabs[keepTabId] = s.sftpSidebarTabs[keepTabId];
+      }
+      return {
+        tabs: kept,
+        activeTabId: kept.length > 0 ? keepTabId : null,
+        secondaryTabId: null,
+        splitDirection: "none",
+        focusedPane: 1,
+        sidebarMode: kept.length === 0 ? "sessions" : s.sidebarMode,
+        sessionLogs: nextLogs,
+        sshRuntimeState: nextSshRuntime,
+        sftpSidebarTabs: nextSftpTabs,
+      };
+    });
+  },
+
+  renameTab: (tabId, customTitle) =>
+    set((state) => {
+      const trimmed = customTitle.trim();
+      return {
+        tabs: state.tabs.map((tab) => {
+          if (tab.tabId !== tabId) return tab;
+          const nextTitle =
+            !trimmed || trimmed === tab.session.name ? undefined : trimmed;
+          return { ...tab, customTitle: nextTitle };
+        }),
+      };
+    }),
+
   duplicateTab: (tabId) => {
     const target = get().tabs.find((t) => t.tabId === tabId);
     if (!target) return;
-    get().openSessionTab(target.session, target.transientAuth);
+    get().openSessionTab(target.session, target.transientAuth, { forceNew: true });
   },
 
   setActiveTab: (tabId) =>

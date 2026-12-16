@@ -109,6 +109,7 @@
     "delete_folder_children": "Elimina anche tutte le sottocartelle e le sessioni interne",
     "confirm_delete_session": "Eliminare la sessione \"{{name}}\"?",
     "connect": "Connetti",
+    "open_additional_tab": "Apri scheda aggiuntiva",
     "icon_color": "Colore icona"
   },
   "credentials": {
@@ -292,7 +293,18 @@
     "external_editor_title": "Editor esterno",
     "external_editor_placeholder": "Predefinito di sistema (es. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Sfoglia",
-    "external_editor_hint": "Lascia vuoto per usare l'app predefinita del sistema. Puoi selezionare un eseguibile (Notepad++, VS Code, Vim...) o passare argomenti con {file} opzionale."
+    "external_editor_hint": "Lascia vuoto per usare l'app predefinita del sistema. Puoi selezionare un eseguibile (Notepad++, VS Code, Vim...) o passare argomenti con {file} opzionale.",
+    "tabs_section": "Sessioni e schede",
+    "duplicate_session_action": "Quando apri una sessione già aperta",
+    "duplicate_action_ask": "Chiedi (attiva la scheda esistente o apri un duplicato)",
+    "duplicate_action_focus": "Attiva la scheda esistente",
+    "duplicate_action_duplicate": "Apri sempre un duplicato",
+    "confirm_duplicate_shortcut": "Chiedi conferma prima di duplicare la scheda attiva con Ctrl+Shift+D",
+    "show_tab_overflow_dropdown": "Mostra il menu delle schede nascoste quando la barra supera la larghezza",
+    "terminal_mouse_paste": "Incolla nel terminale con il mouse",
+    "terminal_mouse_paste_right": "Tasto destro",
+    "terminal_mouse_paste_middle": "Tasto centrale",
+    "terminal_mouse_paste_disabled": "Disattivato"
   },
   "workspace": {
     "welcome_title": "Pronto per connettersi",
@@ -425,7 +437,21 @@
     "split_horizontal": "Dividi affiancato",
     "split_vertical": "Dividi sopra e sotto",
     "split_empty_hint": "Apri un'altra sessione o fai clic su una scheda per mostrarla in questo pannello.",
-    "split_duplicate_current": "Duplica la scheda corrente qui"
+    "split_duplicate_current": "Duplica la scheda corrente qui",
+    "ctx_rename": "Rinomina scheda",
+    "ctx_duplicate": "Duplica scheda",
+    "ctx_close": "Chiudi scheda",
+    "ctx_close_others": "Chiudi altre schede",
+    "rename_title": "Rinomina scheda",
+    "rename_hint": "Modifica solo il nome visibile di questa scheda aperta. Lascia vuoto per ripristinare il nome originale.",
+    "already_open_title": "Sessione già aperta",
+    "already_open_message": "La sessione \"{{name}}\" è già aperta in un'altra scheda. Vuoi attivare la scheda esistente o aprire un duplicato?",
+    "already_open_focus": "Attiva esistente",
+    "already_open_duplicate": "Apri duplicato",
+    "confirm_duplicate_title": "Duplica scheda attiva",
+    "confirm_duplicate_message": "Vuoi aprire una scheda duplicata per \"{{name}}\"?",
+    "hidden_tabs_tooltip": "Schede nascoste",
+    "hidden_tabs_title": "Schede nascoste"
   },
   "queue": {
     "filter_all": "Tutti",

@@ -143,6 +143,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const connectRef = useRef<() => void>(() => {});
   const closeTabRef = useRef<() => void>(() => {});
   const copyOnSelectRef = useRef<boolean>(config.terminal_copy_on_select);
+  const mousePasteRef = useRef<string>(config.terminal_mouse_paste || "right");
   const handlePasteTextRef = useRef<(text: string) => void>(() => {});
   const remoteCwdRef = useRef<string | null>(null);
   const hasOsc7Ref = useRef<boolean>(false);
@@ -268,6 +269,10 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   useEffect(() => {
     copyOnSelectRef.current = config.terminal_copy_on_select;
   }, [config.terminal_copy_on_select]);
+
+  useEffect(() => {
+    mousePasteRef.current = config.terminal_mouse_paste || "right";
+  }, [config.terminal_mouse_paste]);
 
   const linkedCred = session.credential_id
     ? credentials.find((c) => c.id === session.credential_id) ?? null
@@ -453,6 +458,32 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     };
     container.addEventListener("paste", onDomPaste, true);
 
+    const onContextMenu = (ev: MouseEvent) => {
+      if (mousePasteRef.current !== "right") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      navigator.clipboard
+        .readText()
+        .then((text) => {
+          if (text) handlePasteTextRef.current(text);
+        })
+        .catch(() => {});
+    };
+    const onMouseDown = (ev: MouseEvent) => {
+      if (ev.button === 1 && mousePasteRef.current === "middle") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        navigator.clipboard
+          .readText()
+          .then((text) => {
+            if (text) handlePasteTextRef.current(text);
+          })
+          .catch(() => {});
+      }
+    };
+    container.addEventListener("contextmenu", onContextMenu);
+    container.addEventListener("mousedown", onMouseDown);
+
     const selectionDisposable = term.onSelectionChange(() => {
       if (copyOnSelectRef.current && term.hasSelection()) {
         const text = term.getSelection();
@@ -530,6 +561,8 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     return () => {
       window.clearTimeout(connectTimer);
       container.removeEventListener("paste", onDomPaste, true);
+      container.removeEventListener("contextmenu", onContextMenu);
+      container.removeEventListener("mousedown", onMouseDown);
       resizeObserver.disconnect();
       selectionDisposable.dispose();
       osc7Disposable?.dispose();

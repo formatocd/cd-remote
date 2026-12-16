@@ -109,6 +109,7 @@
     "delete_folder_children": "Also delete all subfolders and sessions inside",
     "confirm_delete_session": "Delete session \"{{name}}\"?",
     "connect": "Connect",
+    "open_additional_tab": "Open additional tab",
     "icon_color": "Icon color"
   },
   "credentials": {
@@ -292,7 +293,18 @@
     "external_editor_title": "External Editor",
     "external_editor_placeholder": "OS default (or e.g. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Browse",
-    "external_editor_hint": "Leave empty to use the system default app. You can select an executable (Notepad++, VS Code, Vim...) or pass custom arguments with optional {file}."
+    "external_editor_hint": "Leave empty to use the system default app. You can select an executable (Notepad++, VS Code, Vim...) or pass custom arguments with optional {file}.",
+    "tabs_section": "Sessions & Tabs",
+    "duplicate_session_action": "When opening an already-open session",
+    "duplicate_action_ask": "Ask (activate existing tab or open duplicate)",
+    "duplicate_action_focus": "Activate existing tab",
+    "duplicate_action_duplicate": "Always open a duplicate tab",
+    "confirm_duplicate_shortcut": "Ask for confirmation when duplicating active tab with Ctrl+Shift+D",
+    "show_tab_overflow_dropdown": "Show dropdown for hidden tabs when tab bar overflows",
+    "terminal_mouse_paste": "Paste in terminal with mouse",
+    "terminal_mouse_paste_right": "Right-click",
+    "terminal_mouse_paste_middle": "Middle-click",
+    "terminal_mouse_paste_disabled": "Disabled"
   },
   "workspace": {
     "welcome_title": "Ready to connect",
@@ -425,7 +437,21 @@
     "split_horizontal": "Split side by side",
     "split_vertical": "Split top and bottom",
     "split_empty_hint": "Open another session or click a tab to display it in this pane.",
-    "split_duplicate_current": "Duplicate current tab here"
+    "split_duplicate_current": "Duplicate current tab here",
+    "ctx_rename": "Rename tab",
+    "ctx_duplicate": "Duplicate tab",
+    "ctx_close": "Close tab",
+    "ctx_close_others": "Close other tabs",
+    "rename_title": "Rename tab",
+    "rename_hint": "Only changes the label of this open tab. Leave empty to restore the session name.",
+    "already_open_title": "Session already open",
+    "already_open_message": "The session \"{{name}}\" is already open in another tab. Do you want to switch to the existing tab or open a duplicate?",
+    "already_open_focus": "Activate existing tab",
+    "already_open_duplicate": "Open duplicate",
+    "confirm_duplicate_title": "Duplicate active tab",
+    "confirm_duplicate_message": "Do you want to open a duplicate tab for \"{{name}}\"?",
+    "hidden_tabs_tooltip": "Hidden tabs",
+    "hidden_tabs_title": "Hidden tabs"
   },
   "queue": {
     "filter_all": "All",

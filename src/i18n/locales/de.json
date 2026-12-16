@@ -109,6 +109,7 @@
     "delete_folder_children": "Auch alle enthaltenen Unterordner und Sitzungen löschen",
     "confirm_delete_session": "Sitzung „{{name}}“ löschen?",
     "connect": "Verbinden",
+    "open_additional_tab": "Zusätzlichen Tab öffnen",
     "icon_color": "Symbolfarbe"
   },
   "credentials": {
@@ -292,7 +293,18 @@
     "external_editor_title": "Externer Editor",
     "external_editor_placeholder": "Systemstandard (z. B. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Durchsuchen",
-    "external_editor_hint": "Leer lassen für die Standard-App des Systems. Du kannst eine ausführbare Datei wählen (Notepad++, VS Code, Vim...) oder Argumente mit optionalem {file} angeben."
+    "external_editor_hint": "Leer lassen für die Standard-App des Systems. Du kannst eine ausführbare Datei wählen (Notepad++, VS Code, Vim...) oder Argumente mit optionalem {file} angeben.",
+    "tabs_section": "Sitzungen & Tabs",
+    "duplicate_session_action": "Beim Öffnen einer bereits geöffneten Sitzung",
+    "duplicate_action_ask": "Nachfragen (vorhandenen Tab aktivieren oder Duplikat öffnen)",
+    "duplicate_action_focus": "Vorhandenen Tab aktivieren",
+    "duplicate_action_duplicate": "Immer ein Duplikat öffnen",
+    "confirm_duplicate_shortcut": "Vor dem Duplizieren des aktiven Tabs mit Strg+Umschalt+D bestätigen",
+    "show_tab_overflow_dropdown": "Dropdown für ausgeblendete Tabs bei Überlauf anzeigen",
+    "terminal_mouse_paste": "Einfügen im Terminal mit der Maus",
+    "terminal_mouse_paste_right": "Rechtsklick",
+    "terminal_mouse_paste_middle": "Mittelklick",
+    "terminal_mouse_paste_disabled": "Deaktiviert"
   },
   "workspace": {
     "welcome_title": "Bereit zum Verbinden",
@@ -425,7 +437,21 @@
     "split_horizontal": "Nebeneinander teilen",
     "split_vertical": "Übereinander teilen",
     "split_empty_hint": "Öffne eine weitere Sitzung oder klicke auf einen Tab, um ihn in diesem Bereich anzuzeigen.",
-    "split_duplicate_current": "Aktuellen Tab hier duplizieren"
+    "split_duplicate_current": "Aktuellen Tab hier duplizieren",
+    "ctx_rename": "Tab umbenennen",
+    "ctx_duplicate": "Tab duplizieren",
+    "ctx_close": "Tab schließen",
+    "ctx_close_others": "Andere Tabs schließen",
+    "rename_title": "Tab umbenennen",
+    "rename_hint": "Ändert nur den angezeigten Namen dieses offenen Tabs. Leer lassen zum Zurücksetzen.",
+    "already_open_title": "Sitzung bereits geöffnet",
+    "already_open_message": "Die Sitzung „{{name}}“ ist bereits in einem anderen Tab geöffnet. Möchtest du zum vorhandenen Tab wechseln oder ein Duplikat öffnen?",
+    "already_open_focus": "Vorhandenen aktivieren",
+    "already_open_duplicate": "Duplikat öffnen",
+    "confirm_duplicate_title": "Aktiven Tab duplizieren",
+    "confirm_duplicate_message": "Möchtest du einen doppelten Tab für „{{name}}“ öffnen?",
+    "hidden_tabs_tooltip": "Ausgeblendete Tabs",
+    "hidden_tabs_title": "Ausgeblendete Tabs"
   },
   "queue": {
     "filter_all": "Alle",

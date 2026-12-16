@@ -122,6 +122,9 @@ export type TerminalThemeId =
   | "retro_green"
   | "custom";
 
+export type DuplicateSessionAction = "ask" | "focus" | "duplicate";
+export type TerminalMousePasteMode = "right" | "middle" | "disabled";
+
 export interface AppConfig {
   theme: "light" | "dark" | "system";
   language: "es" | "en" | "it" | "fr" | "de";
@@ -140,6 +143,10 @@ export interface AppConfig {
   terminal_fg_color: string;
   terminal_cursor_color: string;
   external_editor_command?: string;
+  duplicate_session_action: DuplicateSessionAction;
+  confirm_duplicate_shortcut: boolean;
+  show_tab_overflow_dropdown: boolean;
+  terminal_mouse_paste: TerminalMousePasteMode;
 }
 
 export type ImportAction = "import" | "overwrite" | "skip";
@@ -323,6 +330,7 @@ export interface OpenTab {
   tabId: string;
   session: Session;
   transientAuth?: TransientAuth;
+  customTitle?: string;
 }
 
 export interface FileEntry {

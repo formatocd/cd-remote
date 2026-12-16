@@ -109,6 +109,7 @@
     "delete_folder_children": "Supprimer également tous les sous-dossiers et sessions contenus",
     "confirm_delete_session": "Supprimer la session « {{name}} » ?",
     "connect": "Connecter",
+    "open_additional_tab": "Ouvrir un onglet supplémentaire",
     "icon_color": "Couleur de l'icône"
   },
   "credentials": {
@@ -292,7 +293,18 @@
     "external_editor_title": "Éditeur externe",
     "external_editor_placeholder": "Par défaut du système (ex. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Parcourir",
-    "external_editor_hint": "Laissez vide pour utiliser l'application par défaut du système. Vous pouvez sélectionner un exécutable (Notepad++, VS Code, Vim...) ou passer des arguments avec {file} en option."
+    "external_editor_hint": "Laissez vide pour utiliser l'application par défaut du système. Vous pouvez sélectionner un exécutable (Notepad++, VS Code, Vim...) ou passer des arguments avec {file} en option.",
+    "tabs_section": "Sessions et onglets",
+    "duplicate_session_action": "Lors de l'ouverture d'une session déjà ouverte",
+    "duplicate_action_ask": "Demander (activer l'onglet existant ou ouvrir un doublon)",
+    "duplicate_action_focus": "Activer l'onglet existant",
+    "duplicate_action_duplicate": "Toujours ouvrir un doublon",
+    "confirm_duplicate_shortcut": "Demander confirmation avant de dupliquer l'onglet actif avec Ctrl+Shift+D",
+    "show_tab_overflow_dropdown": "Afficher la liste des onglets masqués en cas de dépassement",
+    "terminal_mouse_paste": "Coller dans le terminal avec la souris",
+    "terminal_mouse_paste_right": "Clic droit",
+    "terminal_mouse_paste_middle": "Clic central",
+    "terminal_mouse_paste_disabled": "Désactivé"
   },
   "workspace": {
     "welcome_title": "Prêt à se connecter",
@@ -425,7 +437,21 @@
     "split_horizontal": "Diviser côte à côte",
     "split_vertical": "Diviser haut et bas",
     "split_empty_hint": "Ouvrez une autre session ou cliquez sur un onglet pour l'afficher dans ce panneau.",
-    "split_duplicate_current": "Dupliquer l'onglet actuel ici"
+    "split_duplicate_current": "Dupliquer l'onglet actuel ici",
+    "ctx_rename": "Renommer l'onglet",
+    "ctx_duplicate": "Dupliquer l'onglet",
+    "ctx_close": "Fermer l'onglet",
+    "ctx_close_others": "Fermer les autres onglets",
+    "rename_title": "Renommer l'onglet",
+    "rename_hint": "Modifie uniquement le libellé de cet onglet ouvert. Laissez vide pour restaurer le nom d'origine.",
+    "already_open_title": "Session déjà ouverte",
+    "already_open_message": "La session « {{name}} » est déjà ouverte dans un autre onglet. Voulez-vous activer l'onglet existant ou ouvrir un doublon ?",
+    "already_open_focus": "Activer l'existant",
+    "already_open_duplicate": "Ouvrir un doublon",
+    "confirm_duplicate_title": "Dupliquer l'onglet actif",
+    "confirm_duplicate_message": "Voulez-vous ouvrir un onglet dupliqué pour « {{name}} » ?",
+    "hidden_tabs_tooltip": "Onglets masqués",
+    "hidden_tabs_title": "Onglets masqués"
   },
   "queue": {
     "filter_all": "Tous",

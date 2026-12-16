@@ -289,6 +289,22 @@ pub fn load_app_config(conn: &Connection) -> AppResult<AppConfig> {
     if let Some(v) = get_config_value(conn, "external_editor_command")? {
         cfg.external_editor_command = v.trim().to_string();
     }
+    if let Some(v) = get_config_value(conn, "duplicate_session_action")? {
+        if matches!(v.as_str(), "ask" | "focus" | "duplicate") {
+            cfg.duplicate_session_action = v;
+        }
+    }
+    if let Some(v) = get_config_value(conn, "confirm_duplicate_shortcut")? {
+        cfg.confirm_duplicate_shortcut = v == "true";
+    }
+    if let Some(v) = get_config_value(conn, "show_tab_overflow_dropdown")? {
+        cfg.show_tab_overflow_dropdown = v == "true";
+    }
+    if let Some(v) = get_config_value(conn, "terminal_mouse_paste")? {
+        if matches!(v.as_str(), "right" | "middle" | "disabled") {
+            cfg.terminal_mouse_paste = v;
+        }
+    }
     Ok(cfg)
 }
 
@@ -342,6 +358,22 @@ pub fn save_app_config(conn: &Connection, cfg: &AppConfig) -> AppResult<()> {
         "external_editor_command",
         cfg.external_editor_command.trim(),
     )?;
+    set_config_value(
+        conn,
+        "duplicate_session_action",
+        &cfg.duplicate_session_action,
+    )?;
+    set_config_value(
+        conn,
+        "confirm_duplicate_shortcut",
+        &cfg.confirm_duplicate_shortcut.to_string(),
+    )?;
+    set_config_value(
+        conn,
+        "show_tab_overflow_dropdown",
+        &cfg.show_tab_overflow_dropdown.to_string(),
+    )?;
+    set_config_value(conn, "terminal_mouse_paste", &cfg.terminal_mouse_paste)?;
     Ok(())
 }
 
