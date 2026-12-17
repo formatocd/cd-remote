@@ -22,13 +22,9 @@ pub struct MasterKey(pub [u8; 32]);
 
 impl MasterKey {
     pub fn random() -> Self {
-        let mut bytes = [0u8; 32];
-        OsRng.fill_bytes(&mut bytes);
-        Self(bytes)
-    }
-
-    pub fn from_bytes(bytes: [u8; 32]) -> Self {
-        Self(bytes)
+        let mut key = Self([0u8; 32]);
+        OsRng.fill_bytes(&mut key.0);
+        key
     }
 }
 
@@ -39,11 +35,11 @@ pub fn generate_salt() -> [u8; 16] {
 }
 
 pub fn derive_key(password: &str, salt: &[u8]) -> AppResult<MasterKey> {
-    let mut key = [0u8; 32];
+    let mut key = MasterKey([0u8; 32]);
     Argon2::default()
-        .hash_password_into(password.as_bytes(), salt, &mut key)
+        .hash_password_into(password.as_bytes(), salt, &mut key.0)
         .map_err(|e| AppError::Crypto(format!("Argon2id derivation failed: {e}")))?;
-    Ok(MasterKey::from_bytes(key))
+    Ok(key)
 }
 
 pub fn encrypt(key: &MasterKey, plaintext: &[u8]) -> AppResult<(Vec<u8>, Vec<u8>)> {
@@ -120,16 +116,16 @@ pub fn unwrap_key(kek: &MasterKey, wrapped_b64: &str) -> AppResult<MasterKey> {
     if plain.len() != 32 {
         return Err(AppError::Crypto("Invalid unwrapped key length".into()));
     }
-    let mut bytes = [0u8; 32];
-    bytes.copy_from_slice(&plain);
-    Ok(MasterKey::from_bytes(bytes))
+    let mut key = MasterKey([0u8; 32]);
+    key.0.copy_from_slice(&plain);
+    Ok(key)
 }
 
 /// Generates a 160-bit recovery key formatted as 8 hyphen-separated groups of 4 characters
 /// (`XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`) using an unambiguous 32-character alphabet.
 pub fn generate_recovery_key() -> String {
-    let mut raw = [0u8; 32];
-    OsRng.fill_bytes(&mut raw);
+    let mut raw = zeroize::Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(raw.as_mut());
     let mut out = String::with_capacity(39);
     for (idx, byte) in raw.iter().enumerate() {
         if idx > 0 && idx % 4 == 0 {
@@ -142,12 +138,14 @@ pub fn generate_recovery_key() -> String {
 }
 
 /// Normalizes a user-supplied recovery key by removing whitespace/hyphens and uppercasing.
-pub fn normalize_recovery_key(input: &str) -> String {
-    input
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '-')
-        .map(|c| c.to_ascii_uppercase())
-        .collect()
+pub fn normalize_recovery_key(input: &str) -> zeroize::Zeroizing<String> {
+    zeroize::Zeroizing::new(
+        input
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '-')
+            .map(|c| c.to_ascii_uppercase())
+            .collect(),
+    )
 }
 
 fn validate_vault_id(vault_id: &str) -> AppResult<()> {
@@ -175,9 +173,9 @@ fn read_key_file(key_path: &Path) -> AppResult<MasterKey> {
     if decoded.len() != 32 {
         return Err(AppError::Crypto("Invalid local key length".into()));
     }
-    let mut bytes = [0u8; 32];
-    bytes.copy_from_slice(&decoded);
-    Ok(MasterKey::from_bytes(bytes))
+    let mut key = MasterKey([0u8; 32]);
+    key.0.copy_from_slice(&decoded);
+    Ok(key)
 }
 
 pub fn save_transparent_key(

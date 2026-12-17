@@ -735,7 +735,7 @@ pub fn write_backup_file(
     #[cfg(unix)]
     {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let mut f = std::fs::OpenOptions::new()
             .create(true)
             .write(true)
@@ -743,6 +743,7 @@ pub fn write_backup_file(
             .mode(0o600)
             .open(trimmed)?;
         f.write_all(content.as_bytes())?;
+        let _ = std::fs::set_permissions(trimmed, std::fs::Permissions::from_mode(0o600));
     }
     #[cfg(not(unix))]
     {

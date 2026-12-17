@@ -9,6 +9,8 @@ const RELEASES_API_URL: &str =
     "https://api.github.com/repos/formatocd/cd-remote/releases/latest";
 const RELEASES_FALLBACK_URL: &str =
     "https://github.com/formatocd/cd-remote/releases/latest";
+const RELEASES_ALLOWED_BASE: &str = "https://github.com/formatocd/cd-remote/releases";
+const MAX_RELEASE_RESPONSE_BYTES: usize = 1024 * 1024; // 1 MiB
 
 #[derive(Debug, Deserialize)]
 struct GitHubReleaseResponse {
@@ -55,7 +57,13 @@ pub fn is_newer_version(current: &str, latest: &str) -> bool {
 
 fn sanitize_release_url(url: Option<String>) -> String {
     match url {
-        Some(u) if u.starts_with("https://github.com/formatocd/cd-remote/releases") => u,
+        Some(u)
+            if !u.chars().any(|c| c.is_control() || c.is_whitespace())
+                && (u == RELEASES_ALLOWED_BASE
+                    || u.starts_with(&format!("{RELEASES_ALLOWED_BASE}/"))) =>
+        {
+            u
+        }
         _ => RELEASES_FALLBACK_URL.to_string(),
     }
 }
@@ -84,12 +92,27 @@ pub async fn check_for_updates() -> AppResult<UpdateCheckResult> {
         )));
     }
 
-    let body_text = resp
-        .text()
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_RELEASE_RESPONSE_BYTES as u64)
+    {
+        return Err(AppError::Protocol(
+            "Update metadata response exceeds maximum allowed size".into(),
+        ));
+    }
+
+    let body_bytes = resp
+        .bytes()
         .await
         .map_err(|e| AppError::Protocol(format!("Failed to read update response: {e}")))?;
 
-    let release: GitHubReleaseResponse = serde_json::from_str(&body_text)
+    if body_bytes.len() > MAX_RELEASE_RESPONSE_BYTES {
+        return Err(AppError::Protocol(
+            "Update metadata response exceeds maximum allowed size".into(),
+        ));
+    }
+
+    let release: GitHubReleaseResponse = serde_json::from_slice(&body_bytes)
         .map_err(|e| AppError::Protocol(format!("Invalid release metadata: {e}")))?;
 
     let latest_version = release
@@ -139,6 +162,12 @@ mod tests {
         );
         assert_eq!(
             sanitize_release_url(Some("https://evil.example/payload".into())),
+            RELEASES_FALLBACK_URL
+        );
+        assert_eq!(
+            sanitize_release_url(Some(
+                "https://github.com/formatocd/cd-remote/releases-evil/tag/v1.7.0".into()
+            )),
             RELEASES_FALLBACK_URL
         );
         assert_eq!(sanitize_release_url(None), RELEASES_FALLBACK_URL);

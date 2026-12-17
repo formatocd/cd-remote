@@ -25,7 +25,7 @@ impl SecurityMode {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SecurityStatus {
     pub initialized: bool,
     pub mode: Option<SecurityMode>,
@@ -36,6 +36,22 @@ pub struct SecurityStatus {
     pub has_recovery_key: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generated_recovery_key: Option<String>,
+}
+
+impl std::fmt::Debug for SecurityStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SecurityStatus")
+            .field("initialized", &self.initialized)
+            .field("mode", &self.mode)
+            .field("unlocked", &self.unlocked)
+            .field("vault_missing", &self.vault_missing)
+            .field("has_recovery_key", &self.has_recovery_key)
+            .field(
+                "generated_recovery_key",
+                &self.generated_recovery_key.as_ref().map(|_| "[REDACTED]"),
+            )
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

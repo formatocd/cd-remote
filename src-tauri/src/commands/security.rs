@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use tauri::State;
+use zeroize::Zeroizing;
 
 use crate::crypto::{self, MasterKey};
 use crate::db;
@@ -147,7 +148,7 @@ pub fn setup_security_mode(
     // Derive/generate keys and perform disk I/O outside the SQLite lock
     let (dek, salt_b64, wrapped_pw, rec_slot, verification) = match mode {
         SecurityMode::MasterPassword => {
-            let password = master_password.unwrap_or_default();
+            let password = Zeroizing::new(master_password.unwrap_or_default());
             let dek = MasterKey::random();
             let (salt_b64, wrapped_pw) = create_password_slot(&dek, &password)?;
             let (recovery_key, rec_salt_b64, wrapped_rec) = create_recovery_slot(&dek)?;
@@ -215,6 +216,7 @@ pub fn setup_security_mode(
 
 #[tauri::command]
 pub fn unlock_vault(state: State<'_, AppState>, password: String) -> AppResult<SecurityStatus> {
+    let password = Zeroizing::new(password);
     let (salt_b64, wrapped_pw, verification, has_recovery_key) = {
         let conn = state.db_lock()?;
 
@@ -280,6 +282,8 @@ pub fn change_security_mode(
     current_password: Option<String>,
     new_password: Option<String>,
 ) -> AppResult<SecurityStatus> {
+    let current_password = current_password.map(Zeroizing::new);
+    let new_password = new_password.map(Zeroizing::new);
     let old_dek = state.get_master_key()?;
 
     // Read current security metadata under a short lock before running Argon2id
@@ -303,9 +307,9 @@ pub fn change_security_mode(
     };
 
     if current_mode == SecurityMode::MasterPassword {
-        let pwd = current_password.ok_or(AppError::InvalidPassword)?;
+        let pwd = current_password.as_deref().ok_or(AppError::InvalidPassword)?;
         let _ = resolve_dek_from_password(
-            &pwd,
+            pwd,
             current_salt_b64.as_deref().unwrap_or_default(),
             current_wrapped_pw.as_deref(),
             current_verification.as_deref().unwrap_or_default(),
@@ -314,8 +318,8 @@ pub fn change_security_mode(
 
     // Fast path: MasterPassword -> MasterPassword keeps the existing DEK (and preserves any saved recovery key)
     if current_mode == SecurityMode::MasterPassword && target_mode == SecurityMode::MasterPassword {
-        let pwd = new_password.unwrap_or_default();
-        let (new_salt_b64, new_wrapped_pw) = create_password_slot(&old_dek, &pwd)?;
+        let pwd = new_password.as_deref().map(String::as_str).unwrap_or_default();
+        let (new_salt_b64, new_wrapped_pw) = create_password_slot(&old_dek, pwd)?;
         let new_verification = crypto::create_verification_token(&old_dek)?;
 
         let mut conn = state.db_lock()?;
@@ -339,8 +343,8 @@ pub fn change_security_mode(
     let new_dek = MasterKey::random();
     let (new_salt_b64, new_wrapped_pw, new_rec_slot) = match target_mode {
         SecurityMode::MasterPassword => {
-            let pwd = new_password.unwrap_or_default();
-            let (salt_b64, wrapped_pw) = create_password_slot(&new_dek, &pwd)?;
+            let pwd = new_password.as_deref().map(String::as_str).unwrap_or_default();
+            let (salt_b64, wrapped_pw) = create_password_slot(&new_dek, pwd)?;
             let rec_slot = create_recovery_slot(&new_dek)?;
             (Some(salt_b64), Some(wrapped_pw), Some(rec_slot))
         }
@@ -417,6 +421,7 @@ pub fn generate_recovery_key(
     state: State<'_, AppState>,
     current_password: String,
 ) -> AppResult<SecurityStatus> {
+    let current_password = Zeroizing::new(current_password);
     let dek = state.get_master_key()?;
 
     let (salt_b64, wrapped_pw, verification) = {
@@ -480,6 +485,8 @@ pub fn recover_vault_with_key(
     recovery_key: String,
     new_password: String,
 ) -> AppResult<SecurityStatus> {
+    let recovery_key = Zeroizing::new(recovery_key);
+    let new_password = Zeroizing::new(new_password);
     if new_password.len() < 4 {
         return Err(AppError::Validation(
             "New master password must be at least 4 characters long".into(),

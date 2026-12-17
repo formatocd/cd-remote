@@ -200,8 +200,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   applyVaultSwitch: async (status) => {
+    const { generated_recovery_key: _ignored, ...sanitizedStatus } = status;
     set({
-      security: status,
+      security: sanitizedStatus,
       folders: [],
       sessions: [],
       credentials: [],

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-17
+
+### Added
+- **Application Update Checker (#35):**
+  - Automatically checks GitHub Releases (`formatocd/cd-remote`) on startup (configurable under **Settings → General → Updates**) and displays a subtle indicator badge on the Help/About button when a newer version is available.
+  - Added a manual **Check for updates** button, live status feedback, and a direct **Download** link to the latest GitHub Release next to the version in the **About** modal.
+- **Vault Recovery Key & Emergency Kit (#35):**
+  - Migrated Master Password vault encryption to a **DEK/KEK (key wrapping)** architecture while remaining 100% backwards-compatible with existing v1.6.x vaults.
+  - Setting up Master Password mode (new vault, JSON restore, or migration from Transparent mode) now generates a 160-bit alphanumeric **Recovery Key** (`XXXX-XXXX-…`, 8 blocks of 4 unambiguous characters) shown once with **Copy**, **Save emergency kit (`.txt`)**, and mandatory confirmation.
+  - Added **Vault Recovery Key** management under **Settings → Vault Security** to generate a recovery key on existing vaults or regenerate (rotate) an active key.
+  - Added a **Recover with recovery key** flow in the Unlock screen (supporting manual entry or loading the `.txt` emergency kit) to reset the master password without losing stored credentials.
+
+### Fixed
+- **Multiline paste in SSH and local terminals (#35):** Routed pasted text (both single-line and confirmed multiline paste) through `xterm.js`'s `term.paste()` so Windows CRLF (`\r\n`) line endings are normalized to `\r` (preventing extra blank lines) and **Bracketed Paste Mode** (`\x1b[200~`…`\x1b[201~`) is honored to prevent cascading auto-indentation in editors such as `vim` and `nano`.
+
+### Changed
+- **Dependencies:** Updated compatible frontend and Rust dependencies (`tauri 2.13.1`, `tauri-plugin-dialog 2.9.0`, `rustls 0.23.49`, `@tauri-apps/*`, `@codemirror/*`, `@tanstack/react-virtual`), and upgraded `i18next` (`27.x`), `react-i18next` (`18.x`), and `vitest` (`4.x`) to resolve all `pnpm audit` advisories.
+
+### Security
+- **Key Material & Update Check Hardening:** Constructed `MasterKey` buffers in-place and wrapped temporary passwords, recovery keys, and normalized inputs in `Zeroizing`; redacted `generated_recovery_key` in `SecurityStatus`'s `Debug` implementation and stripped it from frontend store state; enforced strict URL prefix/control-character validation and a 1 MiB response cap on update checks; and enforced `0o600` file permissions on Unix when overwriting backup/emergency kit files.
+
 ## [1.6.1] - 2026-12-17
 
 ### Fixed
