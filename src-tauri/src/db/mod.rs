@@ -305,6 +305,9 @@ pub fn load_app_config(conn: &Connection) -> AppResult<AppConfig> {
             cfg.terminal_mouse_paste = v;
         }
     }
+    if let Some(v) = get_config_value(conn, "check_updates_on_startup")? {
+        cfg.check_updates_on_startup = v == "true";
+    }
     Ok(cfg)
 }
 
@@ -374,6 +377,11 @@ pub fn save_app_config(conn: &Connection, cfg: &AppConfig) -> AppResult<()> {
         &cfg.show_tab_overflow_dropdown.to_string(),
     )?;
     set_config_value(conn, "terminal_mouse_paste", &cfg.terminal_mouse_paste)?;
+    set_config_value(
+        conn,
+        "check_updates_on_startup",
+        &cfg.check_updates_on_startup.to_string(),
+    )?;
     Ok(())
 }
 

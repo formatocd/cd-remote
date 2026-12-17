@@ -27,6 +27,7 @@ import type {
   SessionInput,
   SshConnectRequest,
   TransferItem,
+  UpdateCheckResult,
   VaultInfo,
 } from "../types";
 
@@ -50,6 +51,13 @@ export const api = {
       targetMode,
       currentPassword: currentPassword ?? null,
       newPassword: newPassword ?? null,
+    }),
+  generateRecoveryKey: (currentPassword: string) =>
+    invoke<SecurityStatus>("generate_recovery_key", { currentPassword }),
+  recoverVaultWithKey: (recoveryKey: string, newPassword: string) =>
+    invoke<SecurityStatus>("recover_vault_with_key", {
+      recoveryKey,
+      newPassword,
     }),
 
   // Vault location & multi-vault management
@@ -103,6 +111,9 @@ export const api = {
   getAppConfig: () => invoke<AppConfig>("get_app_config"),
   updateAppConfig: (config: AppConfig) =>
     invoke<AppConfig>("update_app_config", { config }),
+
+  // Updates
+  checkForUpdates: () => invoke<UpdateCheckResult>("check_for_updates"),
 
   // Portability
   exportData: (options: ExportOptions) =>

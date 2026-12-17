@@ -14,6 +14,8 @@ use crate::error::{AppError, AppResult};
 const VERIFICATION_SENTINEL: &[u8] = b"CD_CONNECTOR_VAULT_V1_OK";
 const LEGACY_KEY_FILE_NAME: &str = "vault.key";
 const KEYS_SUBDIR: &str = "keys";
+/// Unambiguous 32-character Base32 alphabet (excludes 0/O and 1/I).
+const RECOVERY_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct MasterKey(pub [u8; 32]);
@@ -94,6 +96,58 @@ pub fn verify_key(key: &MasterKey, token_b64: &str) -> AppResult<bool> {
         Err(AppError::InvalidPassword) => Ok(false),
         Err(e) => Err(e),
     }
+}
+
+/// Wraps a 32-byte DEK using a KEK via AES-256-GCM and encodes as `Base64(nonce[12] || ciphertext)`.
+pub fn wrap_key(kek: &MasterKey, dek: &MasterKey) -> AppResult<String> {
+    let (ciphertext, nonce) = encrypt(kek, &dek.0)?;
+    let mut combined = Vec::with_capacity(nonce.len() + ciphertext.len());
+    combined.extend_from_slice(&nonce);
+    combined.extend_from_slice(&ciphertext);
+    Ok(B64.encode(combined))
+}
+
+/// Unwraps a 32-byte DEK previously encoded by `wrap_key`.
+pub fn unwrap_key(kek: &MasterKey, wrapped_b64: &str) -> AppResult<MasterKey> {
+    let combined = B64
+        .decode(wrapped_b64)
+        .map_err(|e| AppError::Crypto(format!("Invalid wrapped key encoding: {e}")))?;
+    if combined.len() <= 12 {
+        return Err(AppError::InvalidPassword);
+    }
+    let (nonce, ciphertext) = combined.split_at(12);
+    let plain = decrypt(kek, ciphertext, nonce)?;
+    if plain.len() != 32 {
+        return Err(AppError::Crypto("Invalid unwrapped key length".into()));
+    }
+    let mut bytes = [0u8; 32];
+    bytes.copy_from_slice(&plain);
+    Ok(MasterKey::from_bytes(bytes))
+}
+
+/// Generates a 160-bit recovery key formatted as 8 hyphen-separated groups of 4 characters
+/// (`XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`) using an unambiguous 32-character alphabet.
+pub fn generate_recovery_key() -> String {
+    let mut raw = [0u8; 32];
+    OsRng.fill_bytes(&mut raw);
+    let mut out = String::with_capacity(39);
+    for (idx, byte) in raw.iter().enumerate() {
+        if idx > 0 && idx % 4 == 0 {
+            out.push('-');
+        }
+        let ch = RECOVERY_ALPHABET[(byte & 0x1f) as usize] as char;
+        out.push(ch);
+    }
+    out
+}
+
+/// Normalizes a user-supplied recovery key by removing whitespace/hyphens and uppercasing.
+pub fn normalize_recovery_key(input: &str) -> String {
+    input
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
 }
 
 fn validate_vault_id(vault_id: &str) -> AppResult<()> {
@@ -254,5 +308,34 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wrap_and_unwrap_key_roundtrip() {
+        let kek = MasterKey::random();
+        let wrong_kek = MasterKey::random();
+        let dek = MasterKey::random();
+        let wrapped = wrap_key(&kek, &dek).unwrap();
+        assert_eq!(unwrap_key(&kek, &wrapped).unwrap().0, dek.0);
+        assert!(matches!(
+            unwrap_key(&wrong_kek, &wrapped),
+            Err(AppError::InvalidPassword)
+        ));
+    }
+
+    #[test]
+    fn recovery_key_format_and_normalization() {
+        let rk1 = generate_recovery_key();
+        let rk2 = generate_recovery_key();
+        assert_ne!(rk1, rk2);
+        assert_eq!(rk1.len(), 39);
+        let groups: Vec<&str> = rk1.split('-').collect();
+        assert_eq!(groups.len(), 8);
+        assert!(groups.iter().all(|g| g.len() == 4));
+        let normalized = normalize_recovery_key(&format!("  {}  ", rk1.to_lowercase()));
+        assert_eq!(normalized.len(), 32);
+        assert!(normalized
+            .bytes()
+            .all(|b| RECOVERY_ALPHABET.contains(&b)));
     }
 }

@@ -304,7 +304,9 @@
     "terminal_mouse_paste": "Paste in terminal with mouse",
     "terminal_mouse_paste_right": "Right-click",
     "terminal_mouse_paste_middle": "Middle-click",
-    "terminal_mouse_paste_disabled": "Disabled"
+    "terminal_mouse_paste_disabled": "Disabled",
+    "updates_section": "Updates",
+    "check_updates_on_startup": "Automatically check for updates on startup"
   },
   "workspace": {
     "welcome_title": "Ready to connect",
@@ -559,5 +561,43 @@
     "external_transparent_warning": "This vault is stored outside the default app folder using Transparent mode. Its encryption key remains local to this device — switch to Master Password mode if you plan to open it on other computers.",
     "switch_confirm_title": "Switch active vault?",
     "switch_confirm_message": "Switching vaults will disconnect all open SSH/SFTP sessions and cancel any active transfers. Do you want to continue?"
+  },
+  "updates": {
+    "check_button": "Check for updates",
+    "checking": "Checking...",
+    "available": "New version v{{version}} available",
+    "download_button": "Download",
+    "up_to_date": "You are using the latest version.",
+    "check_failed": "Could not check for updates. Please try again later.",
+    "toolbar_tooltip": "Update available: v{{version}}"
+  },
+  "recovery": {
+    "modal_title": "Save your Vault Recovery Key",
+    "modal_subtitle": "This key lets you reset your master password if you forget it.",
+    "modal_warning": "Store this key in a safe offline place. It will only be shown once. Anyone with this key and your vault file can reset your master password.",
+    "copy_button": "Copy key",
+    "copied": "Copied",
+    "download_button": "Save emergency kit (.txt)",
+    "download_dialog_title": "Save Vault Emergency Recovery Kit",
+    "saved_file": "Kit saved",
+    "confirm_saved_checkbox": "I have saved my recovery key in a safe place.",
+    "continue_button": "Continue",
+    "forgot_password_link": "Forgot password? Recover with recovery key",
+    "unlock_instructions": "Enter your vault recovery key (or load your emergency kit file) and choose a new master password.",
+    "key_label": "Recovery key",
+    "load_from_file": "Load from .txt file",
+    "file_key_not_found": "No valid recovery key was found in the selected file.",
+    "new_password_label": "New master password",
+    "confirm_new_password_label": "Confirm new master password",
+    "recover_button": "Recover vault & set password",
+    "back_to_password": "Back to password unlock",
+    "invalid_key": "Invalid recovery key. Please check it and try again.",
+    "settings_title": "Vault Recovery Key",
+    "settings_desc_configured": "A recovery key is active for this vault. Regenerating it will invalidate the previous key.",
+    "settings_desc_missing": "This vault does not have a recovery key yet. Generate one so you can recover access if you forget your master password.",
+    "badge_configured": "Configured",
+    "badge_not_configured": "Not configured",
+    "generate_button": "Generate recovery key",
+    "regenerate_button": "Regenerate recovery key"
   }
 }

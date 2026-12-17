@@ -161,10 +161,12 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
   const handlePasteText = useCallback(
     (text: string) => {
-      if (!text) return;
+      if (!text || connStateRef.current !== "connected") return;
       const lines = text.split(/\r\n|\r|\n/);
       if (lines.length > 1) {
         setPendingPaste({ text, lineCount: lines.length });
+      } else if (termRef.current) {
+        termRef.current.paste(text);
       } else {
         api.sshWrite(tabId, text).catch(() => {});
       }
@@ -993,8 +995,14 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
                 onClick={() => {
                   const textToPaste = pendingPaste.text;
                   setPendingPaste(null);
-                  api.sshWrite(tabId, textToPaste).catch(() => {});
-                  termRef.current?.focus();
+                  if (termRef.current) {
+                    termRef.current.paste(textToPaste);
+                    termRef.current.focus();
+                  } else {
+                    api
+                      .sshWrite(tabId, textToPaste.replace(/\r\n|\n/g, "\r"))
+                      .catch(() => {});
+                  }
                 }}
                 className="px-4 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
               >

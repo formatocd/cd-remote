@@ -233,6 +233,8 @@ pub async fn create_vault(
         mode: None,
         unlocked: false,
         vault_missing: false,
+        has_recovery_key: false,
+        generated_recovery_key: None,
     })
 }
 
@@ -249,6 +251,9 @@ async fn open_vault_internal(
     let new_conn = db::init_db(&target)?;
     let mode = db::get_security_mode(&new_conn)?;
     let vault_id = db::get_or_create_vault_id(&new_conn)?;
+    let has_recovery_key =
+        db::get_config_value(&new_conn, crate::commands::security::KEY_WRAPPED_DEK_RECOVERY)?
+            .is_some();
 
     // Pre-verify transparent key BEFORE shutting down the currently open vault
     let verified_transparent_key = if mode == Some(SecurityMode::Transparent) {
@@ -299,6 +304,8 @@ async fn open_vault_internal(
         mode,
         unlocked,
         vault_missing: false,
+        has_recovery_key: mode == Some(SecurityMode::MasterPassword) && has_recovery_key,
+        generated_recovery_key: None,
     })
 }
 

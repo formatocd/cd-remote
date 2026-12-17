@@ -32,6 +32,10 @@ pub struct SecurityStatus {
     pub unlocked: bool,
     #[serde(default)]
     pub vault_missing: bool,
+    #[serde(default)]
+    pub has_recovery_key: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generated_recovery_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -300,6 +304,8 @@ pub struct AppConfig {
     pub show_tab_overflow_dropdown: bool,
     #[serde(default = "default_terminal_mouse_paste")]
     pub terminal_mouse_paste: String,
+    #[serde(default = "default_true")]
+    pub check_updates_on_startup: bool,
 }
 
 fn default_terminal_font_family() -> String {
@@ -358,8 +364,19 @@ impl Default for AppConfig {
             confirm_duplicate_shortcut: false,
             show_tab_overflow_dropdown: true,
             terminal_mouse_paste: default_terminal_mouse_paste(),
+            check_updates_on_startup: true,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_url: String,
+    pub published_at: Option<String>,
+    pub release_notes: Option<String>,
 }
 
 // --- Portability (Export / Import) ---
