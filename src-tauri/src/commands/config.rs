@@ -11,9 +11,10 @@ pub fn get_app_config(state: State<'_, AppState>) -> AppResult<AppConfig> {
         .external_editor_command
         .unwrap_or_default();
     if state.is_vault_missing() {
-        let mut cfg = AppConfig::default();
-        cfg.external_editor_command = device_editor;
-        return Ok(cfg);
+        return Ok(AppConfig {
+            external_editor_command: device_editor,
+            ..Default::default()
+        });
     }
     let conn = state.db_lock()?;
     let mut cfg = db::load_app_config(&conn)?;
@@ -94,13 +95,17 @@ mod tests {
 
     #[test]
     fn normalize_app_config_rejects_zero_concurrency_and_clamps_bounds() {
-        let mut cfg = AppConfig::default();
-        cfg.max_concurrent_transfers = 0;
+        let cfg = AppConfig {
+            max_concurrent_transfers: 0,
+            ..Default::default()
+        };
         assert!(normalize_app_config(cfg).is_err());
 
-        let mut cfg = AppConfig::default();
-        cfg.max_concurrent_transfers = 99;
-        cfg.terminal_font_size = 50;
+        let cfg = AppConfig {
+            max_concurrent_transfers: 99,
+            terminal_font_size: 50,
+            ..Default::default()
+        };
         let out = normalize_app_config(cfg).unwrap();
         assert_eq!(out.max_concurrent_transfers, 20);
         assert_eq!(out.terminal_font_size, 28);

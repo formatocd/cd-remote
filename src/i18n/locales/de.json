@@ -304,7 +304,9 @@
     "terminal_mouse_paste": "Einfügen im Terminal mit der Maus",
     "terminal_mouse_paste_right": "Rechtsklick",
     "terminal_mouse_paste_middle": "Mittelklick",
-    "terminal_mouse_paste_disabled": "Deaktiviert"
+    "terminal_mouse_paste_disabled": "Deaktiviert",
+    "updates_section": "Aktualisierungen",
+    "check_updates_on_startup": "Beim Start automatisch nach Updates suchen"
   },
   "workspace": {
     "welcome_title": "Bereit zum Verbinden",
@@ -559,5 +561,43 @@
     "external_transparent_warning": "Dieser Tresor liegt außerhalb des Standardordners im transparenten Modus. Sein Schlüssel bleibt lokal auf diesem Gerät — wechseln Sie zum Master-Passwort, um ihn auf anderen Computern zu öffnen.",
     "switch_confirm_title": "Aktiven Tresor wechseln?",
     "switch_confirm_message": "Beim Wechseln des Tresors werden alle offenen SSH/SFTP-Sitzungen getrennt und aktive Übertragungen abgebrochen. Möchten Sie fortfahren?"
+  },
+  "updates": {
+    "check_button": "Nach Updates suchen",
+    "checking": "Prüfe...",
+    "available": "Neue Version v{{version}} verfügbar",
+    "download_button": "Herunterladen",
+    "up_to_date": "Sie verwenden die neueste Version.",
+    "check_failed": "Update-Prüfung fehlgeschlagen. Bitte später erneut versuchen.",
+    "toolbar_tooltip": "Update verfügbar: v{{version}}"
+  },
+  "recovery": {
+    "modal_title": "Tresor-Wiederherstellungsschlüssel speichern",
+    "modal_subtitle": "Mit diesem Schlüssel können Sie Ihr Master-Passwort zurücksetzen, falls Sie es vergessen.",
+    "modal_warning": "Bewahren Sie diesen Schlüssel an einem sicheren Offline-Ort auf. Er wird nur einmal angezeigt. Jeder mit diesem Schlüssel und Ihrer Tresordatei kann das Master-Passwort zurücksetzen.",
+    "copy_button": "Schlüssel kopieren",
+    "copied": "Kopiert",
+    "download_button": "Notfall-Kit speichern (.txt)",
+    "download_dialog_title": "Tresor-Notfall-Kit speichern",
+    "saved_file": "Kit gespeichert",
+    "confirm_saved_checkbox": "Ich habe meinen Wiederherstellungsschlüssel sicher gespeichert.",
+    "continue_button": "Weiter",
+    "forgot_password_link": "Passwort vergessen? Mit Wiederherstellungsschlüssel entsperren",
+    "unlock_instructions": "Geben Sie Ihren Wiederherstellungsschlüssel ein (oder laden Sie Ihr Notfall-Kit) und legen Sie ein neues Master-Passwort fest.",
+    "key_label": "Wiederherstellungsschlüssel",
+    "load_from_file": "Aus .txt-Datei laden",
+    "file_key_not_found": "In der ausgewählten Datei wurde kein gültiger Wiederherstellungsschlüssel gefunden.",
+    "new_password_label": "Neues Master-Passwort",
+    "confirm_new_password_label": "Neues Master-Passwort bestätigen",
+    "recover_button": "Tresor wiederherstellen & Passwort setzen",
+    "back_to_password": "Zurück zur Passwort-Entsperrung",
+    "invalid_key": "Ungültiger Wiederherstellungsschlüssel. Bitte überprüfen Sie ihn.",
+    "settings_title": "Tresor-Wiederherstellungsschlüssel",
+    "settings_desc_configured": "Für diesen Tresor ist ein Wiederherstellungsschlüssel aktiv. Ein neuer Schlüssel macht den vorherigen ungültig.",
+    "settings_desc_missing": "Dieser Tresor hat noch keinen Wiederherstellungsschlüssel. Erstellen Sie einen, um im Notfall den Zugriff wiederherzustellen.",
+    "badge_configured": "Konfiguriert",
+    "badge_not_configured": "Nicht konfiguriert",
+    "generate_button": "Wiederherstellungsschlüssel erzeugen",
+    "regenerate_button": "Neu erzeugen"
   }
 }

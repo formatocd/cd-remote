@@ -304,7 +304,9 @@
     "terminal_mouse_paste": "Coller dans le terminal avec la souris",
     "terminal_mouse_paste_right": "Clic droit",
     "terminal_mouse_paste_middle": "Clic central",
-    "terminal_mouse_paste_disabled": "Désactivé"
+    "terminal_mouse_paste_disabled": "Désactivé",
+    "updates_section": "Mises à jour",
+    "check_updates_on_startup": "Rechercher automatiquement les mises à jour au démarrage"
   },
   "workspace": {
     "welcome_title": "Prêt à se connecter",
@@ -559,5 +561,43 @@
     "external_transparent_warning": "Ce coffre est stocké hors du dossier par défaut en mode Transparent. Sa clé de chiffrement reste locale à cet appareil — passez en mode Mot de passe maître pour l'ouvrir sur d'autres ordinateurs.",
     "switch_confirm_title": "Changer de coffre actif ?",
     "switch_confirm_message": "Le changement de coffre fermera toutes les sessions SSH/SFTP ouvertes et annulera les transferts actifs. Voulez-vous continuer ?"
+  },
+  "updates": {
+    "check_button": "Vérifier les mises à jour",
+    "checking": "Vérification...",
+    "available": "Nouvelle version v{{version}} disponible",
+    "download_button": "Télécharger",
+    "up_to_date": "Vous utilisez la dernière version.",
+    "check_failed": "Impossible de vérifier les mises à jour. Réessayez plus tard.",
+    "toolbar_tooltip": "Mise à jour disponible : v{{version}}"
+  },
+  "recovery": {
+    "modal_title": "Enregistrez votre clé de récupération",
+    "modal_subtitle": "Cette clé vous permet de réinitialiser votre mot de passe maître en cas d'oubli.",
+    "modal_warning": "Conservez cette clé dans un endroit sûr hors ligne. Elle ne sera affichée qu'une seule fois. Toute personne disposant de cette clé et du fichier de votre coffre peut réinitialiser le mot de passe maître.",
+    "copy_button": "Copier la clé",
+    "copied": "Copiée",
+    "download_button": "Enregistrer le kit d'urgence (.txt)",
+    "download_dialog_title": "Enregistrer le kit de récupération du coffre",
+    "saved_file": "Kit enregistré",
+    "confirm_saved_checkbox": "J'ai enregistré ma clé de récupération en lieu sûr.",
+    "continue_button": "Continuer",
+    "forgot_password_link": "Mot de passe oublié ? Récupérer avec la clé",
+    "unlock_instructions": "Saisissez votre clé de récupération (ou chargez votre kit d'urgence) et définissez un nouveau mot de passe maître.",
+    "key_label": "Clé de récupération",
+    "load_from_file": "Charger depuis un fichier .txt",
+    "file_key_not_found": "Aucune clé de récupération valide n'a été trouvée dans le fichier sélectionné.",
+    "new_password_label": "Nouveau mot de passe maître",
+    "confirm_new_password_label": "Confirmer le nouveau mot de passe maître",
+    "recover_button": "Récupérer le coffre et définir le mot de passe",
+    "back_to_password": "Retour au déverrouillage par mot de passe",
+    "invalid_key": "Clé de récupération invalide. Veuillez vérifier et réessayer.",
+    "settings_title": "Clé de récupération du coffre",
+    "settings_desc_configured": "Une clé de récupération est active pour ce coffre. En générer une nouvelle invalidera la précédente.",
+    "settings_desc_missing": "Ce coffre n'a pas encore de clé de récupération. Générez-en une pour récupérer l'accès en cas d'oubli du mot de passe maître.",
+    "badge_configured": "Configurée",
+    "badge_not_configured": "Non configurée",
+    "generate_button": "Générer une clé de récupération",
+    "regenerate_button": "Régénérer la clé"
   }
 }

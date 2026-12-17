@@ -9,4 +9,5 @@ pub mod security;
 pub mod sessions;
 pub mod ssh;
 pub mod transfer;
+pub mod updates;
 pub mod vault;

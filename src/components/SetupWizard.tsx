@@ -23,12 +23,14 @@ import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { AppLogo } from "./AppLogo";
 import { PasswordStrengthMeter } from "./PasswordStrengthMeter";
+import { RecoveryKeyModal } from "./RecoveryKeyModal";
 import { TERMINAL_THEME_PRESETS, resolveTerminalTheme } from "../utils/terminalThemes";
 import {
   extractErrorMessage,
   type AppConfig,
   type ExportSummary,
   type SecurityMode,
+  type SecurityStatus,
   type TerminalThemeId,
 } from "../types";
 
@@ -88,6 +90,10 @@ export function SetupWizard() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingRecovery, setPendingRecovery] = useState<{
+    status: SecurityStatus;
+    recoveryKey: string;
+  } | null>(null);
 
   const steps: WizardStepId[] = useMemo(
     () =>
@@ -250,8 +256,12 @@ export function SetupWizard() {
           mode,
           mode === "master_password" ? password : undefined
         );
-        setSecurity(status);
-        await refreshVaultData();
+        if (status.generated_recovery_key) {
+          setPendingRecovery({ status, recoveryKey: status.generated_recovery_key });
+        } else {
+          setSecurity(status);
+          await refreshVaultData();
+        }
       } catch (err) {
         setError(extractErrorMessage(err));
       } finally {
@@ -278,8 +288,12 @@ export function SetupWizard() {
         summary.encrypted ? importPassword : undefined,
         finalMasterPassword
       );
-      setSecurity(status);
-      await refreshVaultData();
+      if (status.generated_recovery_key) {
+        setPendingRecovery({ status, recoveryKey: status.generated_recovery_key });
+      } else {
+        setSecurity(status);
+        await refreshVaultData();
+      }
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -873,6 +887,19 @@ export function SetupWizard() {
           </div>
         </form>
       </div>
+
+      {pendingRecovery && (
+        <RecoveryKeyModal
+          recoveryKey={pendingRecovery.recoveryKey}
+          vaultName={vaultInfo?.name}
+          onConfirm={async () => {
+            const { status } = pendingRecovery;
+            setPendingRecovery(null);
+            setSecurity(status);
+            await refreshVaultData();
+          }}
+        />
+      )}
     </div>
   );
 }

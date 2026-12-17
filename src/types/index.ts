@@ -5,6 +5,8 @@ export interface SecurityStatus {
   mode: SecurityMode | null;
   unlocked: boolean;
   vault_missing?: boolean;
+  has_recovery_key?: boolean;
+  generated_recovery_key?: string | null;
 }
 
 export interface RecentVaultEntry {
@@ -147,6 +149,16 @@ export interface AppConfig {
   confirm_duplicate_shortcut: boolean;
   show_tab_overflow_dropdown: boolean;
   terminal_mouse_paste: TerminalMousePasteMode;
+  check_updates_on_startup: boolean;
+}
+
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_url: string;
+  published_at?: string | null;
+  release_notes?: string | null;
 }
 
 export type ImportAction = "import" | "overwrite" | "skip";

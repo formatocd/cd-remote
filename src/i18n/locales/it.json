@@ -304,7 +304,9 @@
     "terminal_mouse_paste": "Incolla nel terminale con il mouse",
     "terminal_mouse_paste_right": "Tasto destro",
     "terminal_mouse_paste_middle": "Tasto centrale",
-    "terminal_mouse_paste_disabled": "Disattivato"
+    "terminal_mouse_paste_disabled": "Disattivato",
+    "updates_section": "Aggiornamenti",
+    "check_updates_on_startup": "Controlla automaticamente gli aggiornamenti all'avvio"
   },
   "workspace": {
     "welcome_title": "Pronto per connettersi",
@@ -559,5 +561,43 @@
     "external_transparent_warning": "Questa cassaforte si trova fuori dalla cartella predefinita in modalità Trasparente. La chiave di cifratura resta solo su questo dispositivo — passa a Password Principale se desideri aprirla su altri computer.",
     "switch_confirm_title": "Cambiare cassaforte attiva?",
     "switch_confirm_message": "Cambiando cassaforte verranno chiuse tutte le sessioni SSH/SFTP aperte e annullati i trasferimenti attivi. Vuoi continuare?"
+  },
+  "updates": {
+    "check_button": "Controlla aggiornamenti",
+    "checking": "Controllo...",
+    "available": "Nuova versione v{{version}} disponibile",
+    "download_button": "Scarica",
+    "up_to_date": "Stai usando l'ultima versione.",
+    "check_failed": "Impossibile controllare gli aggiornamenti. Riprova più tardi.",
+    "toolbar_tooltip": "Aggiornamento disponibile: v{{version}}"
+  },
+  "recovery": {
+    "modal_title": "Salva la chiave di recupero",
+    "modal_subtitle": "Questa chiave consente di reimpostare la password principale se la dimentichi.",
+    "modal_warning": "Conserva questa chiave in un luogo sicuro offline. Verrà mostrata una sola volta. Chiunque abbia questa chiave e il file della cassaforte può reimpostare la password principale.",
+    "copy_button": "Copia chiave",
+    "copied": "Copiata",
+    "download_button": "Salva kit di emergenza (.txt)",
+    "download_dialog_title": "Salva kit di recupero della cassaforte",
+    "saved_file": "Kit salvato",
+    "confirm_saved_checkbox": "Ho salvato la mia chiave di recupero in un luogo sicuro.",
+    "continue_button": "Continua",
+    "forgot_password_link": "Password dimenticata? Recupera con la chiave",
+    "unlock_instructions": "Inserisci la chiave di recupero (o carica il file del kit di emergenza) e imposta una nuova password principale.",
+    "key_label": "Chiave di recupero",
+    "load_from_file": "Carica da file .txt",
+    "file_key_not_found": "Nessuna chiave di recupero valida trovata nel file selezionato.",
+    "new_password_label": "Nuova password principale",
+    "confirm_new_password_label": "Conferma nuova password principale",
+    "recover_button": "Recupera cassaforte e imposta password",
+    "back_to_password": "Torna allo sblocco con password",
+    "invalid_key": "Chiave di recupero non valida. Controlla e riprova.",
+    "settings_title": "Chiave di recupero della cassaforte",
+    "settings_desc_configured": "Una chiave di recupero è attiva per questa cassaforte. Rigenerandola, la precedente non sarà più valida.",
+    "settings_desc_missing": "Questa cassaforte non ha ancora una chiave di recupero. Generane una per poter ripristinare l'accesso in caso di dimenticanza.",
+    "badge_configured": "Configurata",
+    "badge_not_configured": "Non configurata",
+    "generate_button": "Genera chiave di recupero",
+    "regenerate_button": "Rigenera chiave"
   }
 }

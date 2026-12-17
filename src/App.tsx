@@ -94,6 +94,7 @@ export function App() {
     setTransfers,
     pushConflict,
     removeConflict,
+    updateInfo,
   } = useAppStore(
     useShallow((s) => ({
       loading: s.loading,
@@ -129,6 +130,7 @@ export function App() {
       setTransfers: s.setTransfers,
       pushConflict: s.pushConflict,
       removeConflict: s.removeConflict,
+      updateInfo: s.updateInfo,
     }))
   );
 
@@ -896,11 +898,18 @@ export function App() {
           )}
           <button
             type="button"
-            title={t("toolbar.help")}
+            title={
+              updateInfo?.update_available
+                ? t("updates.toolbar_tooltip", { version: updateInfo.latest_version })
+                : t("toolbar.help")
+            }
             onClick={() => setShowAbout(true)}
-            className="p-1.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
+            className="relative p-1.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
           >
             <HelpCircle className="w-4 h-4" />
+            {updateInfo?.update_available && (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-white dark:ring-zinc-900" />
+            )}
           </button>
         </div>
       </header>

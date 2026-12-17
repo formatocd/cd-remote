@@ -559,19 +559,16 @@ pub fn setup_from_json(
     }
 
     // 2. Derive/generate local vault key OUTSIDE the SQLite lock
-    let (local_key, salt_b64) = match mode {
+    let local_key = crypto::MasterKey::random();
+    let (salt_b64, wrapped_pw, rec_slot) = match mode {
         SecurityMode::MasterPassword => {
             let pwd = master_password.unwrap_or_default();
-            if pwd.len() < 4 {
-                return Err(AppError::Validation(
-                    "Master password must be at least 4 characters long".into(),
-                ));
-            }
-            let salt = crypto::generate_salt();
-            let key = crypto::derive_key(&pwd, &salt)?;
-            (key, Some(B64.encode(salt)))
+            let (salt_b64, wrapped_pw) =
+                crate::commands::security::create_password_slot(&local_key, &pwd)?;
+            let rec_slot = crate::commands::security::create_recovery_slot(&local_key)?;
+            (Some(salt_b64), Some(wrapped_pw), Some(rec_slot))
         }
-        SecurityMode::Transparent => (crypto::MasterKey::random(), None),
+        SecurityMode::Transparent => (None, None, None),
     };
     let verification = crypto::create_verification_token(&local_key)?;
 
@@ -590,6 +587,22 @@ pub fn setup_from_json(
         db::set_config_value(&tx, "salt", s)?;
     } else {
         db::delete_config_value(&tx, "salt")?;
+    }
+    if let Some(ref w) = wrapped_pw {
+        db::set_config_value(&tx, crate::commands::security::KEY_WRAPPED_DEK_PW, w)?;
+    } else {
+        db::delete_config_value(&tx, crate::commands::security::KEY_WRAPPED_DEK_PW)?;
+    }
+    if let Some((_, ref rec_salt, ref wrapped_rec)) = rec_slot {
+        db::set_config_value(&tx, crate::commands::security::KEY_RECOVERY_SALT, rec_salt)?;
+        db::set_config_value(
+            &tx,
+            crate::commands::security::KEY_WRAPPED_DEK_RECOVERY,
+            wrapped_rec,
+        )?;
+    } else {
+        db::delete_config_value(&tx, crate::commands::security::KEY_RECOVERY_SALT)?;
+        db::delete_config_value(&tx, crate::commands::security::KEY_WRAPPED_DEK_RECOVERY)?;
     }
 
     // Insert folders topologically (parents before children)
@@ -676,11 +689,16 @@ pub fn setup_from_json(
     tx.commit()?;
     state.set_master_key(Some(local_key))?;
 
+    let generated_recovery_key = rec_slot.map(|(rk, _, _)| rk);
+    let has_recovery_key = generated_recovery_key.is_some();
+
     Ok(SecurityStatus {
         initialized: true,
         mode: Some(mode),
         unlocked: true,
         vault_missing: false,
+        has_recovery_key,
+        generated_recovery_key,
     })
 }
 
@@ -717,7 +735,7 @@ pub fn write_backup_file(
     #[cfg(unix)]
     {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let mut f = std::fs::OpenOptions::new()
             .create(true)
             .write(true)
@@ -725,6 +743,7 @@ pub fn write_backup_file(
             .mode(0o600)
             .open(trimmed)?;
         f.write_all(content.as_bytes())?;
+        let _ = std::fs::set_permissions(trimmed, std::fs::Permissions::from_mode(0o600));
     }
     #[cfg(not(unix))]
     {

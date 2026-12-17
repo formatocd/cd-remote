@@ -12,6 +12,7 @@ import type {
   SessionLogEvent,
   TransferItem,
   TransientAuth,
+  UpdateCheckResult,
   VaultInfo,
 } from "../types";
 
@@ -37,6 +38,7 @@ const DEFAULT_CONFIG: AppConfig = {
   confirm_duplicate_shortcut: false,
   show_tab_overflow_dropdown: true,
   terminal_mouse_paste: "right",
+  check_updates_on_startup: true,
 };
 
 export type SplitDirection = "none" | "horizontal" | "vertical";
@@ -78,8 +80,12 @@ interface AppStoreState {
   transfers: TransferItem[];
   conflictQueue: ConflictPromptEvent[];
   pendingDuplicateSession: PendingDuplicateSessionPrompt | null;
+  updateInfo: UpdateCheckResult | null;
+  checkingUpdates: boolean;
+  updateError: string | null;
 
   initialize: () => Promise<void>;
+  checkForUpdates: (options?: { silent?: boolean }) => Promise<void>;
   refreshVaultData: () => Promise<void>;
   refreshVaultInfo: () => Promise<void>;
   applyVaultSwitch: (status: SecurityStatus) => Promise<void>;
@@ -135,6 +141,26 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   transfers: [],
   conflictQueue: [],
   pendingDuplicateSession: null,
+  updateInfo: null,
+  checkingUpdates: false,
+  updateError: null,
+
+  checkForUpdates: async (options) => {
+    const silent = options?.silent ?? false;
+    if (get().checkingUpdates) return;
+    set({ checkingUpdates: true, ...(silent ? {} : { updateError: null }) });
+    try {
+      const info = await api.checkForUpdates();
+      set({ updateInfo: info, updateError: null });
+    } catch (err) {
+      if (!silent) {
+        const msg = err instanceof Error ? err.message : String(err);
+        set({ updateError: msg });
+      }
+    } finally {
+      set({ checkingUpdates: false });
+    }
+  },
 
   initialize: async () => {
     set({ loading: true });
@@ -146,6 +172,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       ]);
       i18n.changeLanguage(config.language);
       set({ security, config, vaultInfo });
+      if (config.check_updates_on_startup !== false) {
+        void get().checkForUpdates({ silent: true });
+      }
       if (security.initialized && security.unlocked && !security.vault_missing) {
         await get().refreshVaultData();
       }
@@ -171,8 +200,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   applyVaultSwitch: async (status) => {
+    const { generated_recovery_key: _ignored, ...sanitizedStatus } = status;
     set({
-      security: status,
+      security: sanitizedStatus,
       folders: [],
       sessions: [],
       credentials: [],
@@ -201,8 +231,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   setSecurity: (security) => {
-    set({ security });
-    if (!security.unlocked) {
+    const { generated_recovery_key: _ignored, ...sanitized } = security;
+    set({ security: sanitized });
+    if (!sanitized.unlocked) {
       // Screen-lock mode: clear sensitive vault metadata & transient auth secrets while preserving active tabs
       set((state) => {
         const scrubbedRuntime: Record<string, SshTabRuntimeState> = {};

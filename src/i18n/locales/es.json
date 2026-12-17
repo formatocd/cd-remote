@@ -304,7 +304,9 @@
     "terminal_mouse_paste": "Pegar en la terminal con el ratón",
     "terminal_mouse_paste_right": "Botón derecho",
     "terminal_mouse_paste_middle": "Botón central",
-    "terminal_mouse_paste_disabled": "Desactivado"
+    "terminal_mouse_paste_disabled": "Desactivado",
+    "updates_section": "Actualizaciones",
+    "check_updates_on_startup": "Comprobar actualizaciones automáticamente al iniciar"
   },
   "workspace": {
     "welcome_title": "Listo para conectar",
@@ -559,5 +561,43 @@
     "external_transparent_warning": "Esta bóveda está fuera de la carpeta por defecto usando el modo Transparente. Su clave de cifrado permanece solo en este equipo — cambia a Contraseña Maestra si vas a abrirla en otros ordenadores.",
     "switch_confirm_title": "¿Cambiar de bóveda activa?",
     "switch_confirm_message": "Al cambiar de bóveda se cerrarán todas las sesiones SSH/SFTP abiertas y se cancelarán las transferencias activas. ¿Quieres continuar?"
+  },
+  "updates": {
+    "check_button": "Buscar actualizaciones",
+    "checking": "Comprobando...",
+    "available": "Nueva versión v{{version}} disponible",
+    "download_button": "Descargar",
+    "up_to_date": "Estás usando la última versión.",
+    "check_failed": "No se pudo comprobar si hay actualizaciones. Inténtalo más tarde.",
+    "toolbar_tooltip": "Actualización disponible: v{{version}}"
+  },
+  "recovery": {
+    "modal_title": "Guarda tu clave de recuperación",
+    "modal_subtitle": "Esta clave te permite restablecer tu contraseña maestra si la olvidas.",
+    "modal_warning": "Guarda esta clave en un lugar seguro sin conexión. Solo se mostrará una vez. Cualquiera que tenga esta clave y el archivo de tu bóveda podrá restablecer la contraseña maestra.",
+    "copy_button": "Copiar clave",
+    "copied": "Copiada",
+    "download_button": "Guardar kit de emergencia (.txt)",
+    "download_dialog_title": "Guardar kit de recuperación de bóveda",
+    "saved_file": "Kit guardado",
+    "confirm_saved_checkbox": "He guardado mi clave de recuperación en un lugar seguro.",
+    "continue_button": "Continuar",
+    "forgot_password_link": "¿Olvidaste la contraseña? Recuperar con clave de recuperación",
+    "unlock_instructions": "Introduce tu clave de recuperación (o carga tu archivo de emergencia) y define una nueva contraseña maestra.",
+    "key_label": "Clave de recuperación",
+    "load_from_file": "Cargar desde archivo .txt",
+    "file_key_not_found": "No se encontró ninguna clave de recuperación válida en el archivo seleccionado.",
+    "new_password_label": "Nueva contraseña maestra",
+    "confirm_new_password_label": "Confirmar nueva contraseña maestra",
+    "recover_button": "Recuperar bóveda y cambiar contraseña",
+    "back_to_password": "Volver al desbloqueo con contraseña",
+    "invalid_key": "Clave de recuperación incorrecta. Revísala e inténtalo de nuevo.",
+    "settings_title": "Clave de recuperación de bóveda",
+    "settings_desc_configured": "Esta bóveda tiene una clave de recuperación activa. Si generas una nueva, la anterior dejará de ser válida.",
+    "settings_desc_missing": "Esta bóveda aún no tiene clave de recuperación. Genera una para poder recuperar el acceso si olvidas la contraseña maestra.",
+    "badge_configured": "Configurada",
+    "badge_not_configured": "No configurada",
+    "generate_button": "Generar clave de recuperación",
+    "regenerate_button": "Regenerar clave de recuperación"
   }
 }
