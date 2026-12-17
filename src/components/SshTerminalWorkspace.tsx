@@ -906,11 +906,14 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
             </button>
           </div>
         )}
+        {/* FitAddon counts the parent's padding as usable space, so the padding
+            lives on this wrapper and not on the element xterm is mounted in. */}
         <div
-          ref={containerRef}
           style={{ backgroundColor: activeTerminalTheme.background }}
-          className="flex-1 min-h-0 w-full p-2 overflow-hidden"
-        />
+          className="flex-1 min-h-0 w-full px-2 pt-2 pb-1 flex flex-col"
+        >
+          <div ref={containerRef} className="flex-1 min-h-0 w-full overflow-hidden" />
+        </div>
       </div>
 
       {hostKeyPrompt && (

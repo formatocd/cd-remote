@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Terminal last line cut off:** SSH and local terminals no longer calculate one row (or column) too many, which left the bottom line partially hidden when output filled the screen.
+
 ## [1.6.0] - 2026-12-16
 
 ### Added
