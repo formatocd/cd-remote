@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-17
+
 ### Fixed
 - **Terminal last line cut off:** SSH and local terminals no longer calculate one row (or column) too many, which left the bottom line partially hidden when output filled the screen.
+
+### Changed
+- **Terminal bottom margin:** Halved the space below SSH and local terminals.
 
 ## [1.6.0] - 2026-12-16
 
@@ -157,7 +162,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asynchronous Transfer Queue:** Recursive uploads/downloads with real-time progress, speed, ETA, byte-level pause/resume, bandwidth limits, conflict resolution modal, and bidirectional + OS drag-and-drop transfers.
 - **Themes & Localization:** Light, Dark, and System themes with English and Spanish UI translations.
 
-[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/formatocd/cd-remote/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/formatocd/cd-remote/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/formatocd/cd-remote/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/formatocd/cd-remote/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/formatocd/cd-remote/compare/v1.4.0...v1.5.0
