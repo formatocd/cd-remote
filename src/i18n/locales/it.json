@@ -372,6 +372,8 @@
     "hide_hidden": "Nascondi file e cartelle nascosti",
     "ctx_upload": "Carica sul server remoto",
     "ctx_download": "Scarica in locale",
+    "ctx_move_to_remote": "Sposta sul server remoto",
+    "ctx_move_to_local": "Sposta in locale",
     "drop_to_upload": "Trascina qui file o cartelle per caricare",
     "drop_to_download": "Trascina qui file o cartelle per scaricare",
     "open_ssh_here": "Apri terminale SSH",
@@ -475,12 +477,15 @@
     "status_paused": "In pausa",
     "status_waiting_conflict": "Conflitto",
     "status_completed": "Completato",
+    "status_skipped": "Saltato",
     "status_failed": "Fallito",
     "status_cancelled": "Annullato",
     "pause": "Pausa",
     "resume": "Riprendi",
     "retry": "Riprova",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "remove": "Rimuovi dalla coda",
+    "move_badge": "Sposta"
   },
   "conflict": {
     "title": "Il file di destinazione esiste già",

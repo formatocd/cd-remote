@@ -32,6 +32,11 @@ import { useAppStore } from "../store/useAppStore";
 import { formatBytes } from "../utils/format";
 import { joinPath, parentRemotePath } from "../utils/paths";
 import { useNavHistory } from "../utils/navHistory";
+import {
+  EMPTY_TYPE_AHEAD,
+  resolveTypeAhead,
+  type TypeAheadState,
+} from "../utils/typeAhead";
 import { FileIcon } from "./FileIcon";
 import { FileContextMenu, type ContextMenuState } from "./FileContextMenu";
 import {
@@ -62,7 +67,7 @@ type ModalState =
   | { kind: "new_file" }
   | { kind: "rename"; entry: FileEntry }
   | { kind: "delete"; entries: FileEntry[] }
-  | { kind: "properties"; entry: FileEntry }
+  | { kind: "properties"; entries: FileEntry[] }
   | { kind: "edit_inline"; entry: FileEntry }
   | null;
 
@@ -116,6 +121,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const [showHidden, setShowHidden] = useState(false);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
+  const [cursorIndex, setCursorIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
   const [osDragOver, setOsDragOver] = useState(false);
@@ -125,8 +131,10 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const navHistory = useNavHistory();
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const typeAheadRef = useRef<TypeAheadState>(EMPTY_TYPE_AHEAD);
   const lastDownloadDirRef = useRef<string | null>(session.local_initial_path || null);
   const homeDirRef = useRef<string | null>(null);
   const hasConnectedRef = useRef<boolean>(false);
@@ -267,20 +275,22 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   useEffect(() => {
     setSelectedPaths(new Set());
     setAnchorIndex(null);
+    setCursorIndex(null);
     setContextMenu(null);
     setFilterQuery("");
+    typeAheadRef.current = EMPTY_TYPE_AHEAD;
   }, [remotePath]);
 
-  // Auto-refresh when an upload finishes for this SFTP sidebar
+  // Auto-refresh when an upload or move finishes for this SFTP sidebar
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | null = null;
-    listen<{ tab_id: string; direction: "upload" | "download" }>(
+    listen<{ tab_id: string; direction: "upload" | "download"; delete_source?: boolean }>(
       "transfer-completed",
       (event) => {
         if (cancelled || event.payload.tab_id !== sftpTabId) return;
-        if (event.payload.direction === "upload") {
-          loadRemoteDir(remotePathRef.current);
+        if (event.payload.direction === "upload" || event.payload.delete_source) {
+          loadRemoteDir(remotePathRef.current, false);
         }
       }
     ).then((fn) => {
@@ -419,7 +429,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   };
 
   const handleDownloadEntries = useCallback(
-    async (targetEntries: FileEntry[]) => {
+    async (targetEntries: FileEntry[], deleteSource = false) => {
       if (connState !== "connected" || targetEntries.length === 0) return;
       try {
         const defaultPath =
@@ -436,6 +446,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
         await api.enqueueTransfers({
           tab_id: sftpTabId,
           direction: "download",
+          delete_source: deleteSource,
           items: targetEntries.map((e) => ({
             local_path: joinPath(destDir, e.name, true),
             remote_path: e.path,
@@ -502,12 +513,19 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     }
   };
 
-  const executeChmod = async (entry: FileEntry, mode: number) => {
+  const executeChmod = async (targetEntries: FileEntry[], mode: number) => {
+    let changedAny = false;
     try {
-      await api.remoteChmod(sftpTabId, entry.path, mode);
-      await loadRemoteDir(remotePath, false);
+      for (const entry of targetEntries) {
+        await api.remoteChmod(sftpTabId, entry.path, mode);
+        changedAny = true;
+      }
     } catch (err) {
       setListError(extractErrorMessage(err));
+    } finally {
+      if (changedAny) {
+        await loadRemoteDir(remotePath, false);
+      }
     }
   };
 
@@ -542,15 +560,23 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     };
   }, [sftpTabId, loadRemoteDir]);
 
+  const scrollIndexIntoView = (idx: number) => {
+    const el = listContainerRef.current?.querySelector<HTMLElement>(
+      `[data-sftp-row="${idx}"]`
+    );
+    el?.scrollIntoView({ block: "nearest" });
+  };
+
   const handleRowClick = (e: React.MouseEvent, entry: FileEntry, index: number) => {
     if (e.shiftKey && anchorIndex !== null) {
       const start = Math.min(anchorIndex, index);
       const end = Math.max(anchorIndex, index);
-      const range = new Set<string>();
+      const range = new Set<string>(e.ctrlKey || e.metaKey ? selectedPaths : []);
       for (let i = start; i <= end; i++) {
         range.add(sortedEntries[i].path);
       }
       setSelectedPaths(range);
+      setCursorIndex(index);
     } else if (e.ctrlKey || e.metaKey) {
       setSelectedPaths((prev) => {
         const next = new Set(prev);
@@ -559,9 +585,11 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
         return next;
       });
       setAnchorIndex(index);
+      setCursorIndex(index);
     } else {
       setSelectedPaths(new Set([entry.path]));
       setAnchorIndex(index);
+      setCursorIndex(index);
     }
   };
 
@@ -579,6 +607,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     if (!selectedPaths.has(entry.path)) {
       setSelectedPaths(new Set([entry.path]));
       setAnchorIndex(index);
+      setCursorIndex(index);
     }
     setContextMenu({ x: e.clientX, y: e.clientY, target: entry });
   };
@@ -632,6 +661,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const closeFilterBar = () => {
     setShowFilter(false);
     setFilterQuery("");
+    panelRef.current?.focus();
   };
 
   return (
@@ -644,14 +674,162 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
           e.preventDefault();
           e.stopPropagation();
           openFilterBar();
-        } else if (e.altKey && e.key === "ArrowLeft" && navHistory.canGoBack) {
+          return;
+        }
+        if (e.altKey && e.key === "ArrowLeft" && navHistory.canGoBack) {
           e.preventDefault();
           const target = navHistory.back();
           if (target) loadRemoteDir(target, false);
-        } else if (e.altKey && e.key === "ArrowRight" && navHistory.canGoForward) {
+          return;
+        }
+        if (e.altKey && e.key === "ArrowRight" && navHistory.canGoForward) {
           e.preventDefault();
           const target = navHistory.forward();
           if (target) loadRemoteDir(target, false);
+          return;
+        }
+
+        const isTypingInInput =
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement;
+        if (isTypingInInput) return;
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+          e.preventDefault();
+          setSelectedPaths(new Set(sortedEntries.map((item) => item.path)));
+          if (sortedEntries.length > 0 && cursorIndex === null) {
+            setCursorIndex(0);
+            setAnchorIndex(0);
+          }
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && (e.code === "Space" || e.key === " ")) {
+          e.preventDefault();
+          if (sortedEntries.length === 0) return;
+          const idx = Math.min(
+            sortedEntries.length - 1,
+            Math.max(0, cursorIndex ?? anchorIndex ?? 0)
+          );
+          const target = sortedEntries[idx];
+          setSelectedPaths((prev) => {
+            const next = new Set(prev);
+            if (next.has(target.path)) next.delete(target.path);
+            else next.add(target.path);
+            return next;
+          });
+          setCursorIndex(idx);
+          setAnchorIndex(idx);
+          scrollIndexIntoView(idx);
+          return;
+        }
+        if (e.key === "F5") {
+          e.preventDefault();
+          loadRemoteDir(remotePath, false);
+          return;
+        }
+        if (e.key === "F6") {
+          e.preventDefault();
+          if (selectedEntries.length > 0) {
+            void handleDownloadEntries(selectedEntries, true);
+          }
+          return;
+        }
+        if (e.key === "Backspace") {
+          e.preventDefault();
+          if (remotePath !== "/") {
+            loadRemoteDir(parentRemotePath(remotePath));
+          }
+          return;
+        }
+        if (e.key === "F2" && selectedEntries.length === 1) {
+          e.preventDefault();
+          setModal({ kind: "rename", entry: selectedEntries[0] });
+          return;
+        }
+        if (e.key === "Delete" && selectedEntries.length > 0) {
+          e.preventDefault();
+          setModal({ kind: "delete", entries: selectedEntries });
+          return;
+        }
+        if (e.altKey && e.key === "Enter" && selectedEntries.length > 0) {
+          e.preventDefault();
+          setModal({ kind: "properties", entries: selectedEntries });
+          return;
+        }
+        if (e.key === "Enter" && !e.altKey && selectedEntries.length > 0) {
+          e.preventDefault();
+          if (selectedEntries.length === 1 && selectedEntries[0].is_dir) {
+            loadRemoteDir(selectedEntries[0].path);
+          } else {
+            void handleDownloadEntries(selectedEntries);
+          }
+          return;
+        }
+        if (
+          (e.key === "ArrowDown" ||
+            e.key === "ArrowUp" ||
+            e.key === "Home" ||
+            e.key === "End") &&
+          sortedEntries.length > 0
+        ) {
+          e.preventDefault();
+          let nextIdx: number;
+          if (e.key === "Home") {
+            nextIdx = 0;
+          } else if (e.key === "End") {
+            nextIdx = sortedEntries.length - 1;
+          } else {
+            const delta = e.key === "ArrowDown" ? 1 : -1;
+            const baseIdx =
+              cursorIndex ?? anchorIndex ?? (delta > 0 ? -1 : sortedEntries.length);
+            nextIdx = Math.max(0, Math.min(sortedEntries.length - 1, baseIdx + delta));
+          }
+
+          if (e.shiftKey) {
+            const anchor = anchorIndex ?? cursorIndex ?? nextIdx;
+            const start = Math.min(anchor, nextIdx);
+            const end = Math.max(anchor, nextIdx);
+            const next = new Set(e.ctrlKey || e.metaKey ? selectedPaths : []);
+            for (let i = start; i <= end; i++) {
+              next.add(sortedEntries[i].path);
+            }
+            setSelectedPaths(next);
+            setAnchorIndex(anchor);
+            setCursorIndex(nextIdx);
+          } else if (e.ctrlKey || e.metaKey) {
+            setCursorIndex(nextIdx);
+          } else {
+            setSelectedPaths(new Set([sortedEntries[nextIdx].path]));
+            setAnchorIndex(nextIdx);
+            setCursorIndex(nextIdx);
+          }
+          scrollIndexIntoView(nextIdx);
+          typeAheadRef.current = EMPTY_TYPE_AHEAD;
+          return;
+        }
+
+        // Type-ahead navigation on printable characters
+        if (
+          e.key.length === 1 &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          sortedEntries.length > 0
+        ) {
+          const { nextIndex, nextState } = resolveTypeAhead(
+            sortedEntries.map((item) => item.name),
+            cursorIndex ?? anchorIndex,
+            e.key,
+            typeAheadRef.current
+          );
+          typeAheadRef.current = nextState;
+          if (nextIndex !== null) {
+            e.preventDefault();
+            setSelectedPaths(new Set([sortedEntries[nextIndex].path]));
+            setAnchorIndex(nextIndex);
+            setCursorIndex(nextIndex);
+            scrollIndexIntoView(nextIndex);
+          }
         }
       }}
       className={`relative flex-1 min-h-0 flex flex-col focus:outline-none ${
@@ -945,11 +1123,13 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
 
       {/* File List */}
       <div
+        ref={listContainerRef}
         className="flex-1 min-h-0 overflow-y-auto px-1 py-1 select-none"
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             setSelectedPaths(new Set());
             setAnchorIndex(null);
+            setCursorIndex(null);
           }
         }}
         onContextMenu={(e) => {
@@ -975,9 +1155,11 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
           <div className="space-y-0.5">
             {sortedEntries.map((entry, idx) => {
               const isSelected = selectedPaths.has(entry.path);
+              const isFocused = cursorIndex === idx;
               return (
                 <div
                   key={entry.path}
+                  data-sftp-row={idx}
                   onClick={(e) => handleRowClick(e, entry, idx)}
                   onDoubleClick={() => handleRowDoubleClick(entry)}
                   onContextMenu={(e) => handleRowContextMenu(e, entry, idx)}
@@ -988,6 +1170,10 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
                     isSelected
                       ? "bg-sky-100/90 dark:bg-sky-950/60 text-sky-950 dark:text-sky-100 ring-1 ring-sky-400/50"
                       : "hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 text-zinc-800 dark:text-zinc-200"
+                  } ${
+                    isFocused && !isSelected
+                      ? "ring-1 ring-inset ring-sky-500/70 dark:ring-sky-400/70"
+                      : ""
                   }`}
                 >
                   <FileIcon entry={entry} />
@@ -1086,13 +1272,14 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
           onNewFile={() => setModal({ kind: "new_file" })}
           onRename={(entry) => setModal({ kind: "rename", entry })}
           onDelete={(list) => setModal({ kind: "delete", entries: list })}
-          onProperties={(entry) => setModal({ kind: "properties", entry })}
+          onProperties={(list) => setModal({ kind: "properties", entries: list })}
           onCopyPath={(p) => navigator.clipboard.writeText(p).catch(() => {})}
           onRefresh={() => loadRemoteDir(remotePath)}
           onSelectAll={() =>
             setSelectedPaths(new Set(sortedEntries.map((e) => e.path)))
           }
           onTransfer={(list) => handleDownloadEntries(list)}
+          onMove={(list) => handleDownloadEntries(list, true)}
           onEditInline={(entry) => setModal({ kind: "edit_inline", entry })}
           onOpenExternal={handleOpenExternal}
         />
@@ -1142,9 +1329,9 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
 
       {modal?.kind === "properties" && (
         <PropertiesModal
-          entry={modal.entry}
+          entries={modal.entries}
           isRemote={true}
-          onApplyChmod={(mode) => executeChmod(modal.entry, mode)}
+          onApplyChmod={(mode) => executeChmod(modal.entries, mode)}
           onClose={() => setModal(null)}
         />
       )}

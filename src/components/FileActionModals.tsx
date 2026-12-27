@@ -1,8 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { X, AlertTriangle, Shield } from "lucide-react";
-import { formatBytesWithExact } from "../utils/format";
+import { formatBytes, formatBytesWithExact } from "../utils/format";
 import type { FileEntry } from "../types";
+
+function useRestoreFocus() {
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    return () => {
+      if (prev && prev.isConnected && typeof prev.focus === "function") {
+        window.setTimeout(() => {
+          if (prev.isConnected) prev.focus();
+        }, 0);
+      }
+    };
+  }, []);
+}
 
 // --- Text Prompt Modal (New Folder / Rename) ---
 
@@ -28,6 +41,20 @@ export function TextPromptModal({
   const { t } = useTranslation();
   const [value, setValue] = useState(initialValue);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useRestoreFocus();
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
+  }, [onCancel]);
 
   useEffect(() => {
     const input = inputRef.current;
@@ -117,6 +144,33 @@ export function ConfirmDeleteModal({
 }: ConfirmDeleteModalProps) {
   const { t } = useTranslation();
   const hasRealDirs = entries.some((e) => e.is_dir && !e.is_symlink);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const confirmBtnRef = useRef<HTMLButtonElement>(null);
+
+  useRestoreFocus();
+
+  useEffect(() => {
+    confirmBtnRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      } else if (e.key === "Enter") {
+        if (document.activeElement === cancelBtnRef.current) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        onConfirm();
+      }
+    };
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
+  }, [onConfirm, onCancel]);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -171,16 +225,18 @@ export function ConfirmDeleteModal({
 
           <div className="flex justify-end gap-2 pt-2">
             <button
+              ref={cancelBtnRef}
               type="button"
               onClick={onCancel}
-              autoFocus
               className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
             >
               {t("app.cancel")}
             </button>
             <button
+              ref={confirmBtnRef}
               type="button"
               onClick={onConfirm}
+              autoFocus
               className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white cursor-pointer"
             >
               {t("app.delete")}
@@ -218,6 +274,20 @@ export function ConfirmActionModal({
   onCancel,
 }: ConfirmActionModalProps) {
   const { t } = useTranslation();
+
+  useRestoreFocus();
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
+  }, [onCancel]);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -285,25 +355,41 @@ export function ConfirmActionModal({
 // --- Properties & Chmod Modal ---
 
 interface PropertiesModalProps {
-  entry: FileEntry;
+  entries: FileEntry[];
   isRemote: boolean;
   onApplyChmod?: (mode: number) => Promise<void>;
   onClose: () => void;
 }
 
 export function PropertiesModal({
-  entry,
+  entries,
   isRemote,
   onApplyChmod,
   onClose,
 }: PropertiesModalProps) {
   const { t } = useTranslation();
-  const initialMode = entry.mode ?? (entry.is_dir ? 0o755 : 0o644);
+  const singleEntry = entries.length === 1 ? entries[0] : null;
+  const firstEntry = entries[0];
+  const initialMode =
+    firstEntry?.mode ?? (entries.every((e) => e.is_dir) ? 0o755 : 0o644);
   const [mode, setMode] = useState<number>(initialMode & 0o777);
   const [octalText, setOctalText] = useState<string>(
     (initialMode & 0o777).toString(8).padStart(3, "0")
   );
   const [saving, setSaving] = useState(false);
+  const octalInputRef = useRef<HTMLInputElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useRestoreFocus();
+
+  useEffect(() => {
+    if (isRemote && onApplyChmod) {
+      octalInputRef.current?.focus();
+      octalInputRef.current?.select();
+    } else {
+      closeBtnRef.current?.focus();
+    }
+  }, [isRemote, onApplyChmod]);
 
   const toggleBit = (bit: number) => {
     const next = mode ^ bit;
@@ -323,7 +409,7 @@ export function PropertiesModal({
   };
 
   const handleSave = async () => {
-    if (!onApplyChmod) return;
+    if (!onApplyChmod || saving) return;
     setSaving(true);
     try {
       await onApplyChmod(mode);
@@ -332,6 +418,25 @@ export function PropertiesModal({
       setSaving(false);
     }
   };
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === "Enter" && isRemote && onApplyChmod) {
+        if (document.activeElement === closeBtnRef.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        void handleSave();
+      }
+    };
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
+  });
+
+  const totalSize = entries.reduce((acc, e) => acc + (e.is_dir ? 0 : e.size), 0);
 
   const bitGroups = [
     { label: t("workspace.props_owner_col"), r: 0o400, w: 0o200, x: 0o100 },
@@ -343,64 +448,90 @@ export function PropertiesModal({
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-indigo-500" />
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              {t("workspace.props_title")} — {entry.name}
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield className="w-4 h-4 text-indigo-500 shrink-0" />
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              {t("workspace.props_title")} —{" "}
+              {singleEntry
+                ? singleEntry.name
+                : t("workspace.selected_count", { count: entries.length })}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-5 space-y-4 text-xs">
-          <div className="space-y-1.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-            <div className="flex justify-between gap-3">
-              <span className="text-zinc-500 shrink-0">{t("workspace.props_type")}:</span>
-              <span className="font-medium text-zinc-800 dark:text-zinc-200">
-                {entry.is_symlink
-                  ? t("workspace.props_type_symlink")
-                  : entry.is_dir
-                  ? t("workspace.props_type_dir")
-                  : t("workspace.props_type_file")}
-              </span>
+          {singleEntry ? (
+            <div className="space-y-1.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+              <div className="flex justify-between gap-3">
+                <span className="text-zinc-500 shrink-0">{t("workspace.props_type")}:</span>
+                <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                  {singleEntry.is_symlink
+                    ? t("workspace.props_type_symlink")
+                    : singleEntry.is_dir
+                    ? t("workspace.props_type_dir")
+                    : t("workspace.props_type_file")}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-zinc-500 shrink-0">{t("workspace.props_path")}:</span>
+                <span className="font-mono text-[11px] text-zinc-800 dark:text-zinc-200 break-all text-right">
+                  {singleEntry.path}
+                </span>
+              </div>
+              {!singleEntry.is_dir && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-zinc-500 shrink-0">{t("workspace.col_size")}:</span>
+                  <span className="font-mono text-zinc-800 dark:text-zinc-200">
+                    {formatBytesWithExact(singleEntry.size)}
+                  </span>
+                </div>
+              )}
+              {singleEntry.modified && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-zinc-500 shrink-0">{t("workspace.col_modified")}:</span>
+                  <span className="font-mono text-zinc-800 dark:text-zinc-200">
+                    {singleEntry.modified}
+                  </span>
+                </div>
+              )}
+              {singleEntry.owner && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-zinc-500 shrink-0">{t("workspace.props_owner")}:</span>
+                  <span className="font-mono text-zinc-800 dark:text-zinc-200">
+                    {singleEntry.owner}
+                  </span>
+                </div>
+              )}
             </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-zinc-500 shrink-0">{t("workspace.props_path")}:</span>
-              <span className="font-mono text-[11px] text-zinc-800 dark:text-zinc-200 break-all text-right">
-                {entry.path}
-              </span>
+          ) : (
+            <div className="space-y-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+              <div className="flex justify-between gap-3">
+                <span className="text-zinc-500">{t("workspace.items_count", { count: entries.length })}</span>
+                {totalSize > 0 && (
+                  <span className="font-mono text-zinc-800 dark:text-zinc-200">
+                    {formatBytes(totalSize)}
+                  </span>
+                )}
+              </div>
+              <div className="max-h-24 overflow-y-auto font-mono text-[11px] text-zinc-600 dark:text-zinc-400 space-y-0.5">
+                {entries.slice(0, 20).map((e) => (
+                  <div key={e.path} className="truncate">
+                    {e.name}
+                  </div>
+                ))}
+                {entries.length > 20 && (
+                  <div className="text-zinc-400">+{entries.length - 20} ...</div>
+                )}
+              </div>
             </div>
-            {!entry.is_dir && (
-              <div className="flex justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">{t("workspace.col_size")}:</span>
-                <span className="font-mono text-zinc-800 dark:text-zinc-200">
-                  {formatBytesWithExact(entry.size)}
-                </span>
-              </div>
-            )}
-            {entry.modified && (
-              <div className="flex justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">{t("workspace.col_modified")}:</span>
-                <span className="font-mono text-zinc-800 dark:text-zinc-200">
-                  {entry.modified}
-                </span>
-              </div>
-            )}
-            {entry.owner && (
-              <div className="flex justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">{t("workspace.props_owner")}:</span>
-                <span className="font-mono text-zinc-800 dark:text-zinc-200">
-                  {entry.owner}
-                </span>
-              </div>
-            )}
-          </div>
+          )}
 
           {isRemote && onApplyChmod && (
             <div className="space-y-3">
@@ -453,6 +584,7 @@ export function PropertiesModal({
                   {t("workspace.props_octal")}
                 </label>
                 <input
+                  ref={octalInputRef}
                   type="text"
                   value={octalText}
                   onChange={(e) => handleOctalChange(e.target.value)}
@@ -464,6 +596,7 @@ export function PropertiesModal({
 
           <div className="flex justify-end gap-2 pt-2">
             <button
+              ref={closeBtnRef}
               type="button"
               onClick={onClose}
               className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"

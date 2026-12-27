@@ -34,11 +34,12 @@ interface FileContextMenuProps {
   onNewFile: () => void;
   onRename: (entry: FileEntry) => void;
   onDelete: (entries: FileEntry[]) => void;
-  onProperties: (entry: FileEntry) => void;
+  onProperties: (entries: FileEntry[]) => void;
   onCopyPath: (path: string) => void;
   onRefresh: () => void;
   onSelectAll: () => void;
   onTransfer?: (entries: FileEntry[]) => void;
+  onMove?: (entries: FileEntry[]) => void;
   onEditInline?: (entry: FileEntry) => void;
   onOpenExternal?: (entry: FileEntry) => void;
 }
@@ -59,6 +60,7 @@ export function FileContextMenu({
   onRefresh,
   onSelectAll,
   onTransfer,
+  onMove,
   onEditInline,
   onOpenExternal,
 }: FileContextMenuProps) {
@@ -83,8 +85,8 @@ export function FileContextMenu({
   }, [onClose]);
 
   // Clamp position inside viewport
-  const menuWidth = 220;
-  const menuHeight = menu.target ? 350 : 180;
+  const menuWidth = 236;
+  const menuHeight = menu.target ? 380 : 180;
   const left = Math.min(menu.x, window.innerWidth - menuWidth - 8);
   const top = Math.min(menu.y, window.innerHeight - menuHeight - 8);
 
@@ -122,6 +124,31 @@ export function FileContextMenu({
                 {isRemote ? t("workspace.ctx_download") : t("workspace.ctx_upload")}
                 {selectedEntries.length > 1 ? ` (${selectedEntries.length})` : ""}
               </span>
+              {!(single && single.is_dir) && (
+                <span className="text-[10px] text-zinc-400">Enter</span>
+              )}
+            </button>
+          )}
+
+          {onMove && (
+            <button
+              type="button"
+              className={itemClass}
+              onClick={() => {
+                onMove(selectedEntries);
+                onClose();
+              }}
+            >
+              <span className="flex items-center gap-2 font-medium">
+                {isRemote ? (
+                  <ArrowDownToLine className="w-3.5 h-3.5 text-amber-500" />
+                ) : (
+                  <ArrowUpFromLine className="w-3.5 h-3.5 text-amber-500" />
+                )}
+                {isRemote ? t("workspace.ctx_move_to_local") : t("workspace.ctx_move_to_remote")}
+                {selectedEntries.length > 1 ? ` (${selectedEntries.length})` : ""}
+              </span>
+              <span className="text-[10px] text-zinc-400">F6</span>
             </button>
           )}
 
@@ -191,19 +218,21 @@ export function FileContextMenu({
             </button>
           )}
 
-          {single && (
+          {selectedEntries.length > 0 && (
             <button
               type="button"
               className={itemClass}
               onClick={() => {
-                onProperties(single);
+                onProperties(selectedEntries);
                 onClose();
               }}
             >
               <span className="flex items-center gap-2">
                 <Shield className="w-3.5 h-3.5 text-zinc-500" />
                 {isRemote ? t("workspace.ctx_properties") : t("workspace.props_title")}
+                {selectedEntries.length > 1 ? ` (${selectedEntries.length})` : ""}
               </span>
+              <span className="text-[10px] text-zinc-400">Alt+Enter</span>
             </button>
           )}
 

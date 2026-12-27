@@ -27,6 +27,11 @@ import { DirectoryTreePane } from "./DirectoryTreePane";
 import { formatBytes } from "../utils/format";
 import { FileIcon } from "./FileIcon";
 import { FileContextMenu, type ContextMenuState } from "./FileContextMenu";
+import {
+  EMPTY_TYPE_AHEAD,
+  resolveTypeAhead,
+  type TypeAheadState,
+} from "../utils/typeAhead";
 import type { FileEntry } from "../types";
 
 type SortKey = "name" | "size" | "permissions" | "modified";
@@ -48,8 +53,9 @@ interface FileExplorerPanelProps {
   onNewFile: () => void;
   onRename: (entry: FileEntry) => void;
   onDelete: (entries: FileEntry[]) => void;
-  onProperties: (entry: FileEntry) => void;
+  onProperties: (entries: FileEntry[]) => void;
   onTransfer?: (entries: FileEntry[]) => void;
+  onMove?: (entries: FileEntry[]) => void;
   onDropFromOpposite?: (entries: FileEntry[]) => void;
   onEditInline?: (entry: FileEntry) => void;
   onOpenExternal?: (entry: FileEntry) => void;
@@ -94,6 +100,7 @@ export function FileExplorerPanel({
   onDelete,
   onProperties,
   onTransfer,
+  onMove,
   onDropFromOpposite,
   onEditInline,
   onOpenExternal,
@@ -110,6 +117,7 @@ export function FileExplorerPanel({
   const [showHidden, setShowHidden] = useState(false);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
+  const [cursorIndex, setCursorIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [isDragOverPanel, setIsDragOverPanel] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
@@ -120,6 +128,7 @@ export function FileExplorerPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const typeAheadRef = useRef<TypeAheadState>(EMPTY_TYPE_AHEAD);
 
   useEffect(() => {
     return () => {
@@ -133,8 +142,10 @@ export function FileExplorerPanel({
   useEffect(() => {
     setSelectedPaths(new Set());
     setAnchorIndex(null);
+    setCursorIndex(null);
     setContextMenu(null);
     setFilterQuery("");
+    typeAheadRef.current = EMPTY_TYPE_AHEAD;
   }, [path]);
 
   const handleCopyCurrentPath = () => {
@@ -233,15 +244,18 @@ export function FileExplorerPanel({
         next.add(sortedEntries[i].path);
       }
       setSelectedPaths(next);
+      setCursorIndex(index);
     } else if (e.ctrlKey || e.metaKey) {
       const next = new Set(selectedPaths);
       if (next.has(entry.path)) next.delete(entry.path);
       else next.add(entry.path);
       setSelectedPaths(next);
       setAnchorIndex(index);
+      setCursorIndex(index);
     } else {
       setSelectedPaths(new Set([entry.path]));
       setAnchorIndex(index);
+      setCursorIndex(index);
     }
   };
 
@@ -255,6 +269,7 @@ export function FileExplorerPanel({
     if (!selectedPaths.has(entry.path)) {
       setSelectedPaths(new Set([entry.path]));
       setAnchorIndex(index);
+      setCursorIndex(index);
     }
     setContextMenu({ x: e.clientX, y: e.clientY, target: entry });
   };
@@ -292,11 +307,41 @@ export function FileExplorerPanel({
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
       e.preventDefault();
       setSelectedPaths(new Set(sortedEntries.map((item) => item.path)));
+      if (sortedEntries.length > 0 && cursorIndex === null) {
+        setCursorIndex(0);
+        setAnchorIndex(0);
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.code === "Space" || e.key === " ")) {
+      e.preventDefault();
+      if (sortedEntries.length === 0) return;
+      const idx = Math.min(
+        sortedEntries.length - 1,
+        Math.max(0, cursorIndex ?? anchorIndex ?? 0)
+      );
+      const target = sortedEntries[idx];
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        if (next.has(target.path)) next.delete(target.path);
+        else next.add(target.path);
+        return next;
+      });
+      setCursorIndex(idx);
+      setAnchorIndex(idx);
+      rowVirtualizer.scrollToIndex(idx);
       return;
     }
     if (e.key === "F5") {
       e.preventDefault();
       onRefresh();
+      return;
+    }
+    if (e.key === "F6") {
+      e.preventDefault();
+      if (onMove && selectedEntries.length > 0) {
+        onMove(selectedEntries);
+      }
       return;
     }
     if (e.key === "Backspace") {
@@ -314,20 +359,85 @@ export function FileExplorerPanel({
       onDelete(selectedEntries);
       return;
     }
-    if (e.key === "Enter" && selectedEntries.length === 1 && selectedEntries[0].is_dir) {
+    if (e.altKey && e.key === "Enter" && selectedEntries.length > 0) {
       e.preventDefault();
-      onNavigate(selectedEntries[0].path);
+      onProperties(selectedEntries);
       return;
     }
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && sortedEntries.length > 0) {
+    if (e.key === "Enter" && !e.altKey && selectedEntries.length > 0) {
       e.preventDefault();
-      const delta = e.key === "ArrowDown" ? 1 : -1;
-      const baseIdx = anchorIndex ?? (delta > 0 ? -1 : sortedEntries.length);
-      const nextIdx = Math.max(0, Math.min(sortedEntries.length - 1, baseIdx + delta));
-      const nextEntry = sortedEntries[nextIdx];
-      setSelectedPaths(new Set([nextEntry.path]));
-      setAnchorIndex(nextIdx);
+      if (selectedEntries.length === 1 && selectedEntries[0].is_dir) {
+        onNavigate(selectedEntries[0].path);
+      } else if (onTransfer) {
+        onTransfer(selectedEntries);
+      }
+      return;
+    }
+    if (
+      (e.key === "ArrowDown" ||
+        e.key === "ArrowUp" ||
+        e.key === "Home" ||
+        e.key === "End") &&
+      sortedEntries.length > 0
+    ) {
+      e.preventDefault();
+      let nextIdx: number;
+      if (e.key === "Home") {
+        nextIdx = 0;
+      } else if (e.key === "End") {
+        nextIdx = sortedEntries.length - 1;
+      } else {
+        const delta = e.key === "ArrowDown" ? 1 : -1;
+        const baseIdx =
+          cursorIndex ?? anchorIndex ?? (delta > 0 ? -1 : sortedEntries.length);
+        nextIdx = Math.max(0, Math.min(sortedEntries.length - 1, baseIdx + delta));
+      }
+
+      if (e.shiftKey) {
+        const anchor = anchorIndex ?? cursorIndex ?? nextIdx;
+        const start = Math.min(anchor, nextIdx);
+        const end = Math.max(anchor, nextIdx);
+        const next = new Set(e.ctrlKey || e.metaKey ? selectedPaths : []);
+        for (let i = start; i <= end; i++) {
+          next.add(sortedEntries[i].path);
+        }
+        setSelectedPaths(next);
+        setAnchorIndex(anchor);
+        setCursorIndex(nextIdx);
+      } else if (e.ctrlKey || e.metaKey) {
+        setCursorIndex(nextIdx);
+      } else {
+        setSelectedPaths(new Set([sortedEntries[nextIdx].path]));
+        setAnchorIndex(nextIdx);
+        setCursorIndex(nextIdx);
+      }
       rowVirtualizer.scrollToIndex(nextIdx);
+      typeAheadRef.current = EMPTY_TYPE_AHEAD;
+      return;
+    }
+
+    // Type-ahead navigation on printable characters
+    if (
+      e.key.length === 1 &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      sortedEntries.length > 0
+    ) {
+      const { nextIndex, nextState } = resolveTypeAhead(
+        sortedEntries.map((item) => item.name),
+        cursorIndex ?? anchorIndex,
+        e.key,
+        typeAheadRef.current
+      );
+      typeAheadRef.current = nextState;
+      if (nextIndex !== null) {
+        e.preventDefault();
+        setSelectedPaths(new Set([sortedEntries[nextIndex].path]));
+        setAnchorIndex(nextIndex);
+        setCursorIndex(nextIndex);
+        rowVirtualizer.scrollToIndex(nextIndex);
+      }
     }
   };
 
@@ -624,6 +734,7 @@ export function FileExplorerPanel({
                   if (e.target === e.currentTarget) {
                     setSelectedPaths(new Set());
                     setAnchorIndex(null);
+                    setCursorIndex(null);
                   }
                 }}
                 onContextMenu={handleEmptyContextMenu}
@@ -655,6 +766,7 @@ export function FileExplorerPanel({
                     {rowVirtualizer.getVirtualItems().map((vRow) => {
                       const entry = sortedEntries[vRow.index];
                       const isSelected = selectedPaths.has(entry.path);
+                      const isFocused = cursorIndex === vRow.index;
 
                       return (
                         <div
@@ -694,6 +806,10 @@ export function FileExplorerPanel({
                             isSelected
                               ? "bg-indigo-100 dark:bg-indigo-900/50 text-indigo-950 dark:text-indigo-50"
                               : "hover:bg-zinc-100/80 dark:hover:bg-zinc-900/70 text-zinc-800 dark:text-zinc-200"
+                          } ${
+                            isFocused
+                              ? "ring-1 ring-inset ring-indigo-500/70 dark:ring-indigo-400/70"
+                              : ""
                           }`}
                         >
                           <div
@@ -755,6 +871,7 @@ export function FileExplorerPanel({
             setSelectedPaths(new Set(sortedEntries.map((item) => item.path)))
           }
           onTransfer={onTransfer}
+          onMove={onMove}
           onEditInline={onEditInline}
           onOpenExternal={onOpenExternal}
         />

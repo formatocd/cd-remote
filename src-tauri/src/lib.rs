@@ -187,6 +187,7 @@ pub fn run() {
             commands::transfer::resume_all_transfers,
             commands::transfer::cancel_all_transfers,
             commands::transfer::clear_completed_transfers,
+            commands::transfer::remove_transfers,
             commands::transfer::resolve_transfer_conflict,
             commands::ssh::list_local_shells,
             commands::ssh::local_shell_connect,

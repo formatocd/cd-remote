@@ -42,7 +42,7 @@ type ModalState =
   | { kind: "new_file"; isRemote: boolean }
   | { kind: "rename"; isRemote: boolean; entry: FileEntry }
   | { kind: "delete"; isRemote: boolean; entries: FileEntry[] }
-  | { kind: "properties"; isRemote: boolean; entry: FileEntry }
+  | { kind: "properties"; isRemote: boolean; entries: FileEntry[] }
   | { kind: "edit_inline"; entry: FileEntry }
   | null;
 
@@ -282,12 +282,19 @@ export function SessionWorkspace({
     }
   };
 
-  const executeChmod = async (entry: FileEntry, mode: number) => {
+  const executeChmod = async (entries: FileEntry[], mode: number) => {
+    let changedAny = false;
     try {
-      await api.remoteChmod(tabId, entry.path, mode);
-      await loadRemoteDir(remotePath, false);
+      for (const entry of entries) {
+        await api.remoteChmod(tabId, entry.path, mode);
+        changedAny = true;
+      }
     } catch (err) {
       setRemoteError(extractErrorMessage(err));
+    } finally {
+      if (changedAny) {
+        await loadRemoteDir(remotePath, false);
+      }
     }
   };
 
@@ -341,12 +348,13 @@ export function SessionWorkspace({
 
   // Enqueue uploads (Local -> Remote)
   const handleUploadEntries = useCallback(
-    async (entries: FileEntry[]) => {
+    async (entries: FileEntry[], deleteSource = false) => {
       if (connState !== "connected" || entries.length === 0) return;
       try {
         await api.enqueueTransfers({
           tab_id: tabId,
           direction: "upload",
+          delete_source: deleteSource,
           items: entries.map((e) => ({
             local_path: e.path,
             remote_path: joinPath(remotePath, e.name, false),
@@ -362,12 +370,13 @@ export function SessionWorkspace({
 
   // Enqueue downloads (Remote -> Local)
   const handleDownloadEntries = useCallback(
-    async (entries: FileEntry[]) => {
+    async (entries: FileEntry[], deleteSource = false) => {
       if (connState !== "connected" || entries.length === 0 || !localPath) return;
       try {
         await api.enqueueTransfers({
           tab_id: tabId,
           direction: "download",
+          delete_source: deleteSource,
           items: entries.map((e) => ({
             local_path: joinPath(localPath, e.name, true),
             remote_path: e.path,
@@ -381,18 +390,31 @@ export function SessionWorkspace({
     [connState, tabId, localPath]
   );
 
-  // Auto-refresh destination panel when a transfer finishes for this tab
+  const handleMoveLocalToRemote = useCallback(
+    (entries: FileEntry[]) => handleUploadEntries(entries, true),
+    [handleUploadEntries]
+  );
+
+  const handleMoveRemoteToLocal = useCallback(
+    (entries: FileEntry[]) => handleDownloadEntries(entries, true),
+    [handleDownloadEntries]
+  );
+
+  // Auto-refresh destination (and source on move) panel when a transfer finishes for this tab
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | null = null;
-    listen<{ tab_id: string; direction: "upload" | "download" }>(
+    listen<{ tab_id: string; direction: "upload" | "download"; delete_source?: boolean }>(
       "transfer-completed",
       (event) => {
         if (cancelled || event.payload.tab_id !== tabId) return;
-        if (event.payload.direction === "upload") {
-          loadRemoteDir(remotePath);
+        if (event.payload.delete_source) {
+          loadRemoteDir(remotePath, false);
+          loadLocalDir(localPath, false);
+        } else if (event.payload.direction === "upload") {
+          loadRemoteDir(remotePath, false);
         } else {
-          loadLocalDir(localPath);
+          loadLocalDir(localPath, false);
         }
       }
     ).then((fn) => {
@@ -572,11 +594,14 @@ export function SessionWorkspace({
                       onDelete={(entries) =>
                         setModal({ kind: "delete", isRemote: false, entries })
                       }
-                      onProperties={(entry) =>
-                        setModal({ kind: "properties", isRemote: false, entry })
+                      onProperties={(entries) =>
+                        setModal({ kind: "properties", isRemote: false, entries })
                       }
                       onTransfer={
                         connState === "connected" ? handleUploadEntries : undefined
+                      }
+                      onMove={
+                        connState === "connected" ? handleMoveLocalToRemote : undefined
                       }
                       onDropFromOpposite={
                         connState === "connected" ? handleDownloadEntries : undefined
@@ -618,10 +643,11 @@ export function SessionWorkspace({
                   onDelete={(entries) =>
                     setModal({ kind: "delete", isRemote: true, entries })
                   }
-                  onProperties={(entry) =>
-                    setModal({ kind: "properties", isRemote: true, entry })
+                  onProperties={(entries) =>
+                    setModal({ kind: "properties", isRemote: true, entries })
                   }
                   onTransfer={handleDownloadEntries}
+                  onMove={handleMoveRemoteToLocal}
                   onDropFromOpposite={handleUploadEntries}
                   onEditInline={(entry) => setModal({ kind: "edit_inline", entry })}
                   onOpenExternal={handleOpenExternal}
@@ -707,10 +733,10 @@ export function SessionWorkspace({
 
       {modal?.kind === "properties" && (
         <PropertiesModal
-          entry={modal.entry}
+          entries={modal.entries}
           isRemote={modal.isRemote}
           onApplyChmod={
-            modal.isRemote ? (mode) => executeChmod(modal.entry, mode) : undefined
+            modal.isRemote ? (mode) => executeChmod(modal.entries, mode) : undefined
           }
           onClose={() => setModal(null)}
         />

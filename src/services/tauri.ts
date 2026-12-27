@@ -208,6 +208,7 @@ export const api = {
   resumeAllTransfers: () => invoke<void>("resume_all_transfers"),
   cancelAllTransfers: () => invoke<void>("cancel_all_transfers"),
   clearCompletedTransfers: () => invoke<void>("clear_completed_transfers"),
+  removeTransfers: (ids: string[]) => invoke<void>("remove_transfers", { ids }),
   resolveTransferConflict: (
     transferId: string,
     action: ConflictAction,
