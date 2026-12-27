@@ -372,6 +372,8 @@
     "hide_hidden": "Hide hidden files and folders",
     "ctx_upload": "Upload to remote",
     "ctx_download": "Download to local",
+    "ctx_move_to_remote": "Move to remote",
+    "ctx_move_to_local": "Move to local",
     "drop_to_upload": "Drop files or folders here to upload",
     "drop_to_download": "Drop files or folders here to download",
     "open_ssh_here": "Open SSH Terminal",
@@ -475,12 +477,15 @@
     "status_paused": "Paused",
     "status_waiting_conflict": "Conflict",
     "status_completed": "Completed",
+    "status_skipped": "Skipped",
     "status_failed": "Failed",
     "status_cancelled": "Cancelled",
     "pause": "Pause",
     "resume": "Resume",
     "retry": "Retry",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "remove": "Remove from queue",
+    "move_badge": "Move"
   },
   "conflict": {
     "title": "Destination File Already Exists",

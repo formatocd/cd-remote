@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -22,10 +22,18 @@ struct ItemControl {
     pause: Arc<AtomicBool>,
 }
 
+struct MoveDirGroup {
+    direction: TransferDirection,
+    source_dirs_bottom_up: Vec<String>,
+    remaining_item_ids: HashSet<String>,
+    failed: bool,
+}
+
 pub struct TransferManager {
     items: StdMutex<Vec<TransferItem>>,
     controls: StdMutex<HashMap<String, ItemControl>>,
     conflict_waiters: StdMutex<HashMap<String, oneshot::Sender<(ConflictAction, bool)>>>,
+    move_dir_groups: StdMutex<Vec<MoveDirGroup>>,
     batch_policy: StdMutex<Option<ConflictAction>>,
     active_count: AtomicUsize,
     max_concurrent: AtomicUsize,
@@ -43,6 +51,7 @@ impl TransferManager {
             items: StdMutex::new(Vec::new()),
             controls: StdMutex::new(HashMap::new()),
             conflict_waiters: StdMutex::new(HashMap::new()),
+            move_dir_groups: StdMutex::new(Vec::new()),
             batch_policy: StdMutex::new(None),
             active_count: AtomicUsize::new(0),
             max_concurrent: AtomicUsize::new(max_concurrent.max(1) as usize),
@@ -100,6 +109,7 @@ impl TransferManager {
         };
 
         let mut expanded: Vec<TransferItem> = Vec::new();
+        let mut moved_empty_dir = false;
 
         for entry in req.items {
             match req.direction {
@@ -107,15 +117,38 @@ impl TransferManager {
                     let local_path = PathBuf::from(&entry.local_path);
                     let is_dir = entry.is_dir || local_path.is_dir();
                     if is_dir {
+                        let start_idx = expanded.len();
+                        let mut dirs_bottom_up: Vec<String> = Vec::new();
                         expand_local_dir(
                             &client,
                             &req.tab_id,
                             &local_path,
                             &entry.remote_path,
+                            req.delete_source,
                             0,
                             &mut expanded,
+                            &mut dirs_bottom_up,
                         )
                         .await?;
+                        if req.delete_source {
+                            let item_ids: HashSet<String> = expanded[start_idx..]
+                                .iter()
+                                .map(|i| i.id.clone())
+                                .collect();
+                            if item_ids.is_empty() {
+                                for dir in &dirs_bottom_up {
+                                    let _ = std::fs::remove_dir(dir);
+                                }
+                                moved_empty_dir = true;
+                            } else if let Ok(mut groups) = self.move_dir_groups.lock() {
+                                groups.push(MoveDirGroup {
+                                    direction: TransferDirection::Upload,
+                                    source_dirs_bottom_up: dirs_bottom_up,
+                                    remaining_item_ids: item_ids,
+                                    failed: false,
+                                });
+                            }
+                        }
                     } else {
                         let size = std::fs::metadata(&local_path).map(|m| m.len()).unwrap_or(0);
                         let file_name = local_path
@@ -135,20 +168,45 @@ impl TransferManager {
                             eta_seconds: None,
                             status: TransferStatus::Queued,
                             error: None,
+                            delete_source: req.delete_source,
                         });
                     }
                 }
                 TransferDirection::Download => {
                     if entry.is_dir {
+                        let start_idx = expanded.len();
+                        let mut dirs_bottom_up: Vec<String> = Vec::new();
                         expand_remote_dir(
                             &client,
                             &req.tab_id,
                             &entry.remote_path,
                             Path::new(&entry.local_path),
+                            req.delete_source,
                             0,
                             &mut expanded,
+                            &mut dirs_bottom_up,
                         )
                         .await?;
+                        if req.delete_source {
+                            let item_ids: HashSet<String> = expanded[start_idx..]
+                                .iter()
+                                .map(|i| i.id.clone())
+                                .collect();
+                            if item_ids.is_empty() {
+                                let mut c = client.lock().await;
+                                for dir in &dirs_bottom_up {
+                                    let _ = c.delete_dir(dir).await;
+                                }
+                                moved_empty_dir = true;
+                            } else if let Ok(mut groups) = self.move_dir_groups.lock() {
+                                groups.push(MoveDirGroup {
+                                    direction: TransferDirection::Download,
+                                    source_dirs_bottom_up: dirs_bottom_up,
+                                    remaining_item_ids: item_ids,
+                                    failed: false,
+                                });
+                            }
+                        }
                     } else {
                         let size = {
                             let mut c = client.lock().await;
@@ -177,10 +235,22 @@ impl TransferManager {
                             eta_seconds: None,
                             status: TransferStatus::Queued,
                             error: None,
+                            delete_source: req.delete_source,
                         });
                     }
                 }
             }
+        }
+
+        if moved_empty_dir {
+            let _ = app.emit(
+                "transfer-completed",
+                serde_json::json!({
+                    "tab_id": req.tab_id,
+                    "direction": req.direction,
+                    "delete_source": true,
+                }),
+            );
         }
 
         if let Ok(mut list) = self.items.lock() {
@@ -230,7 +300,7 @@ impl TransferManager {
         self.update_item(id, |item| {
             if matches!(
                 item.status,
-                TransferStatus::Failed | TransferStatus::Cancelled
+                TransferStatus::Failed | TransferStatus::Cancelled | TransferStatus::Skipped
             ) {
                 item.status = TransferStatus::Queued;
                 item.transferred_bytes = 0;
@@ -376,11 +446,85 @@ impl TransferManager {
             list.retain(|i| {
                 !matches!(
                     i.status,
-                    TransferStatus::Completed | TransferStatus::Cancelled | TransferStatus::Failed
+                    TransferStatus::Completed
+                        | TransferStatus::Skipped
+                        | TransferStatus::Cancelled
+                        | TransferStatus::Failed
                 )
             });
         }
         self.emit_queue(app);
+    }
+
+    pub fn remove(&self, app: &AppHandle, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        let id_set: HashSet<&str> = ids.iter().map(|s| s.as_str()).collect();
+        if let Ok(controls) = self.controls.lock() {
+            for id in ids {
+                if let Some(ctrl) = controls.get(id) {
+                    ctrl.cancel.store(true, Ordering::Relaxed);
+                }
+            }
+        }
+        if let Ok(mut waiters) = self.conflict_waiters.lock() {
+            for id in ids {
+                if let Some(tx) = waiters.remove(id) {
+                    let _ = tx.send((ConflictAction::Skip, false));
+                }
+            }
+        }
+        for id in ids {
+            self.mark_move_item_failed(id);
+        }
+        if let Ok(mut list) = self.items.lock() {
+            list.retain(|i| !id_set.contains(i.id.as_str()));
+        }
+        self.emit_queue(app);
+    }
+
+    fn mark_move_item_failed(&self, id: &str) {
+        if let Ok(mut groups) = self.move_dir_groups.lock() {
+            for g in groups.iter_mut() {
+                if g.remaining_item_ids.remove(id) {
+                    g.failed = true;
+                }
+            }
+            groups.retain(|g| !g.remaining_item_ids.is_empty());
+        }
+    }
+
+    async fn finish_move_dir_if_ready(&self, client_arc: &SharedClient, id: &str) {
+        let ready: Vec<(TransferDirection, Vec<String>)> = {
+            let Ok(mut groups) = self.move_dir_groups.lock() else {
+                return;
+            };
+            let mut to_cleanup = Vec::new();
+            for g in groups.iter_mut() {
+                if g.remaining_item_ids.remove(id) && g.remaining_item_ids.is_empty() && !g.failed {
+                    to_cleanup.push((g.direction, std::mem::take(&mut g.source_dirs_bottom_up)));
+                }
+            }
+            groups.retain(|g| !g.remaining_item_ids.is_empty());
+            to_cleanup
+        };
+
+        for (direction, dirs) in ready {
+            match direction {
+                TransferDirection::Upload => {
+                    for dir in dirs {
+                        let _ = std::fs::remove_dir(&dir);
+                    }
+                }
+                TransferDirection::Download => {
+                    let mut c = client_arc.lock().await;
+                    for dir in dirs {
+                        let _ = c.delete_dir(&dir).await;
+                    }
+                }
+            }
+        }
     }
 
     pub fn resolve_conflict(
@@ -493,12 +637,19 @@ impl TransferManager {
             match conflict_res {
                 Ok(true) => {}
                 Ok(false) => {
-                    // Skipped
+                    // Skipped (or cancelled while waiting on conflict)
+                    if item.delete_source {
+                        self.mark_move_item_failed(&item.id);
+                    }
+                    let was_cancelled = cancel_flag.load(Ordering::Relaxed);
                     self.update_item(&item.id, |i| {
-                        i.status = TransferStatus::Completed;
-                        i.transferred_bytes = i.total_bytes;
+                        i.status = if was_cancelled {
+                            TransferStatus::Cancelled
+                        } else {
+                            TransferStatus::Skipped
+                        };
                         i.speed_bps = 0;
-                        i.eta_seconds = Some(0);
+                        i.eta_seconds = None;
                     });
                     if let Ok(mut controls) = self.controls.lock() {
                         controls.remove(&item.id);
@@ -506,6 +657,9 @@ impl TransferManager {
                     return;
                 }
                 Err(e) => {
+                    if item.delete_source {
+                        self.mark_move_item_failed(&item.id);
+                    }
                     self.update_item(&item.id, |i| {
                         i.status = TransferStatus::Failed;
                         i.error = Some(e.to_string());
@@ -594,6 +748,30 @@ impl TransferManager {
 
         match outcome {
             Ok(TransferOutcome::Completed(bytes)) => {
+                let mut delete_err: Option<String> = None;
+                if item.delete_source {
+                    let del_res = match item.direction {
+                        TransferDirection::Upload => {
+                            std::fs::remove_file(&item.local_path).map_err(|e| e.to_string())
+                        }
+                        TransferDirection::Download => {
+                            let mut client = client_arc.lock().await;
+                            client
+                                .delete_file(&item.remote_path)
+                                .await
+                                .map_err(|e| e.to_string())
+                        }
+                    };
+                    match del_res {
+                        Ok(()) => {
+                            self.finish_move_dir_if_ready(&client_arc, &item.id).await;
+                        }
+                        Err(err) => {
+                            self.mark_move_item_failed(&item.id);
+                            delete_err = Some(format!("Transferred, but failed to delete source: {err}"));
+                        }
+                    }
+                }
                 self.update_item(&item.id, |i| {
                     i.status = TransferStatus::Completed;
                     i.transferred_bytes = bytes;
@@ -602,12 +780,16 @@ impl TransferManager {
                     }
                     i.speed_bps = 0;
                     i.eta_seconds = Some(0);
+                    if delete_err.is_some() {
+                        i.error = delete_err;
+                    }
                 });
                 let _ = app.emit(
                     "transfer-completed",
                     serde_json::json!({
                         "tab_id": item.tab_id,
                         "direction": item.direction,
+                        "delete_source": item.delete_source,
                     }),
                 );
             }
@@ -620,13 +802,37 @@ impl TransferManager {
                 });
             }
             Ok(TransferOutcome::Cancelled) => {
+                if item.delete_source {
+                    self.mark_move_item_failed(&item.id);
+                }
+                // Remove partial destination file left behind by the cancelled transfer
+                match item.direction {
+                    TransferDirection::Upload => {
+                        let mut client = client_arc.lock().await;
+                        let _ = client.delete_file(&item.remote_path).await;
+                    }
+                    TransferDirection::Download => {
+                        let _ = std::fs::remove_file(&item.local_path);
+                    }
+                }
                 self.update_item(&item.id, |i| {
                     i.status = TransferStatus::Cancelled;
                     i.speed_bps = 0;
                     i.eta_seconds = None;
                 });
+                let _ = app.emit(
+                    "transfer-completed",
+                    serde_json::json!({
+                        "tab_id": item.tab_id,
+                        "direction": item.direction,
+                        "delete_source": false,
+                    }),
+                );
             }
             Err(e) => {
+                if item.delete_source {
+                    self.mark_move_item_failed(&item.id);
+                }
                 self.update_item(&item.id, |i| {
                     i.status = TransferStatus::Failed;
                     i.speed_bps = 0;
@@ -834,8 +1040,10 @@ fn expand_local_dir<'a>(
     tab_id: &'a str,
     local_dir: &'a Path,
     remote_dir: &'a str,
+    delete_source: bool,
     depth: usize,
     out: &'a mut Vec<TransferItem>,
+    dirs_bottom_up: &'a mut Vec<String>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = AppResult<()>> + Send + 'a>> {
     Box::pin(async move {
         if depth > MAX_DIR_DEPTH {
@@ -863,7 +1071,17 @@ fn expand_local_dir<'a>(
             let name = entry.file_name().to_string_lossy().to_string();
             let child_remote = join_remote_path(remote_dir, &name);
             if meta.is_dir() {
-                expand_local_dir(client, tab_id, &path, &child_remote, depth + 1, out).await?;
+                expand_local_dir(
+                    client,
+                    tab_id,
+                    &path,
+                    &child_remote,
+                    delete_source,
+                    depth + 1,
+                    out,
+                    dirs_bottom_up,
+                )
+                .await?;
             } else {
                 out.push(TransferItem {
                     id: Uuid::new_v4().to_string(),
@@ -878,9 +1096,11 @@ fn expand_local_dir<'a>(
                     eta_seconds: None,
                     status: TransferStatus::Queued,
                     error: None,
+                    delete_source,
                 });
             }
         }
+        dirs_bottom_up.push(local_dir.to_string_lossy().to_string());
         Ok(())
     })
 }
@@ -900,8 +1120,10 @@ fn expand_remote_dir<'a>(
     tab_id: &'a str,
     remote_dir: &'a str,
     local_dir: &'a Path,
+    delete_source: bool,
     depth: usize,
     out: &'a mut Vec<TransferItem>,
+    dirs_bottom_up: &'a mut Vec<String>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = AppResult<()>> + Send + 'a>> {
     Box::pin(async move {
         if depth > MAX_DIR_DEPTH {
@@ -926,8 +1148,17 @@ fn expand_remote_dir<'a>(
             let safe_name = validate_remote_entry_name(&entry.name)?;
             let child_local = local_dir.join(safe_name);
             if entry.is_dir {
-                expand_remote_dir(client, tab_id, &entry.path, &child_local, depth + 1, out)
-                    .await?;
+                expand_remote_dir(
+                    client,
+                    tab_id,
+                    &entry.path,
+                    &child_local,
+                    delete_source,
+                    depth + 1,
+                    out,
+                    dirs_bottom_up,
+                )
+                .await?;
             } else {
                 out.push(TransferItem {
                     id: Uuid::new_v4().to_string(),
@@ -942,9 +1173,11 @@ fn expand_remote_dir<'a>(
                     eta_seconds: None,
                     status: TransferStatus::Queued,
                     error: None,
+                    delete_source,
                 });
             }
         }
+        dirs_bottom_up.push(remote_dir.to_string());
         Ok(())
     })
 }

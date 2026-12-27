@@ -776,6 +776,7 @@ pub enum TransferStatus {
     Paused,
     WaitingConflict,
     Completed,
+    Skipped,
     Failed,
     Cancelled,
 }
@@ -803,6 +804,8 @@ pub struct TransferItem {
     pub eta_seconds: Option<u64>,
     pub status: TransferStatus,
     pub error: Option<String>,
+    #[serde(default)]
+    pub delete_source: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -829,6 +832,8 @@ pub struct EnqueueTransferRequest {
     pub tab_id: String,
     pub direction: TransferDirection,
     pub items: Vec<EnqueueEntry>,
+    #[serde(default)]
+    pub delete_source: bool,
 }
 
 // --- Phase 4.5: SSH Terminal Emulator ---

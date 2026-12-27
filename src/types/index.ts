@@ -415,6 +415,7 @@ export type TransferStatus =
   | "paused"
   | "waiting_conflict"
   | "completed"
+  | "skipped"
   | "failed"
   | "cancelled";
 
@@ -437,6 +438,7 @@ export interface TransferItem {
   eta_seconds: number | null;
   status: TransferStatus;
   error: string | null;
+  delete_source?: boolean;
 }
 
 export interface ConflictPromptEvent {
@@ -460,6 +462,7 @@ export interface EnqueueTransferRequest {
   tab_id: string;
   direction: TransferDirection;
   items: EnqueueEntry[];
+  delete_source?: boolean;
 }
 
 export interface SshConnectRequest {

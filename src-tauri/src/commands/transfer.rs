@@ -12,11 +12,14 @@ pub async fn enqueue_transfers(
     request: EnqueueTransferRequest,
 ) -> AppResult<Vec<TransferItem>> {
     let _ = state.get_master_key()?;
-    if request.direction == TransferDirection::Download {
+    if request.direction == TransferDirection::Download
+        || (request.direction == TransferDirection::Upload && request.delete_source)
+    {
         for entry in &request.items {
             if state.is_protected_vault_path(Path::new(&entry.local_path)) {
                 return Err(AppError::Validation(
-                    "Refusing to download files into application vault or data directory".into(),
+                    "Refusing to modify or delete files inside application vault or data directory"
+                        .into(),
                 ));
             }
         }
@@ -88,6 +91,17 @@ pub fn cancel_all_transfers(app: AppHandle, state: State<'_, AppState>) -> AppRe
 pub fn clear_completed_transfers(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
     let _ = state.get_master_key()?;
     state.transfers.clear_completed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn remove_transfers(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    state.transfers.remove(&app, &ids);
     Ok(())
 }
 

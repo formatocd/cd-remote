@@ -372,6 +372,8 @@
     "hide_hidden": "Masquer les fichiers et dossiers cachés",
     "ctx_upload": "Envoyer vers le serveur distant",
     "ctx_download": "Télécharger en local",
+    "ctx_move_to_remote": "Déplacer vers le serveur distant",
+    "ctx_move_to_local": "Déplacer en local",
     "drop_to_upload": "Déposez ici des fichiers ou dossiers pour envoyer",
     "drop_to_download": "Déposez ici des fichiers ou dossiers pour télécharger",
     "open_ssh_here": "Ouvrir un terminal SSH",
@@ -475,12 +477,15 @@
     "status_paused": "En pause",
     "status_waiting_conflict": "Conflit",
     "status_completed": "Terminé",
+    "status_skipped": "Ignoré",
     "status_failed": "Échoué",
     "status_cancelled": "Annulé",
     "pause": "Pause",
     "resume": "Reprendre",
     "retry": "Réessayer",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "remove": "Retirer de la file",
+    "move_badge": "Déplacer"
   },
   "conflict": {
     "title": "Le fichier de destination existe déjà",

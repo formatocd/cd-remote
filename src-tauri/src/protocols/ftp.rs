@@ -116,6 +116,8 @@ fn build_tls_connector(
     accept_invalid_certs: bool,
     client_identity: Option<(&str, &str)>,
 ) -> AppResult<AsyncRustlsConnector> {
+    // `ring` is intentionally used across suppaftp/rustls/russh to avoid aws-lc-rs native build deps.
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let parsed_identity = match client_identity {
         Some((cert_pem, key_pem)) => Some(parse_client_tls_identity(cert_pem, key_pem)?),

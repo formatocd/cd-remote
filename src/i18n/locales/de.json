@@ -372,6 +372,8 @@
     "hide_hidden": "Versteckte Dateien und Ordner ausblenden",
     "ctx_upload": "Auf Remote-Server hochladen",
     "ctx_download": "Lokal herunterladen",
+    "ctx_move_to_remote": "Auf Remote-Server verschieben",
+    "ctx_move_to_local": "Lokal verschieben",
     "drop_to_upload": "Dateien oder Ordner zum Hochladen hier ablegen",
     "drop_to_download": "Dateien oder Ordner zum Herunterladen hier ablegen",
     "open_ssh_here": "SSH-Terminal öffnen",
@@ -475,12 +477,15 @@
     "status_paused": "Pausiert",
     "status_waiting_conflict": "Konflikt",
     "status_completed": "Fertig",
+    "status_skipped": "Übersprungen",
     "status_failed": "Fehlgeschlagen",
     "status_cancelled": "Abgebrochen",
     "pause": "Pause",
     "resume": "Fortsetzen",
     "retry": "Wiederholen",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "remove": "Aus Warteschlange entfernen",
+    "move_badge": "Verschieben"
   },
   "conflict": {
     "title": "Zieldatei existiert bereits",
