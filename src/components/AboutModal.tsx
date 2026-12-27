@@ -46,7 +46,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
       <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden">
         <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <AppLogo className="w-9 h-9 rounded-xl shadow-xs shrink-0" />
+            <AppLogo className="w-9 h-9 rounded-full shadow-xs shrink-0" />
             <div>
               <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {t("about.title")}

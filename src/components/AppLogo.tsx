@@ -27,29 +27,27 @@ export function AppLogo({ className = "w-12 h-12" }: AppLogoProps) {
           <stop offset="100%" stopColor="#a855f7" />
         </linearGradient>
       </defs>
-      <rect width="512" height="512" rx="112" fill={`url(#${bgId})`} />
       <circle
         cx="256"
         cy="256"
-        r="168"
-        fill="none"
+        r="230"
+        fill={`url(#${bgId})`}
         stroke={`url(#${discId})`}
-        strokeWidth="34"
-        opacity="0.95"
+        strokeWidth="36"
       />
       <path
-        d="M168 220 L316 220 L282 186"
+        d="M138 208 L340 208 L292 160"
         fill="none"
         stroke="#38bdf8"
-        strokeWidth="24"
+        strokeWidth="34"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M344 292 L196 292 L230 326"
+        d="M374 304 L172 304 L220 352"
         fill="none"
         stroke="#c084fc"
-        strokeWidth="24"
+        strokeWidth="34"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
