@@ -132,6 +132,11 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const [logFilePath, setLogFilePath] = useState<string | null>(
     attachState?.logFilePath ?? null
   );
+  const [fontSizeOverride, setFontSizeOverride] = useState<number | null>(
+    attachState?.fontSizeOverride ?? null
+  );
+  const [fontSizeBadge, setFontSizeBadge] = useState<number | null>(null);
+  const effectiveFontSize = fontSizeOverride ?? (config.terminal_font_size || 13);
   const [pendingPaste, setPendingPaste] = useState<{ text: string; lineCount: number } | null>(
     null
   );
@@ -161,6 +166,32 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   runtimeAuthRef.current = runtimeAuth;
   const logFilePathRef = useRef<string | null>(logFilePath);
   logFilePathRef.current = logFilePath;
+  const fontSizeOverrideRef = useRef<number | null>(fontSizeOverride);
+  fontSizeOverrideRef.current = fontSizeOverride;
+  const baseFontSizeRef = useRef<number>(config.terminal_font_size || 13);
+  baseFontSizeRef.current = config.terminal_font_size || 13;
+  const fontSizeBadgeTimerRef = useRef<number | null>(null);
+
+  const showFontSizeBadge = useCallback((size: number) => {
+    setFontSizeBadge(size);
+    if (fontSizeBadgeTimerRef.current !== null) {
+      window.clearTimeout(fontSizeBadgeTimerRef.current);
+    }
+    fontSizeBadgeTimerRef.current = window.setTimeout(() => {
+      setFontSizeBadge(null);
+      fontSizeBadgeTimerRef.current = null;
+    }, 1100);
+  }, []);
+  const showFontSizeBadgeRef = useRef<(size: number) => void>(showFontSizeBadge);
+  showFontSizeBadgeRef.current = showFontSizeBadge;
+
+  useEffect(() => {
+    return () => {
+      if (fontSizeBadgeTimerRef.current !== null) {
+        window.clearTimeout(fontSizeBadgeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     return registerTabSnapshotProvider(tabId, () => {
@@ -185,6 +216,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
         runtimeAuth: runtimeAuthRef.current,
         terminalSnapshot,
         logFilePath: logFilePathRef.current,
+        fontSizeOverride: fontSizeOverrideRef.current,
       };
     });
   }, [tabId]);
@@ -474,7 +506,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
     const term = new Terminal({
       cursorBlink: true,
-      fontSize: config.terminal_font_size || 13,
+      fontSize: effectiveFontSize,
       fontFamily:
         config.terminal_font_family ||
         'Cascadia Code, Consolas, ui-monospace, monospace',
@@ -506,6 +538,13 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
         return false;
       }
       if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "k") {
+        return false;
+      }
+      if (ev.type === "keydown" && (ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key === "0") {
+        ev.preventDefault();
+        fontSizeOverrideRef.current = null;
+        setFontSizeOverride(null);
+        showFontSizeBadgeRef.current(baseFontSizeRef.current);
         return false;
       }
       if (ev.type === "keydown" && (ev.ctrlKey || ev.metaKey) && ev.shiftKey) {
@@ -569,8 +608,22 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           .catch(() => {});
       }
     };
+    const onWheel = (ev: WheelEvent) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.deltaY === 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const step = ev.deltaY < 0 ? 1 : -1;
+      const current = fontSizeOverrideRef.current ?? baseFontSizeRef.current;
+      const next = Math.max(8, Math.min(36, current + step));
+      if (next !== current) {
+        fontSizeOverrideRef.current = next;
+        setFontSizeOverride(next);
+        showFontSizeBadgeRef.current(next);
+      }
+    };
     container.addEventListener("contextmenu", onContextMenu);
     container.addEventListener("mousedown", onMouseDown);
+    container.addEventListener("wheel", onWheel, { passive: false, capture: true });
 
     const selectionDisposable = term.onSelectionChange(() => {
       if (copyOnSelectRef.current && term.hasSelection()) {
@@ -664,6 +717,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       container.removeEventListener("paste", onDomPaste, true);
       container.removeEventListener("contextmenu", onContextMenu);
       container.removeEventListener("mousedown", onMouseDown);
+      container.removeEventListener("wheel", onWheel, true);
       resizeObserver.disconnect();
       selectionDisposable.dispose();
       osc7Disposable?.dispose();
@@ -706,7 +760,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     term.options.fontFamily =
       config.terminal_font_family ||
       "Cascadia Code, Consolas, ui-monospace, monospace";
-    term.options.fontSize = config.terminal_font_size || 13;
+    term.options.fontSize = effectiveFontSize;
     if (fit) {
       const rafId = requestAnimationFrame(() => {
         try {
@@ -718,7 +772,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       });
       return () => cancelAnimationFrame(rafId);
     }
-  }, [activeTerminalTheme, config.terminal_font_family, config.terminal_font_size, tabId]);
+  }, [activeTerminalTheme, config.terminal_font_family, effectiveFontSize, tabId]);
 
   // Listen to backend SSH output & close events
   useEffect(() => {
@@ -1009,8 +1063,13 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
             lives on this wrapper and not on the element xterm is mounted in. */}
         <div
           style={{ backgroundColor: activeTerminalTheme.background }}
-          className="flex-1 min-h-0 w-full px-2 pt-2 pb-1 flex flex-col"
+          className="flex-1 min-h-0 w-full px-2 pt-2 pb-1 flex flex-col relative"
         >
+          {fontSizeBadge !== null && (
+            <div className="pointer-events-none absolute top-2 right-3 z-20 px-2 py-0.5 rounded-md bg-zinc-900/85 text-zinc-100 border border-zinc-700/80 text-[11px] font-mono shadow-md">
+              {fontSizeBadge}px
+            </div>
+          )}
           <div ref={containerRef} className="flex-1 min-h-0 w-full overflow-hidden" />
         </div>
       </div>

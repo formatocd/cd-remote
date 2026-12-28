@@ -345,6 +345,7 @@ export interface TabAttachState {
   runtimeAuth?: TransientAuth | null;
   terminalSnapshot?: string;
   logFilePath?: string | null;
+  fontSizeOverride?: number | null;
   sftpAlreadyConnected?: boolean;
   sftpRemotePath?: string;
 }
