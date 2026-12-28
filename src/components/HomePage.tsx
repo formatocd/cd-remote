@@ -50,7 +50,7 @@ export function HomePage({ onQuickConnect }: HomePageProps) {
       <div className="w-full max-w-2xl flex flex-col items-center space-y-6">
         {/* 1. App Icon & Title */}
         <div className="flex flex-col items-center text-center">
-          <AppLogo className="w-16 h-16 rounded-2xl shadow-lg mb-3" />
+          <AppLogo className="w-16 h-16 rounded-full shadow-lg mb-3" />
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             {t("app.name")}
           </h1>

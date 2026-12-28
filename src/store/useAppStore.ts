@@ -5,6 +5,7 @@ import type {
   AppConfig,
   ConflictPromptEvent,
   CredentialSummary,
+  DetachedTabPayload,
   Folder,
   OpenTab,
   SecurityStatus,
@@ -91,12 +92,15 @@ interface AppStoreState {
   applyVaultSwitch: (status: SecurityStatus) => Promise<void>;
   setSecurity: (status: SecurityStatus) => void;
   updateConfig: (patch: Partial<AppConfig>) => Promise<void>;
+  setConfigFromEvent: (config: AppConfig) => void;
 
   openSessionTab: (
     session: Session,
     transientAuth?: TransientAuth,
     options?: { forceNew?: boolean }
   ) => void;
+  attachExistingTab: (payload: DetachedTabPayload) => void;
+  removeTabWithoutDisconnect: (tabId: string) => void;
   clearPendingDuplicateSession: () => void;
   closeTab: (tabId: string) => void;
   closeOtherTabs: (keepTabId: string) => void;
@@ -245,9 +249,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           sessions: [],
           credentials: [],
           pendingDuplicateSession: null,
-          tabs: state.tabs.map((tab) =>
-            tab.transientAuth ? { ...tab, transientAuth: undefined } : tab
-          ),
+          tabs: state.tabs.map((tab) => ({
+            ...tab,
+            transientAuth: undefined,
+            attachState: tab.attachState
+              ? { ...tab.attachState, runtimeAuth: null }
+              : undefined,
+          })),
           sshRuntimeState: scrubbedRuntime,
         };
       });
@@ -324,6 +332,101 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (isSaved) {
       api.markSessionOpened(session.id).catch(() => {});
     }
+  },
+
+  setConfigFromEvent: (config) => {
+    i18n.changeLanguage(config.language);
+    set({ config });
+  },
+
+  attachExistingTab: (payload) => {
+    const { tab, sftpSidebarOpen, remoteCwd } = payload;
+    set((state) => {
+      const exists = state.tabs.some((t) => t.tabId === tab.tabId);
+      const nextTabs = exists
+        ? state.tabs.map((t) => (t.tabId === tab.tabId ? tab : t))
+        : [...state.tabs, tab];
+      const nextSftpTabs = sftpSidebarOpen
+        ? { ...state.sftpSidebarTabs, [tab.tabId]: true }
+        : state.sftpSidebarTabs;
+      const nextSshRuntime =
+        tab.session.protocol === "ssh"
+          ? {
+              ...state.sshRuntimeState,
+              [tab.tabId]: {
+                connected: Boolean(tab.attachState?.alreadyConnected),
+                remoteCwd: remoteCwd ?? null,
+                runtimeAuth: tab.attachState?.runtimeAuth ?? tab.transientAuth ?? null,
+              },
+            }
+          : state.sshRuntimeState;
+      return {
+        tabs: nextTabs,
+        activeTabId: tab.tabId,
+        focusedPane: 1,
+        sftpSidebarTabs: nextSftpTabs,
+        sshRuntimeState: nextSshRuntime,
+        sidebarMode: sftpSidebarOpen ? "sftp" : state.sidebarMode,
+      };
+    });
+  },
+
+  removeTabWithoutDisconnect: (tabId) => {
+    set((state) => {
+      const idx = state.tabs.findIndex((t) => t.tabId === tabId);
+      const nextTabs = state.tabs.filter((t) => t.tabId !== tabId);
+      let nextActive = state.activeTabId;
+      let nextSecondary = state.secondaryTabId;
+      let nextSplit = state.splitDirection;
+      let nextFocused = state.focusedPane;
+
+      if (nextSecondary === tabId) {
+        const candidate = nextTabs.find((t) => t.tabId !== nextActive)?.tabId ?? null;
+        nextSecondary = candidate;
+        if (!candidate) {
+          nextSplit = "none";
+          nextFocused = 1;
+        }
+      }
+
+      if (nextActive === tabId) {
+        if (nextTabs.length === 0) {
+          nextActive = null;
+          nextSecondary = null;
+          nextSplit = "none";
+          nextFocused = 1;
+        } else {
+          const otherThanSecondary = nextTabs.filter((t) => t.tabId !== nextSecondary);
+          if (otherThanSecondary.length > 0) {
+            nextActive =
+              otherThanSecondary[Math.min(idx, otherThanSecondary.length - 1)].tabId;
+          } else {
+            nextActive = nextTabs[0].tabId;
+            nextSecondary = null;
+            nextSplit = "none";
+            nextFocused = 1;
+          }
+        }
+      }
+
+      const nextLogs = { ...state.sessionLogs };
+      delete nextLogs[tabId];
+      const nextSshRuntime = { ...state.sshRuntimeState };
+      delete nextSshRuntime[tabId];
+      const nextSftpTabs = { ...state.sftpSidebarTabs };
+      delete nextSftpTabs[tabId];
+      return {
+        tabs: nextTabs,
+        activeTabId: nextActive,
+        secondaryTabId: nextSecondary,
+        splitDirection: nextSplit,
+        focusedPane: nextFocused,
+        sidebarMode: nextTabs.length === 0 ? "sessions" : state.sidebarMode,
+        sessionLogs: nextLogs,
+        sshRuntimeState: nextSshRuntime,
+        sftpSidebarTabs: nextSftpTabs,
+      };
+    });
   },
 
   clearPendingDuplicateSession: () => set({ pendingDuplicateSession: null }),

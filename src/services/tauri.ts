@@ -243,4 +243,22 @@ export const api = {
     invoke<void>("ssh_start_log", { tabId, filePath }),
   sshStopLog: (tabId: string) =>
     invoke<void>("ssh_stop_log", { tabId }),
+
+  // Multi-window / Detachable Tabs
+  detachTabToWindow: (
+    tabId: string,
+    title: string,
+    payload: import("../types").DetachedTabPayload
+  ) => invoke<string>("detach_tab_to_window", { tabId, title, payload }),
+  takeDetachedTabPayload: (windowLabel: string) =>
+    invoke<import("../types").DetachedTabPayload | null>(
+      "take_detached_tab_payload",
+      { windowLabel }
+    ),
+  reattachTabToMain: (
+    windowLabel: string,
+    payload: import("../types").DetachedTabPayload
+  ) => invoke<void>("reattach_tab_to_main", { windowLabel, payload }),
+  closeDetachedWindow: (windowLabel: string) =>
+    invoke<void>("close_detached_window", { windowLabel }),
 };

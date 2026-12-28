@@ -12,13 +12,22 @@ pub async fn enqueue_transfers(
     request: EnqueueTransferRequest,
 ) -> AppResult<Vec<TransferItem>> {
     let _ = state.get_master_key()?;
-    if request.direction == TransferDirection::Download
-        || (request.direction == TransferDirection::Upload && request.delete_source)
-    {
+    if request.direction == TransferDirection::Download {
         for entry in &request.items {
             if state.is_protected_vault_path(Path::new(&entry.local_path)) {
                 return Err(AppError::Validation(
-                    "Refusing to modify or delete files inside application vault or data directory"
+                    "Refusing to download files into application vault or data directory".into(),
+                ));
+            }
+        }
+    } else if request.direction == TransferDirection::Upload && request.delete_source {
+        for entry in &request.items {
+            let target = crate::commands::local_fs::validate_deletable_path(&entry.local_path)?;
+            if state.is_protected_vault_path(target)
+                || state.is_ancestor_of_protected_vault(target)
+            {
+                return Err(AppError::Validation(
+                    "Refusing to move or delete files inside application vault or data directory"
                         .into(),
                 ));
             }

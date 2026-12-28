@@ -323,7 +323,7 @@ export function SetupWizard() {
       <div className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl p-7">
         {/* Header */}
         <div className="flex items-center gap-3 mb-5">
-          <AppLogo className="w-10 h-10 rounded-xl shadow shrink-0" />
+          <AppLogo className="w-10 h-10 rounded-full shadow shrink-0" />
           <div className="min-w-0">
             <h1 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
               {t("setup.title")}

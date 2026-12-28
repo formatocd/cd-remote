@@ -25,6 +25,10 @@ import {
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { resolveTerminalTheme } from "../utils/terminalThemes";
+import {
+  consumeTabDetaching,
+  registerTabSnapshotProvider,
+} from "../utils/tabTransferRegistry";
 import { HostKeyModal } from "./HostKeyModal";
 import { AuthPromptModal } from "./AuthPromptModal";
 import {
@@ -113,17 +117,26 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       toggleSftpSidebarForTab: s.toggleSftpSidebarForTab,
     }))
   );
-  const { session, tabId, transientAuth } = tab;
+  const { session, tabId, transientAuth, attachState } = tab;
   const isLocalShell = session.protocol === "local_shell";
 
-  const [connState, setConnState] = useState<ConnectionState>("idle");
+  const [connState, setConnState] = useState<ConnectionState>(
+    attachState?.alreadyConnected ? "connected" : "idle"
+  );
   const [connError, setConnError] = useState<string | null>(null);
   const [hostKeyPrompt, setHostKeyPrompt] = useState<HostKeyPromptInfo | null>(null);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [runtimeAuth, setRuntimeAuth] = useState<{ username: string; password?: string } | null>(
-    transientAuth ?? null
+    attachState?.runtimeAuth ?? transientAuth ?? null
   );
-  const [logFilePath, setLogFilePath] = useState<string | null>(null);
+  const [logFilePath, setLogFilePath] = useState<string | null>(
+    attachState?.logFilePath ?? null
+  );
+  const [fontSizeOverride, setFontSizeOverride] = useState<number | null>(
+    attachState?.fontSizeOverride ?? null
+  );
+  const [fontSizeBadge, setFontSizeBadge] = useState<number | null>(null);
+  const effectiveFontSize = fontSizeOverride ?? (config.terminal_font_size || 13);
   const [pendingPaste, setPendingPaste] = useState<{ text: string; lineCount: number } | null>(
     null
   );
@@ -148,7 +161,65 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const remoteCwdRef = useRef<string | null>(null);
   const hasOsc7Ref = useRef<boolean>(false);
   const hasTitleCwdRef = useRef<boolean>(false);
-  const hasConnectedRef = useRef<boolean>(false);
+  const hasConnectedRef = useRef<boolean>(Boolean(attachState?.alreadyConnected));
+  const runtimeAuthRef = useRef<{ username: string; password?: string } | null>(runtimeAuth);
+  runtimeAuthRef.current = runtimeAuth;
+  const logFilePathRef = useRef<string | null>(logFilePath);
+  logFilePathRef.current = logFilePath;
+  const fontSizeOverrideRef = useRef<number | null>(fontSizeOverride);
+  fontSizeOverrideRef.current = fontSizeOverride;
+  const baseFontSizeRef = useRef<number>(config.terminal_font_size || 13);
+  baseFontSizeRef.current = config.terminal_font_size || 13;
+  const fontSizeBadgeTimerRef = useRef<number | null>(null);
+
+  const showFontSizeBadge = useCallback((size: number) => {
+    setFontSizeBadge(size);
+    if (fontSizeBadgeTimerRef.current !== null) {
+      window.clearTimeout(fontSizeBadgeTimerRef.current);
+    }
+    fontSizeBadgeTimerRef.current = window.setTimeout(() => {
+      setFontSizeBadge(null);
+      fontSizeBadgeTimerRef.current = null;
+    }, 1100);
+  }, []);
+  const showFontSizeBadgeRef = useRef<(size: number) => void>(showFontSizeBadge);
+  showFontSizeBadgeRef.current = showFontSizeBadge;
+
+  useEffect(() => {
+    return () => {
+      if (fontSizeBadgeTimerRef.current !== null) {
+        window.clearTimeout(fontSizeBadgeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    return registerTabSnapshotProvider(tabId, () => {
+      let terminalSnapshot: string | undefined;
+      const term = termRef.current;
+      if (term) {
+        const buf = term.buffer.active;
+        const lines: string[] = [];
+        for (let i = 0; i < buf.length; i++) {
+          const line = buf.getLine(i);
+          if (line) lines.push(line.translateToString(true));
+        }
+        while (lines.length > 0 && lines[lines.length - 1] === "") {
+          lines.pop();
+        }
+        if (lines.length > 0) {
+          terminalSnapshot = lines.join("\r\n");
+        }
+      }
+      return {
+        alreadyConnected: connStateRef.current === "connected",
+        runtimeAuth: runtimeAuthRef.current,
+        terminalSnapshot,
+        logFilePath: logFilePathRef.current,
+        fontSizeOverride: fontSizeOverrideRef.current,
+      };
+    });
+  }, [tabId]);
 
   // Sync SSH connection state and runtime auth to global store for the SFTP sidebar
   useEffect(() => {
@@ -159,19 +230,46 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     });
   }, [isLocalShell, tabId, connState, runtimeAuth, setSshRuntimeState]);
 
+  const sendPastedText = useCallback(
+    (textToPaste: string) => {
+      const term = termRef.current;
+      if (!isLocalShell) {
+        if (term) {
+          term.paste(textToPaste);
+          term.focus();
+        } else {
+          api
+            .sshWrite(tabId, textToPaste.replace(/\r\n|\n/g, "\r"))
+            .catch(() => {});
+        }
+        return;
+      }
+
+      // On Windows ConPTY (e.g. MSYS2/Git Bash), sending `\r` inside multiline pastes
+      // causes ConPTY to emit VK_RETURN events per line and produce extra empty prompts.
+      // Send LF (`\n`) directly (wrapped in bracketed paste sequences if active).
+      const normalized = textToPaste.replace(/\r\n|\r/g, "\n");
+      const payload = term?.modes.bracketedPasteMode
+        ? `\x1b[200~${normalized}\x1b[201~`
+        : normalized;
+      api.sshWrite(tabId, payload).catch(() => {});
+      term?.focus();
+    },
+    [isLocalShell, tabId]
+  );
+
   const handlePasteText = useCallback(
     (text: string) => {
       if (!text || connStateRef.current !== "connected") return;
-      const lines = text.split(/\r\n|\r|\n/);
+      const trimmedTrailing = text.replace(/(\r\n|\r|\n)$/, "");
+      const lines = trimmedTrailing.split(/\r\n|\r|\n/);
       if (lines.length > 1) {
         setPendingPaste({ text, lineCount: lines.length });
-      } else if (termRef.current) {
-        termRef.current.paste(text);
       } else {
-        api.sshWrite(tabId, text).catch(() => {});
+        sendPastedText(text);
       }
     },
-    [tabId]
+    [sendPastedText]
   );
 
   useEffect(() => {
@@ -217,6 +315,21 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     [searchQuery, searchCaseSensitive, searchRegex]
   );
 
+  // Close multiline paste confirmation modal on Escape
+  useEffect(() => {
+    if (!pendingPaste) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setPendingPaste(null);
+        termRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
+  }, [pendingPaste]);
+
   useEffect(() => {
     openSearchRef.current = openSearchBar;
   }, [openSearchBar]);
@@ -256,7 +369,9 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
   useEffect(() => {
     return () => {
-      api.sshStopLog(tabId).catch(() => {});
+      if (!consumeTabDetaching(tabId)) {
+        api.sshStopLog(tabId).catch(() => {});
+      }
     };
   }, [tabId]);
 
@@ -391,7 +506,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
     const term = new Terminal({
       cursorBlink: true,
-      fontSize: config.terminal_font_size || 13,
+      fontSize: effectiveFontSize,
       fontFamily:
         config.terminal_font_family ||
         'Cascadia Code, Consolas, ui-monospace, monospace',
@@ -425,6 +540,13 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "k") {
         return false;
       }
+      if (ev.type === "keydown" && (ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key === "0") {
+        ev.preventDefault();
+        fontSizeOverrideRef.current = null;
+        setFontSizeOverride(null);
+        showFontSizeBadgeRef.current(baseFontSizeRef.current);
+        return false;
+      }
       if (ev.type === "keydown" && (ev.ctrlKey || ev.metaKey) && ev.shiftKey) {
         if (ev.key.toLowerCase() === "f") {
           ev.preventDefault();
@@ -436,6 +558,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           return false;
         }
         if (ev.key.toLowerCase() === "v") {
+          ev.preventDefault();
           navigator.clipboard
             .readText()
             .then((text) => {
@@ -485,8 +608,22 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           .catch(() => {});
       }
     };
+    const onWheel = (ev: WheelEvent) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.deltaY === 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const step = ev.deltaY < 0 ? 1 : -1;
+      const current = fontSizeOverrideRef.current ?? baseFontSizeRef.current;
+      const next = Math.max(8, Math.min(36, current + step));
+      if (next !== current) {
+        fontSizeOverrideRef.current = next;
+        setFontSizeOverride(next);
+        showFontSizeBadgeRef.current(next);
+      }
+    };
     container.addEventListener("contextmenu", onContextMenu);
     container.addEventListener("mousedown", onMouseDown);
+    container.addEventListener("wheel", onWheel, { passive: false, capture: true });
 
     const selectionDisposable = term.onSelectionChange(() => {
       if (copyOnSelectRef.current && term.hasSelection()) {
@@ -550,6 +687,19 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     searchRef.current = search;
 
     const connectTimer = window.setTimeout(() => {
+      if (attachState?.alreadyConnected) {
+        if (attachState.terminalSnapshot) {
+          term.write(attachState.terminalSnapshot);
+        }
+        try {
+          fit.fit();
+          api.sshResize(tabId, term.cols, term.rows).catch(() => {});
+        } catch {
+          // ignore initial fit error
+        }
+        term.focus();
+        return;
+      }
       if (isLocalShell) {
         term.writeln(
           `\x1b[90mStarting local terminal (${session.host || "auto"})...\x1b[0m`
@@ -567,6 +717,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       container.removeEventListener("paste", onDomPaste, true);
       container.removeEventListener("contextmenu", onContextMenu);
       container.removeEventListener("mousedown", onMouseDown);
+      container.removeEventListener("wheel", onWheel, true);
       resizeObserver.disconnect();
       selectionDisposable.dispose();
       osc7Disposable?.dispose();
@@ -609,7 +760,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     term.options.fontFamily =
       config.terminal_font_family ||
       "Cascadia Code, Consolas, ui-monospace, monospace";
-    term.options.fontSize = config.terminal_font_size || 13;
+    term.options.fontSize = effectiveFontSize;
     if (fit) {
       const rafId = requestAnimationFrame(() => {
         try {
@@ -621,7 +772,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       });
       return () => cancelAnimationFrame(rafId);
     }
-  }, [activeTerminalTheme, config.terminal_font_family, config.terminal_font_size, tabId]);
+  }, [activeTerminalTheme, config.terminal_font_family, effectiveFontSize, tabId]);
 
   // Listen to backend SSH output & close events
   useEffect(() => {
@@ -912,8 +1063,13 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
             lives on this wrapper and not on the element xterm is mounted in. */}
         <div
           style={{ backgroundColor: activeTerminalTheme.background }}
-          className="flex-1 min-h-0 w-full px-2 pt-2 pb-1 flex flex-col"
+          className="flex-1 min-h-0 w-full px-2 pt-2 pb-1 flex flex-col relative"
         >
+          {fontSizeBadge !== null && (
+            <div className="pointer-events-none absolute top-2 right-3 z-20 px-2 py-0.5 rounded-md bg-zinc-900/85 text-zinc-100 border border-zinc-700/80 text-[11px] font-mono shadow-md">
+              {fontSizeBadge}px
+            </div>
+          )}
           <div ref={containerRef} className="flex-1 min-h-0 w-full overflow-hidden" />
         </div>
       </div>
@@ -995,14 +1151,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
                 onClick={() => {
                   const textToPaste = pendingPaste.text;
                   setPendingPaste(null);
-                  if (termRef.current) {
-                    termRef.current.paste(textToPaste);
-                    termRef.current.focus();
-                  } else {
-                    api
-                      .sshWrite(tabId, textToPaste.replace(/\r\n|\n/g, "\r"))
-                      .catch(() => {});
-                  }
+                  sendPastedText(textToPaste);
                 }}
                 className="px-4 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
               >

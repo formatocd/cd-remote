@@ -1,6 +1,6 @@
 use chrono::Utc;
 use rusqlite::Connection;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Duration;
@@ -32,6 +32,9 @@ pub struct AppState {
     pub external_edits: Arc<AsyncRwLock<HashMap<String, ExternalEditHandle>>>,
     pub tab_generations: Mutex<HashMap<String, u64>>,
     pub transfers: Arc<TransferManager>,
+    pub detached_tabs: Mutex<HashMap<String, serde_json::Value>>,
+    pub detached_window_tabs: Mutex<HashMap<String, String>>,
+    pub reattaching_windows: Mutex<HashSet<String>>,
 }
 
 impl AppState {
@@ -58,6 +61,9 @@ impl AppState {
                 config.upload_limit_kbps,
                 config.download_limit_kbps,
             ),
+            detached_tabs: Mutex::new(HashMap::new()),
+            detached_window_tabs: Mutex::new(HashMap::new()),
+            reattaching_windows: Mutex::new(HashSet::new()),
         }
     }
 
@@ -190,6 +196,35 @@ impl AppState {
         }
     }
 
+    /// Gracefully disconnects all backend resources associated with a single tab
+    /// (including its companion `:sftp` sidebar connection if open).
+    pub async fn disconnect_tab_resources(&self, app: &AppHandle, tab_id: &str) {
+        let sftp_tab_id = format!("{tab_id}:sftp");
+        self.invalidate_tab(tab_id);
+        self.invalidate_tab(&sftp_tab_id);
+
+        self.stop_external_edits_for_tab(tab_id).await;
+        self.stop_external_edits_for_tab(&sftp_tab_id).await;
+
+        self.transfers.cancel_for_tab(app, tab_id);
+        self.transfers.cancel_for_tab(app, &sftp_tab_id);
+
+        self.ssh_log_files.write().await.remove(tab_id);
+        if let Some(handle) = self.ssh_terminals.write().await.remove(tab_id) {
+            let _ = handle.tx.send(SshCommand::Close { silent: true });
+        }
+
+        for id in [tab_id, sftp_tab_id.as_str()] {
+            if let Some(conn) = self.connections.write().await.remove(id) {
+                let _ = tokio::time::timeout(Duration::from_secs(2), async {
+                    let mut client = conn.lock().await;
+                    let _ = client.disconnect().await;
+                })
+                .await;
+            }
+        }
+    }
+
     /// Gracefully cancels transfers and closes all active FTP/SFTP/SSH sessions and log files.
     pub async fn shutdown_all(&self, app: &AppHandle) {
         {
@@ -208,6 +243,10 @@ impl AppState {
 
         self.transfers.cancel_all(app);
         self.ssh_log_files.write().await.clear();
+        self.detached_tabs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
 
         let terminals: Vec<SshTerminalHandle> = self
             .ssh_terminals

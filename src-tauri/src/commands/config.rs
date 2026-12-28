@@ -1,4 +1,4 @@
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::db;
 use crate::error::{AppError, AppResult};
@@ -78,7 +78,7 @@ pub fn update_app_config(
     crate::commands::vault::save_vault_config(&state.app_data_dir, &vcfg)?;
 
     state.transfers.update_limits(
-        app,
+        app.clone(),
         state.connections.clone(),
         normalized.max_concurrent_transfers,
         normalized.upload_limit_kbps,
@@ -86,6 +86,7 @@ pub fn update_app_config(
     );
     let mut out = normalized;
     out.external_editor_command = device_editor;
+    let _ = app.emit("app-config-updated", &out);
     Ok(out)
 }
 

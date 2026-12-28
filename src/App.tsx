@@ -21,6 +21,7 @@ import {
   ChevronDown,
   Pencil,
   XCircle,
+  ExternalLink,
 } from "lucide-react";
 import { api } from "./services/tauri";
 import { useAppStore } from "./store/useAppStore";
@@ -49,8 +50,13 @@ import {
 import { resolveIconColor } from "./components/IconColorPicker";
 import { TerminalSolidIcon } from "./components/TerminalSolidIcon";
 import { readStorageItem, writeStorageItem } from "./utils/storage";
+import {
+  captureTabSnapshot,
+  markTabDetaching,
+} from "./utils/tabTransferRegistry";
 import type {
   ConflictPromptEvent,
+  DetachedTabPayload,
   OpenTab,
   Session,
   SessionKind,
@@ -77,6 +83,8 @@ export function App() {
     setSecurity,
     updateConfig,
     openSessionTab,
+    attachExistingTab,
+    removeTabWithoutDisconnect,
     clearPendingDuplicateSession,
     setActiveTab,
     closeTab,
@@ -113,6 +121,8 @@ export function App() {
       setSecurity: s.setSecurity,
       updateConfig: s.updateConfig,
       openSessionTab: s.openSessionTab,
+      attachExistingTab: s.attachExistingTab,
+      removeTabWithoutDisconnect: s.removeTabWithoutDisconnect,
       clearPendingDuplicateSession: s.clearPendingDuplicateSession,
       setActiveTab: s.setActiveTab,
       closeTab: s.closeTab,
@@ -262,11 +272,14 @@ export function App() {
     window.addEventListener("pointercancel", onUp);
   };
 
-  // Tab drag-to-reorder state (pointer-event based for WebView2 compatibility)
+  // Tab drag-to-reorder / drag-out-to-detach state (pointer-event based for WebView2 compatibility)
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
-  const [tabDragGhost, setTabDragGhost] = useState<{ label: string; x: number; y: number } | null>(
-    null
-  );
+  const [tabDragGhost, setTabDragGhost] = useState<{
+    label: string;
+    x: number;
+    y: number;
+    willDetach: boolean;
+  } | null>(null);
   const [tabDropTarget, setTabDropTarget] = useState<{
     tabId: string;
     position: "before" | "after";
@@ -281,6 +294,35 @@ export function App() {
     };
   }, []);
 
+  const handleDetachTab = async (tabId: string) => {
+    const state = useAppStore.getState();
+    const targetTab = state.tabs.find((tItem) => tItem.tabId === tabId);
+    if (!targetTab) return;
+    const snap = captureTabSnapshot(tabId);
+    const sftpOpen = Boolean(state.sftpSidebarTabs[tabId]);
+    if (sftpOpen) {
+      const sftpSnap = captureTabSnapshot(`${tabId}:sftp`);
+      snap.sftpAlreadyConnected = sftpSnap.sftpAlreadyConnected;
+      snap.sftpRemotePath = sftpSnap.sftpRemotePath;
+    }
+    const title = targetTab.customTitle?.trim() || targetTab.session.name;
+    const payload: DetachedTabPayload = {
+      tab: {
+        ...targetTab,
+        attachState: snap,
+      },
+      sftpSidebarOpen: sftpOpen,
+      remoteCwd: state.sshRuntimeState[tabId]?.remoteCwd ?? null,
+    };
+    try {
+      await api.detachTabToWindow(tabId, title, payload);
+      markTabDetaching(tabId);
+      removeTabWithoutDisconnect(tabId);
+    } catch (err) {
+      console.error("Failed to detach tab:", err);
+    }
+  };
+
   const startTabPointerDrag = (e: React.PointerEvent, tabId: string, label: string) => {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement | null)?.closest("button")) return;
@@ -290,6 +332,7 @@ export function App() {
     const startY = e.clientY;
     let active = false;
     let latestTarget: { tabId: string; position: "before" | "after" } | null = null;
+    let willDetach = false;
 
     const onMove = (moveEv: PointerEvent) => {
       if (!active) {
@@ -299,7 +342,6 @@ export function App() {
         active = true;
         setDraggingTabId(tabId);
       }
-      setTabDragGhost({ label, x: moveEv.clientX, y: moveEv.clientY });
       const el = document.elementFromPoint(moveEv.clientX, moveEv.clientY) as HTMLElement | null;
       const tabEl = el?.closest("[data-tab-id]") as HTMLElement | null;
       const targetId = tabEl?.dataset.tabId;
@@ -308,9 +350,12 @@ export function App() {
         const pos: "before" | "after" =
           moveEv.clientX - rect.left < rect.width / 2 ? "before" : "after";
         latestTarget = { tabId: targetId, position: pos };
+        willDetach = false;
       } else {
         latestTarget = null;
+        willDetach = !tabEl && Math.abs(moveEv.clientY - startY) > 56;
       }
+      setTabDragGhost({ label, x: moveEv.clientX, y: moveEv.clientY, willDetach });
       setTabDropTarget(latestTarget);
     };
 
@@ -332,6 +377,8 @@ export function App() {
         }, 50);
         if (latestTarget && latestTarget.tabId !== tabId) {
           reorderTabs(tabId, latestTarget.tabId, latestTarget.position);
+        } else if (willDetach) {
+          void handleDetachTab(tabId);
         }
         setDraggingTabId(null);
         setTabDragGhost(null);
@@ -499,13 +546,27 @@ export function App() {
 
     register<SessionLogEvent>("session-log", appendSessionLog);
     register<TransferItem[]>("transfer-queue-updated", setTransfers);
-    register<ConflictPromptEvent>("transfer-conflict", pushConflict);
+    register<ConflictPromptEvent>("transfer-conflict", (conflict) => {
+      const owned = useAppStore
+        .getState()
+        .tabs.some(
+          (tItem) =>
+            tItem.tabId === conflict.tab_id ||
+            `${tItem.tabId}:sftp` === conflict.tab_id
+        );
+      if (owned) {
+        pushConflict(conflict);
+      }
+    });
+    register<DetachedTabPayload>("tab-reattached", (payload) => {
+      attachExistingTab(payload);
+    });
 
     return () => {
       cancelled = true;
       for (const fn of unlisteners) fn();
     };
-  }, [appendSessionLog, setTransfers, pushConflict]);
+  }, [appendSessionLog, setTransfers, pushConflict, attachExistingTab]);
 
   // Global keyboard shortcuts (panel visibility & tab switching)
   useEffect(() => {
@@ -1361,9 +1422,16 @@ export function App() {
             left: tabDragGhost.x + 12,
             top: tabDragGhost.y + 12,
           }}
-          className="fixed z-50 pointer-events-none px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-medium shadow-xl max-w-44 truncate"
+          className={`fixed z-50 pointer-events-none px-2.5 py-1 rounded-lg text-white text-xs font-medium shadow-xl max-w-56 flex items-center gap-1.5 ${
+            tabDragGhost.willDetach ? "bg-sky-600" : "bg-indigo-600"
+          }`}
         >
-          {tabDragGhost.label}
+          {tabDragGhost.willDetach && <ExternalLink className="w-3.5 h-3.5 shrink-0" />}
+          <span className="truncate">
+            {tabDragGhost.willDetach
+              ? `${tabDragGhost.label} — ${t("tabs.detach_hint")}`
+              : tabDragGhost.label}
+          </span>
         </div>
       )}
 
@@ -1375,9 +1443,9 @@ export function App() {
           <div
             ref={tabContextMenuRef}
             style={{
-              left: Math.max(8, Math.min(tabContextMenu.x, window.innerWidth - 208)),
-              top: Math.max(8, Math.min(tabContextMenu.y, window.innerHeight - 170)),
-              width: 200,
+              left: Math.max(8, Math.min(tabContextMenu.x, window.innerWidth - 228)),
+              top: Math.max(8, Math.min(tabContextMenu.y, window.innerHeight - 205)),
+              width: 220,
             }}
             className="fixed z-50 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl select-none"
             onContextMenu={(e) => e.preventDefault()}
@@ -1404,6 +1472,17 @@ export function App() {
             >
               <Copy className="w-3.5 h-3.5 text-zinc-500" />
               {t("tabs.ctx_duplicate")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTabContextMenu(null);
+                void handleDetachTab(ctxTab.tabId);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-zinc-500" />
+              {t("tabs.ctx_detach")}
             </button>
             <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
             <button

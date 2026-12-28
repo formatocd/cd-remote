@@ -28,6 +28,7 @@ import {
 } from "../types";
 import { joinPath, parentLocalPath, parentRemotePath } from "../utils/paths";
 import { useNavHistory } from "../utils/navHistory";
+import { registerTabSnapshotProvider } from "../utils/tabTransferRegistry";
 
 interface SessionWorkspaceProps {
   tab: OpenTab;
@@ -60,27 +61,33 @@ export function SessionWorkspace({
       closeTab: s.closeTab,
     }))
   );
-  const { session, tabId, transientAuth } = tab;
+  const { session, tabId, transientAuth, attachState } = tab;
 
   // Connection state
-  const [connState, setConnState] = useState<ConnectionState>("idle");
-  const hasConnectedRef = useRef<boolean>(false);
+  const [connState, setConnState] = useState<ConnectionState>(
+    attachState?.alreadyConnected ? "connected" : "idle"
+  );
+  const hasConnectedRef = useRef<boolean>(Boolean(attachState?.alreadyConnected));
   const [connError, setConnError] = useState<string | null>(null);
   const [hostKeyPrompt, setHostKeyPrompt] = useState<HostKeyPromptInfo | null>(null);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [runtimeAuth, setRuntimeAuth] = useState<{ username: string; password?: string } | null>(
-    transientAuth ?? null
+    attachState?.runtimeAuth ?? transientAuth ?? null
   );
 
   // Local explorer state
-  const [localPath, setLocalPath] = useState(session.local_initial_path || "");
+  const [localPath, setLocalPath] = useState(
+    attachState?.localPath || session.local_initial_path || ""
+  );
   const [localEntries, setLocalEntries] = useState<FileEntry[]>([]);
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const localHistory = useNavHistory();
 
   // Remote explorer state
-  const [remotePath, setRemotePath] = useState(session.remote_initial_path || "/");
+  const [remotePath, setRemotePath] = useState(
+    attachState?.remotePath || session.remote_initial_path || "/"
+  );
   const [remoteEntries, setRemoteEntries] = useState<FileEntry[]>([]);
   const [remoteLoading, setRemoteLoading] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -193,18 +200,42 @@ export function SessionWorkspace({
     setRemoteEntries([]);
   };
 
+  const connStateRef = useRef<ConnectionState>(connState);
+  connStateRef.current = connState;
+  const localPathRef = useRef<string>(localPath);
+  localPathRef.current = localPath;
+  const remotePathRef = useRef<string>(remotePath);
+  remotePathRef.current = remotePath;
+  const runtimeAuthRef = useRef<{ username: string; password?: string } | null>(runtimeAuth);
+  runtimeAuthRef.current = runtimeAuth;
+
+  useEffect(() => {
+    return registerTabSnapshotProvider(tabId, () => ({
+      alreadyConnected: connStateRef.current === "connected",
+      localPath: localPathRef.current,
+      remotePath: remotePathRef.current,
+      runtimeAuth: runtimeAuthRef.current,
+    }));
+  }, [tabId]);
+
   useEffect(() => {
     let active = true;
     const connectTimer = window.setTimeout(() => {
       if (!active) return;
       (async () => {
         const startLocal =
-          session.local_initial_path || (await api.getDefaultLocalDir().catch(() => "/"));
+          attachState?.localPath ||
+          session.local_initial_path ||
+          (await api.getDefaultLocalDir().catch(() => "/"));
         if (active && startLocal) {
           loadLocalDir(startLocal);
         }
       })();
-      connect();
+      if (attachState?.alreadyConnected) {
+        loadRemoteDir(attachState.remotePath || session.remote_initial_path || "/");
+      } else {
+        connect();
+      }
     }, 0);
     return () => {
       active = false;
