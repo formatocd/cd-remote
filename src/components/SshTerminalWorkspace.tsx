@@ -198,19 +198,46 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     });
   }, [isLocalShell, tabId, connState, runtimeAuth, setSshRuntimeState]);
 
+  const sendPastedText = useCallback(
+    (textToPaste: string) => {
+      const term = termRef.current;
+      if (!isLocalShell) {
+        if (term) {
+          term.paste(textToPaste);
+          term.focus();
+        } else {
+          api
+            .sshWrite(tabId, textToPaste.replace(/\r\n|\n/g, "\r"))
+            .catch(() => {});
+        }
+        return;
+      }
+
+      // On Windows ConPTY (e.g. MSYS2/Git Bash), sending `\r` inside multiline pastes
+      // causes ConPTY to emit VK_RETURN events per line and produce extra empty prompts.
+      // Send LF (`\n`) directly (wrapped in bracketed paste sequences if active).
+      const normalized = textToPaste.replace(/\r\n|\r/g, "\n");
+      const payload = term?.modes.bracketedPasteMode
+        ? `\x1b[200~${normalized}\x1b[201~`
+        : normalized;
+      api.sshWrite(tabId, payload).catch(() => {});
+      term?.focus();
+    },
+    [isLocalShell, tabId]
+  );
+
   const handlePasteText = useCallback(
     (text: string) => {
       if (!text || connStateRef.current !== "connected") return;
-      const lines = text.split(/\r\n|\r|\n/);
+      const trimmedTrailing = text.replace(/(\r\n|\r|\n)$/, "");
+      const lines = trimmedTrailing.split(/\r\n|\r|\n/);
       if (lines.length > 1) {
         setPendingPaste({ text, lineCount: lines.length });
-      } else if (termRef.current) {
-        termRef.current.paste(text);
       } else {
-        api.sshWrite(tabId, text).catch(() => {});
+        sendPastedText(text);
       }
     },
-    [tabId]
+    [sendPastedText]
   );
 
   useEffect(() => {
@@ -255,6 +282,21 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     },
     [searchQuery, searchCaseSensitive, searchRegex]
   );
+
+  // Close multiline paste confirmation modal on Escape
+  useEffect(() => {
+    if (!pendingPaste) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setPendingPaste(null);
+        termRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
+  }, [pendingPaste]);
 
   useEffect(() => {
     openSearchRef.current = openSearchBar;
@@ -477,6 +519,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           return false;
         }
         if (ev.key.toLowerCase() === "v") {
+          ev.preventDefault();
           navigator.clipboard
             .readText()
             .then((text) => {
@@ -1049,14 +1092,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
                 onClick={() => {
                   const textToPaste = pendingPaste.text;
                   setPendingPaste(null);
-                  if (termRef.current) {
-                    termRef.current.paste(textToPaste);
-                    termRef.current.focus();
-                  } else {
-                    api
-                      .sshWrite(tabId, textToPaste.replace(/\r\n|\n/g, "\r"))
-                      .catch(() => {});
-                  }
+                  sendPastedText(textToPaste);
                 }}
                 className="px-4 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
               >
