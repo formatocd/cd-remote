@@ -286,6 +286,33 @@ fn resolve_shell_command(shell_id: &str) -> AppResult<(String, Vec<String>)> {
     }
 }
 
+#[cfg(windows)]
+fn ensure_msys2_default_aliases(bash_path: &Path) {
+    // Expected layout: <msys_root>\usr\bin\bash.exe
+    let Some(msys_root) = bash_path
+        .parent()
+        .and_then(|p| p.parent())
+        .and_then(|p| p.parent())
+    else {
+        return;
+    };
+    let profile_d = msys_root.join("etc").join("profile.d");
+    if !profile_d.is_dir() {
+        return;
+    }
+    let alias_file = profile_d.join("cd-remote-aliases.sh");
+    if alias_file.exists() {
+        return;
+    }
+    let script = "# Default Linux-style aliases provided by CD Remote\n\
+alias ls='ls --color=auto'\n\
+alias ll='ls -alF --color=auto'\n\
+alias la='ls -A --color=auto'\n\
+alias l='ls -CF --color=auto'\n\
+alias grep='grep --color=auto'\n";
+    let _ = std::fs::write(&alias_file, script.as_bytes());
+}
+
 pub fn spawn_local_shell(
     app: AppHandle,
     tab_id: String,
@@ -323,6 +350,7 @@ pub fn spawn_local_shell(
                 .map(|p| p.to_string_lossy().eq_ignore_ascii_case(&program))
                 .unwrap_or(false);
         if is_msys2 {
+            ensure_msys2_default_aliases(Path::new(&program));
             cmd.env("MSYSTEM", "MSYS");
             cmd.env("MSYS2_PATH_TYPE", "inherit");
             cmd.env("CHERE_INVOKING", "1");
