@@ -110,7 +110,38 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 let app = window.app_handle().clone();
                 let state = app.state::<AppState>();
-                tauri::async_runtime::block_on(state.shutdown_all(&app));
+                let label = window.label().to_string();
+                if label == "main" {
+                    for (other_label, other_win) in app.webview_windows() {
+                        if other_label != "main" {
+                            let _ = other_win.destroy();
+                        }
+                    }
+                    tauri::async_runtime::block_on(state.shutdown_all(&app));
+                } else {
+                    let is_reattaching = state
+                        .reattaching_windows
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&label);
+                    state
+                        .detached_tabs
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&label);
+                    let tab_id = state
+                        .detached_window_tabs
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&label);
+                    if !is_reattaching {
+                        if let Some(tid) = tab_id {
+                            tauri::async_runtime::block_on(
+                                state.disconnect_tab_resources(&app, &tid),
+                            );
+                        }
+                    }
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -202,6 +233,10 @@ pub fn run() {
             commands::ssh::ssh_disconnect,
             commands::ssh::ssh_start_log,
             commands::ssh::ssh_stop_log,
+            commands::windows::detach_tab_to_window,
+            commands::windows::take_detached_tab_payload,
+            commands::windows::reattach_tab_to_main,
+            commands::windows::close_detached_window,
         ])
         .run(tauri::generate_context!())
         .expect("Error while running CD Remote");

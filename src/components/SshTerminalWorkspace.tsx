@@ -25,6 +25,10 @@ import {
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { resolveTerminalTheme } from "../utils/terminalThemes";
+import {
+  consumeTabDetaching,
+  registerTabSnapshotProvider,
+} from "../utils/tabTransferRegistry";
 import { HostKeyModal } from "./HostKeyModal";
 import { AuthPromptModal } from "./AuthPromptModal";
 import {
@@ -113,17 +117,21 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       toggleSftpSidebarForTab: s.toggleSftpSidebarForTab,
     }))
   );
-  const { session, tabId, transientAuth } = tab;
+  const { session, tabId, transientAuth, attachState } = tab;
   const isLocalShell = session.protocol === "local_shell";
 
-  const [connState, setConnState] = useState<ConnectionState>("idle");
+  const [connState, setConnState] = useState<ConnectionState>(
+    attachState?.alreadyConnected ? "connected" : "idle"
+  );
   const [connError, setConnError] = useState<string | null>(null);
   const [hostKeyPrompt, setHostKeyPrompt] = useState<HostKeyPromptInfo | null>(null);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [runtimeAuth, setRuntimeAuth] = useState<{ username: string; password?: string } | null>(
-    transientAuth ?? null
+    attachState?.runtimeAuth ?? transientAuth ?? null
   );
-  const [logFilePath, setLogFilePath] = useState<string | null>(null);
+  const [logFilePath, setLogFilePath] = useState<string | null>(
+    attachState?.logFilePath ?? null
+  );
   const [pendingPaste, setPendingPaste] = useState<{ text: string; lineCount: number } | null>(
     null
   );
@@ -148,7 +156,38 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
   const remoteCwdRef = useRef<string | null>(null);
   const hasOsc7Ref = useRef<boolean>(false);
   const hasTitleCwdRef = useRef<boolean>(false);
-  const hasConnectedRef = useRef<boolean>(false);
+  const hasConnectedRef = useRef<boolean>(Boolean(attachState?.alreadyConnected));
+  const runtimeAuthRef = useRef<{ username: string; password?: string } | null>(runtimeAuth);
+  runtimeAuthRef.current = runtimeAuth;
+  const logFilePathRef = useRef<string | null>(logFilePath);
+  logFilePathRef.current = logFilePath;
+
+  useEffect(() => {
+    return registerTabSnapshotProvider(tabId, () => {
+      let terminalSnapshot: string | undefined;
+      const term = termRef.current;
+      if (term) {
+        const buf = term.buffer.active;
+        const lines: string[] = [];
+        for (let i = 0; i < buf.length; i++) {
+          const line = buf.getLine(i);
+          if (line) lines.push(line.translateToString(true));
+        }
+        while (lines.length > 0 && lines[lines.length - 1] === "") {
+          lines.pop();
+        }
+        if (lines.length > 0) {
+          terminalSnapshot = lines.join("\r\n");
+        }
+      }
+      return {
+        alreadyConnected: connStateRef.current === "connected",
+        runtimeAuth: runtimeAuthRef.current,
+        terminalSnapshot,
+        logFilePath: logFilePathRef.current,
+      };
+    });
+  }, [tabId]);
 
   // Sync SSH connection state and runtime auth to global store for the SFTP sidebar
   useEffect(() => {
@@ -256,7 +295,9 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
 
   useEffect(() => {
     return () => {
-      api.sshStopLog(tabId).catch(() => {});
+      if (!consumeTabDetaching(tabId)) {
+        api.sshStopLog(tabId).catch(() => {});
+      }
     };
   }, [tabId]);
 
@@ -550,6 +591,19 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     searchRef.current = search;
 
     const connectTimer = window.setTimeout(() => {
+      if (attachState?.alreadyConnected) {
+        if (attachState.terminalSnapshot) {
+          term.write(attachState.terminalSnapshot);
+        }
+        try {
+          fit.fit();
+          api.sshResize(tabId, term.cols, term.rows).catch(() => {});
+        } catch {
+          // ignore initial fit error
+        }
+        term.focus();
+        return;
+      }
       if (isLocalShell) {
         term.writeln(
           `\x1b[90mStarting local terminal (${session.host || "auto"})...\x1b[0m`

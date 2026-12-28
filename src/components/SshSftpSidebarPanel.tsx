@@ -37,6 +37,7 @@ import {
   resolveTypeAhead,
   type TypeAheadState,
 } from "../utils/typeAhead";
+import { registerTabSnapshotProvider } from "../utils/tabTransferRegistry";
 import { FileIcon } from "./FileIcon";
 import { FileContextMenu, type ContextMenuState } from "./FileContextMenu";
 import {
@@ -90,7 +91,7 @@ function resolveRemoteCwd(
 
 export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps) {
   const { t } = useTranslation();
-  const { session, tabId, transientAuth } = tab;
+  const { session, tabId, transientAuth, attachState } = tab;
   const sftpTabId = `${tabId}:sftp`;
 
   const { credentials, transfers, sshRuntime, openSessionTab, closeSftpSidebarForTab } = useAppStore(
@@ -103,16 +104,18 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     }))
   );
 
-  const [connState, setConnState] = useState<ConnectionState>("idle");
+  const [connState, setConnState] = useState<ConnectionState>(
+    attachState?.sftpAlreadyConnected ? "connected" : "idle"
+  );
   const [connError, setConnError] = useState<string | null>(null);
   const [hostKeyPrompt, setHostKeyPrompt] = useState<HostKeyPromptInfo | null>(null);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [runtimeAuth, setRuntimeAuth] = useState<{ username: string; password?: string } | null>(
-    sshRuntime?.runtimeAuth ?? transientAuth ?? null
+    attachState?.runtimeAuth ?? sshRuntime?.runtimeAuth ?? transientAuth ?? null
   );
 
-  const [remotePath, setRemotePath] = useState<string>("/");
-  const [pathInput, setPathInput] = useState<string>("/");
+  const [remotePath, setRemotePath] = useState<string>(attachState?.sftpRemotePath || "/");
+  const [pathInput, setPathInput] = useState<string>(attachState?.sftpRemotePath || "/");
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -137,7 +140,9 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const typeAheadRef = useRef<TypeAheadState>(EMPTY_TYPE_AHEAD);
   const lastDownloadDirRef = useRef<string | null>(session.local_initial_path || null);
   const homeDirRef = useRef<string | null>(null);
-  const hasConnectedRef = useRef<boolean>(false);
+  const hasConnectedRef = useRef<boolean>(Boolean(attachState?.sftpAlreadyConnected));
+  const connStateRef = useRef<ConnectionState>(connState);
+  connStateRef.current = connState;
   const mountedRef = useRef<boolean>(true);
   const loadSeqRef = useRef<number>(0);
   const remotePathRef = useRef<string>(remotePath);
@@ -252,10 +257,22 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     [sftpTabId, session, runtimeAuth, sshRuntime?.runtimeAuth, sshRuntime?.remoteCwd, transientAuth, loadRemoteDir]
   );
 
-  // Connect once on mount
+  useEffect(() => {
+    return registerTabSnapshotProvider(sftpTabId, () => ({
+      alreadyConnected: connStateRef.current === "connected",
+      sftpAlreadyConnected: connStateRef.current === "connected",
+      sftpRemotePath: remotePathRef.current,
+    }));
+  }, [sftpTabId]);
+
+  // Connect once on mount (or reuse live connection if detached/reattached)
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      connect();
+      if (attachState?.sftpAlreadyConnected) {
+        loadRemoteDir(attachState.sftpRemotePath || "/");
+      } else {
+        connect();
+      }
     }, 0);
     return () => {
       window.clearTimeout(timer);

@@ -338,11 +338,29 @@ export interface TransientAuth {
   password?: string;
 }
 
+export interface TabAttachState {
+  alreadyConnected: boolean;
+  localPath?: string;
+  remotePath?: string;
+  runtimeAuth?: TransientAuth | null;
+  terminalSnapshot?: string;
+  logFilePath?: string | null;
+  sftpAlreadyConnected?: boolean;
+  sftpRemotePath?: string;
+}
+
 export interface OpenTab {
   tabId: string;
   session: Session;
   transientAuth?: TransientAuth;
   customTitle?: string;
+  attachState?: TabAttachState;
+}
+
+export interface DetachedTabPayload {
+  tab: OpenTab;
+  sftpSidebarOpen?: boolean;
+  remoteCwd?: string | null;
 }
 
 export interface FileEntry {

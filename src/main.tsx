@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import "./i18n";
 import "./index.css";
 import App from "./App";
+import { DetachedTabApp } from "./components/DetachedTabApp";
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -46,10 +47,18 @@ if (!rootEl) {
   throw new Error("Root element #root not found");
 }
 
+const detachedWindowLabel = new URLSearchParams(window.location.search).get(
+  "detached"
+);
+
 ReactDOM.createRoot(rootEl).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <App />
+      {detachedWindowLabel ? (
+        <DetachedTabApp windowLabel={detachedWindowLabel} />
+      ) : (
+        <App />
+      )}
     </ErrorBoundary>
   </React.StrictMode>
 );

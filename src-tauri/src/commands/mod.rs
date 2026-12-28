@@ -11,3 +11,4 @@ pub mod ssh;
 pub mod transfer;
 pub mod updates;
 pub mod vault;
+pub mod windows;
