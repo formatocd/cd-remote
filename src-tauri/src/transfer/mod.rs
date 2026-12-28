@@ -115,8 +115,18 @@ impl TransferManager {
             match req.direction {
                 TransferDirection::Upload => {
                     let local_path = PathBuf::from(&entry.local_path);
+                    let sym_meta = std::fs::symlink_metadata(&local_path).ok();
+                    let is_symlink = sym_meta
+                        .as_ref()
+                        .map(|m| m.file_type().is_symlink())
+                        .unwrap_or(false);
                     let is_dir = entry.is_dir || local_path.is_dir();
-                    if is_dir {
+                    if is_dir && is_symlink && req.delete_source {
+                        return Err(AppError::Validation(
+                            "Refusing to move a symbolic link to a directory".into(),
+                        ));
+                    }
+                    if is_dir && !is_symlink {
                         let start_idx = expanded.len();
                         let mut dirs_bottom_up: Vec<String> = Vec::new();
                         expand_local_dir(
@@ -1035,6 +1045,7 @@ async fn find_unique_remote_path(client_arc: &SharedClient, original: &str) -> S
 const MAX_DIR_DEPTH: usize = 64;
 const MAX_EXPANDED_ITEMS: usize = 50_000;
 
+#[allow(clippy::too_many_arguments)]
 fn expand_local_dir<'a>(
     client: &'a SharedClient,
     tab_id: &'a str,
@@ -1115,6 +1126,7 @@ fn validate_remote_entry_name(name: &str) -> AppResult<&str> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn expand_remote_dir<'a>(
     client: &'a SharedClient,
     tab_id: &'a str,

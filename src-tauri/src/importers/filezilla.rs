@@ -128,7 +128,10 @@ pub fn parse_filezilla_xml(content: &str) -> AppResult<ExternalImportPreview> {
                 }
             }
             Ok(Event::Text(ref e)) => {
-                let val = e.unescape().unwrap_or_default().trim().to_string();
+                let raw = String::from_utf8_lossy(e.as_ref());
+                let val = quick_xml::escape::unescape(&raw)
+                    .map(|c| c.trim().to_string())
+                    .unwrap_or_else(|_| raw.trim().to_string());
                 if val.is_empty() {
                     continue;
                 }

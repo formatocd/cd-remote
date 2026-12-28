@@ -232,8 +232,9 @@ pub fn parse_rdm_xml(content: &str) -> AppResult<ExternalImportPreview> {
                 }
             }
             Ok(Event::Text(e)) => {
-                let text = e
-                    .unescape()
+                let raw = std::str::from_utf8(e.as_ref())
+                    .map_err(|err| AppError::Validation(format!("Invalid UTF-8 XML text: {err}")))?;
+                let text = quick_xml::escape::unescape(raw)
                     .map_err(|err| AppError::Validation(format!("Invalid XML text: {err}")))?
                     .trim()
                     .to_string();

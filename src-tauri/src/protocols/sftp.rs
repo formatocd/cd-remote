@@ -21,6 +21,7 @@ use crate::protocols::{
     MAX_RECURSIVE_DELETE_DEPTH,
 };
 
+#[allow(clippy::large_enum_variant)]
 pub enum SftpConnectOutcome {
     Connected {
         client: SftpClient,

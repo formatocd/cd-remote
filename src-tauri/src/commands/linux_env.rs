@@ -408,11 +408,10 @@ mod win_installer {
                 hasher.update(&bytes);
 
                 let pct = total_bytes.map(|t| {
-                    if t == 0 {
-                        0
-                    } else {
-                        ((downloaded.saturating_mul(75)) / t).min(75) as u8
-                    }
+                    downloaded
+                        .saturating_mul(75)
+                        .checked_div(t)
+                        .map_or(0, |v| v.min(75) as u8)
                 });
                 if pct != last_percent || total_bytes.is_none() {
                     last_percent = pct;

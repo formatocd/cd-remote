@@ -249,9 +249,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           sessions: [],
           credentials: [],
           pendingDuplicateSession: null,
-          tabs: state.tabs.map((tab) =>
-            tab.transientAuth ? { ...tab, transientAuth: undefined } : tab
-          ),
+          tabs: state.tabs.map((tab) => ({
+            ...tab,
+            transientAuth: undefined,
+            attachState: tab.attachState
+              ? { ...tab.attachState, runtimeAuth: null }
+              : undefined,
+          })),
           sshRuntimeState: scrubbedRuntime,
         };
       });

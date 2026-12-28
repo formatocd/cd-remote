@@ -1,5 +1,5 @@
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 use zeroize::Zeroizing;
 
 use crate::crypto::{self, MasterKey};
@@ -255,7 +255,7 @@ pub fn unlock_vault(state: State<'_, AppState>, password: String) -> AppResult<S
 }
 
 #[tauri::command]
-pub fn lock_vault(state: State<'_, AppState>) -> AppResult<SecurityStatus> {
+pub fn lock_vault(app: AppHandle, state: State<'_, AppState>) -> AppResult<SecurityStatus> {
     let (mode, has_recovery_key) = {
         let conn = state.db_lock()?;
         let mode = db::get_security_mode(&conn)?;
@@ -264,15 +264,22 @@ pub fn lock_vault(state: State<'_, AppState>) -> AppResult<SecurityStatus> {
     };
     if mode == Some(SecurityMode::MasterPassword) {
         state.set_master_key(None)?;
+        state
+            .detached_tabs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
-    Ok(SecurityStatus {
+    let status = SecurityStatus {
         initialized: mode.is_some(),
         mode,
         unlocked: state.is_unlocked(),
         vault_missing: false,
         has_recovery_key: mode == Some(SecurityMode::MasterPassword) && has_recovery_key,
         generated_recovery_key: None,
-    })
+    };
+    let _ = app.emit("security-status-updated", &status);
+    Ok(status)
 }
 
 #[tauri::command]

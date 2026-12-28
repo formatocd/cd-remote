@@ -65,16 +65,25 @@ pub async fn detach_tab_to_window(
     Ok(label)
 }
 
+fn validate_detached_label(window_label: &str) -> AppResult<()> {
+    if !window_label.starts_with("detached-") || window_label.len() > 64 {
+        return Err(AppError::Validation("Invalid detached window label".into()));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn take_detached_tab_payload(
     state: State<'_, AppState>,
     window_label: String,
 ) -> AppResult<Option<serde_json::Value>> {
-    let map = state
+    let _ = state.get_master_key()?;
+    validate_detached_label(&window_label)?;
+    let mut map = state
         .detached_tabs
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    Ok(map.get(&window_label).cloned())
+    Ok(map.remove(&window_label))
 }
 
 #[tauri::command]
@@ -84,6 +93,8 @@ pub async fn reattach_tab_to_main(
     window_label: String,
     payload: serde_json::Value,
 ) -> AppResult<()> {
+    let _ = state.get_master_key()?;
+    validate_detached_label(&window_label)?;
     {
         let mut reattaching = state
             .reattaching_windows
@@ -124,9 +135,7 @@ pub async fn close_detached_window(
     app: AppHandle,
     window_label: String,
 ) -> AppResult<()> {
-    if window_label == "main" {
-        return Ok(());
-    }
+    validate_detached_label(&window_label)?;
     if let Some(win) = app.get_webview_window(&window_label) {
         let _ = win.close();
     }

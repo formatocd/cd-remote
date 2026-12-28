@@ -21,8 +21,10 @@ fn decode_wsl_output(bytes: &[u8]) -> String {
     if bytes.len() >= 2 && bytes.iter().skip(1).step_by(2).any(|&b| b == 0) {
         let start = if bytes.starts_with(&[0xFF, 0xFE]) { 2 } else { 0 };
         let u16s: Vec<u16> = bytes[start..]
-            .chunks_exact(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| u16::from_le_bytes(c))
             .collect();
         String::from_utf16_lossy(&u16s)
     } else {
@@ -297,11 +299,17 @@ fn ensure_msys2_default_aliases(bash_path: &Path) {
         return;
     };
     let profile_d = msys_root.join("etc").join("profile.d");
-    if !profile_d.is_dir() {
+    let (Ok(canon_root), Ok(canon_profile_d)) = (
+        std::fs::canonicalize(msys_root),
+        std::fs::canonicalize(&profile_d),
+    ) else {
+        return;
+    };
+    if !canon_profile_d.is_dir() || !canon_profile_d.starts_with(&canon_root) {
         return;
     }
-    let alias_file = profile_d.join("cd-remote-aliases.sh");
-    if alias_file.exists() {
+    let alias_file = canon_profile_d.join("cd-remote-aliases.sh");
+    if std::fs::symlink_metadata(&alias_file).is_ok() {
         return;
     }
     let script = "# Default Linux-style aliases provided by CD Remote\n\
@@ -310,9 +318,16 @@ alias ll='ls -alF --color=auto'\n\
 alias la='ls -A --color=auto'\n\
 alias l='ls -CF --color=auto'\n\
 alias grep='grep --color=auto'\n";
-    let _ = std::fs::write(&alias_file, script.as_bytes());
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&alias_file)
+    {
+        let _ = file.write_all(script.as_bytes());
+    }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_local_shell(
     app: AppHandle,
     tab_id: String,

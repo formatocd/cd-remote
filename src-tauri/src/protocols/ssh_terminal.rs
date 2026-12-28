@@ -183,6 +183,7 @@ impl client::Handler for SshTermHandler {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn connect_ssh_terminal(
     app: AppHandle,
     tab_id: String,

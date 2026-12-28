@@ -79,8 +79,8 @@ brew install --cask --no-quarantine cd-remote
 - **Modern Modular Workspace**
   - Inline **Quick Connect Bar** with protocol selector, recent-connections history (without storing passwords), and one-click save to the connections tree, paired with an interactive Homepage featuring instant search and recently opened sessions.
   - Resizable, collapsible left sidebar with a hierarchical session tree (nested folders, Drag & Drop organization, `Ctrl` / `Shift` + click multi-selection with bulk context menu actions, folder-aware creation, and customizable icon colors) that swaps cleanly into an integrated **SFTP file browser** when working in an SSH terminal.
-  - Multi-tab simultaneous sessions with split-screen view (side-by-side or top/bottom), configurable already-open session handling (ask, focus existing, or open duplicate), tab right-click context menu (temporary rename, duplicate, close, close others), `Ctrl+Shift+D` tab duplication shortcut, configurable hidden-tabs overflow dropdown, resizable panels (`react-resizable-panels`), and independent toggleable Local Explorer, Directory Tree, Console, and Transfer Queue panels.
-  - Virtualized file tables (`@tanstack/react-virtual`) capable of smoothly rendering 10,000+ entries, extension-based file icons, standard desktop multi-selection, right-click context menus, editable breadcrumb bars, per-panel hidden files & folders toggle (hidden by default, including Windows `HIDDEN` attribute support), and interactive `chmod` modal.
+  - Multi-tab simultaneous sessions with split-screen view (side-by-side or top/bottom), **detachable tabs into separate windows** (via right-click menu or dragging a tab out of the tab bar, with one-click dock back to the main window while keeping live SSH/SFTP/FTP sessions and SFTP sidebars connected), configurable already-open session handling (ask, focus existing, or open duplicate), tab right-click context menu (temporary rename, duplicate, detach, close, close others), `Ctrl+Shift+D` tab duplication shortcut, configurable hidden-tabs overflow dropdown, resizable panels (`react-resizable-panels`), and independent toggleable Local Explorer, Directory Tree, Console, and Transfer Queue panels.
+  - Virtualized file tables (`@tanstack/react-virtual`) capable of smoothly rendering 10,000+ entries, extension-based file icons, FileZilla-style keyboard navigation & multi-selection (`Home`/`End`, `Shift+Up/Down`, `Ctrl+Up/Down`, `Ctrl+Space`, `Ctrl+A`, type-ahead filename search, `Enter` to transfer, `F6` to move), right-click context menus, editable breadcrumb bars, per-panel hidden files & folders toggle (hidden by default, including Windows `HIDDEN` attribute support), and interactive single/multi-file `chmod` modal (`Alt+Enter`).
   - Tabbed Settings (**General**, **SSH Terminal**, **Vault Security**), Light/Dark/System themes, multi-language UI (**English**, **Spanish**, **Italian**, **French**, and **German**), and built-in **update checker** (automatic check on startup with a toggle in Settings, plus manual check and direct release download link in the **About** modal).
 - **Asynchronous Transfer Queue & Drag & Drop**
   - Recursive directory uploads and downloads with real-time progress, speed, and ETA.
@@ -89,7 +89,7 @@ brew install --cask --no-quarantine cd-remote
   - Bidirectional internal Drag & Drop (Local ↔ Remote) and native OS-to-App Drag & Drop uploads.
 - **Integrated SSH & Local Terminal Emulator**
   - Full ANSI/256-color PTY terminal (`@xterm/xterm`) with **independent terminal color schemes** (10 built-in presets including Dark, Light, Dracula, Monokai, Nord, Solarized, Gruvbox, Tokyo Night, Retro Green, plus custom background/text/cursor colors — decoupled from the app's Light/Dark theme).
-  - Customizable font family (including Nerd Fonts), font size, copy-on-select toggle, configurable mouse paste (right-click by default, middle-click, or disabled), multiline paste confirmation with CRLF normalization and Bracketed Paste Mode, in-terminal search (`Ctrl+Shift+F`), and manual plain-text session logging to file.
+  - Customizable font family (including Nerd Fonts), font size with per-terminal zoom (`Ctrl + Mouse Wheel` and `Ctrl + 0` to reset), copy-on-select toggle, configurable mouse paste (right-click by default, middle-click, or disabled), multiline paste confirmation with CRLF/ConPTY normalization and Bracketed Paste Mode, in-terminal search (`Ctrl+Shift+F`), and manual plain-text session logging to file.
   - Seamless SSH ↔ SFTP workflow: one-click **"Open SSH Terminal"** from any active SFTP tab, one-click **"Open SFTP"** (full dual-pane tab) from any connected SSH terminal, and an on-demand **swappable SFTP sidebar panel** with automatic **"Follow terminal folder"** synchronization (OSC 7, window title, and prompt fallback), manual sync button, OS drag-and-drop uploads, folder-picker downloads, and file operations.
 
 ---
@@ -107,11 +107,19 @@ brew install --cask --no-quarantine cd-remote
 | `Ctrl + Shift + D` | Duplicate active tab (optional confirmation) |
 | `Ctrl + F` | Quick filter in file explorer |
 | `Ctrl + Shift + F` | Search in SSH / local terminal |
+| `Home` / `End` | Jump to first / last item in file explorer or transfer queue |
+| `Shift + Up / Down` | Range multi-selection in file explorer or transfer queue |
+| `Ctrl + Space` | Toggle item selection in file explorer or transfer queue |
+| `Ctrl + A` | Select all items in file explorer or transfer queue |
+| `Enter` | Open selected folder, or transfer selected file(s) |
+| `F6` | Move selected file(s) or folder(s) across panes |
+| `Alt + Enter` | Properties / POSIX permissions (`chmod`, supports multi-selection) |
 | `F2` | Rename selected file or folder |
-| `Delete` | Delete selected file(s) or folder(s) |
+| `Delete` | Delete selected file(s), folder(s), or transfer queue item(s) |
 | `F5` | Refresh active directory |
 | `Backspace` | Navigate to parent directory |
 | `Ctrl + Shift + C / V` | Copy / Paste in SSH / local terminal |
+| `Ctrl + Mouse Wheel` / `Ctrl + 0` | Zoom terminal font size in/out / reset to default |
 
 ---
 

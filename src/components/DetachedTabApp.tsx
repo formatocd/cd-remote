@@ -20,9 +20,24 @@ import type {
   AppConfig,
   ConflictPromptEvent,
   DetachedTabPayload,
+  SecurityStatus,
   SessionLogEvent,
   TransferItem,
 } from "../types";
+
+// Ensures one-shot backend payload claim is idempotent under React StrictMode double-mount
+const claimedPayloads = new Map<string, Promise<DetachedTabPayload | null>>();
+
+function claimDetachedPayloadOnce(
+  windowLabel: string
+): Promise<DetachedTabPayload | null> {
+  let pending = claimedPayloads.get(windowLabel);
+  if (!pending) {
+    pending = api.takeDetachedTabPayload(windowLabel).catch(() => null);
+    claimedPayloads.set(windowLabel, pending);
+  }
+  return pending;
+}
 
 interface DetachedTabAppProps {
   windowLabel: string;
@@ -38,6 +53,7 @@ export function DetachedTabApp({ windowLabel }: DetachedTabAppProps) {
     sftpSidebarTabs,
     sshRuntimeState,
     initialize,
+    setSecurity,
     attachExistingTab,
     setConfigFromEvent,
     appendSessionLog,
@@ -54,6 +70,7 @@ export function DetachedTabApp({ windowLabel }: DetachedTabAppProps) {
       sftpSidebarTabs: s.sftpSidebarTabs,
       sshRuntimeState: s.sshRuntimeState,
       initialize: s.initialize,
+      setSecurity: s.setSecurity,
       attachExistingTab: s.attachExistingTab,
       setConfigFromEvent: s.setConfigFromEvent,
       appendSessionLog: s.appendSessionLog,
@@ -74,7 +91,7 @@ export function DetachedTabApp({ windowLabel }: DetachedTabAppProps) {
     (async () => {
       await initialize();
       const [payload, transfers] = await Promise.all([
-        api.takeDetachedTabPayload(windowLabel).catch(() => null),
+        claimDetachedPayloadOnce(windowLabel),
         api.listTransfers().catch(() => [] as TransferItem[]),
       ]);
       if (!active) return;
@@ -137,13 +154,14 @@ export function DetachedTabApp({ windowLabel }: DetachedTabAppProps) {
         }
       }),
       listen<AppConfig>("app-config-updated", (e) => setConfigFromEvent(e.payload)),
+      listen<SecurityStatus>("security-status-updated", (e) => setSecurity(e.payload)),
     ];
     return () => {
       for (const p of unlisteners) {
         p.then((fn) => fn()).catch(() => {});
       }
     };
-  }, [appendSessionLog, setTransfers, pushConflict, setConfigFromEvent]);
+  }, [appendSessionLog, setTransfers, pushConflict, setConfigFromEvent, setSecurity]);
 
   const handleReattach = useCallback(async () => {
     if (!tab) return;

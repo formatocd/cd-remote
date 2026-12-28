@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-28
+
+### Added
+- **FileZilla-Style Keyboard Shortcuts & File Explorer Navigation:**
+  - Added full keyboard navigation and multi-selection across Local/Remote file explorers and the SSH SFTP sidebar: `Home`/`End` (and `Shift+Home`/`Shift+End`), `Shift+Up`/`Shift+Down`, `Ctrl+Up`/`Ctrl+Down` (focus movement without changing selection), `Ctrl+Space` (toggle item selection), `Ctrl+A`, and **type-ahead filename search** (typing jumps to matching prefixes; repeating the same letter cycles through matches).
+  - **`Enter`** now transfers selected files (or opens a single selected folder), while **`F5`** remains Refresh.
+  - **Cross-Pane Move (`F6`):** Transfers selected files or folders and safely deletes source files and empty source directories only after successful completion (with context menu entries and a `Move` badge in the queue).
+  - **Multi-File Properties & Permissions (`Alt+Enter`):** Opens the Properties / POSIX `chmod` modal for single or multiple selected entries, focusing the octal input and confirming with `Enter`.
+  - **Modal Keyboard Ergonomics:** `Enter` confirms deletion in `ConfirmDeleteModal`, `Escape` cancels/closes all file modals, and closing any modal automatically restores keyboard focus to the active file pane.
+- **Detachable Tabs (Multi-Window):**
+  - Detach any open SSH, local terminal, or SFTP/FTP tab into its own window via the tab right-click menu (**Detach to new window**) or by dragging the tab downward out of the tab bar — keeping live PTY sessions (with xterm buffer snapshot), SFTP/FTP connections, paths, and companion SFTP sidebars alive without reconnecting.
+  - Added a **Dock to main window** button in detached windows to seamlessly re-attach tabs back to the main window.
+- **Transfer Queue Enhancements:**
+  - Added keyboard focus, navigation, multi-selection (`Up`/`Down`, `Shift+Up/Down`, `Home`/`End`, `Ctrl+A`, `Ctrl+Space`), **`Delete`** to remove selected transfers (`remove_transfers`), right-click context menu (pause, resume, retry, cancel, remove, clear finished), and newest-first display ordering.
+- **Per-Terminal Font Zoom:**
+  - Adjust font size per terminal tab (`8–36 px`) using **`Ctrl + Mouse Wheel`** without altering global settings or triggering WebView zoom, reset with **`Ctrl + 0`**, and preserve zoom across tab detach/re-attach.
+- **MSYS2 Default Shell Aliases:**
+  - Automatically creates `/etc/profile.d/cd-remote-aliases.sh` on first MSYS2 launch (if not already present) providing `ll`, `la`, `l`, `ls --color=auto`, and `grep --color=auto`.
+
+### Changed
+- **App Logo & Taskbar Icon:** Replaced the outer rounded-square background in `app-icon.svg` and `AppLogo.tsx` with a full-bleed circular badge and scaled inner transfer arrows so the icon renders larger and crisper in the OS taskbar, and regenerated all platform icon assets.
+- **Dependencies:** Updated compatible frontend (`pnpm update`) and Rust (`cargo update`) packages, and upgraded `rusqlite` (`0.41`), `russh` (`0.65`), and `quick-xml` (`0.41`) to resolve all `cargo audit` security advisories.
+
+### Fixed
+- **Transfer Queue Conflict Skip & Partial File Cleanup:** Skipping a file during conflict resolution now records the transfer as **`Skipped`** instead of `100% Completed`, and cancelling an active upload or download now removes the partial destination file.
+- **Multiline Paste in Local MSYS2 / ConPTY Terminals:** Normalized multiline paste line endings to LF (`\n`) (preserving Bracketed Paste sequences when active) for local shells so Windows ConPTY no longer emits extra empty prompts per line; prevented duplicate paste on `Ctrl+Shift+V`; ignored trailing newline in line count; and added `Escape` dismissal to the multiline paste modal.
+
+### Security
+- **Multi-Window & Move Hardening:** Enforced unlocked-vault checks (`get_master_key()`) and strict `detached-*` label validation on all detached-window commands; made detached payload claims one-shot and scrubbed `detached_tabs` and `attachState.runtimeAuth` on vault lock/shutdown with cross-window lock synchronization; enforced `validate_deletable_path`, `is_ancestor_of_protected_vault`, and top-level symlink protection on Move (`F6`) uploads; and hardened MSYS2 alias creation with canonical path containment and `create_new(true)`.
+
 ## [1.7.0] - 2026-12-17
 
 ### Added

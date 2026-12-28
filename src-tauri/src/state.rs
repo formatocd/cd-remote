@@ -243,6 +243,10 @@ impl AppState {
 
         self.transfers.cancel_all(app);
         self.ssh_log_files.write().await.clear();
+        self.detached_tabs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
 
         let terminals: Vec<SshTerminalHandle> = self
             .ssh_terminals

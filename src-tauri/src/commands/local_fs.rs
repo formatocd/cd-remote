@@ -186,7 +186,7 @@ pub fn local_rename(state: State<'_, AppState>, from: String, to: String) -> App
     Ok(())
 }
 
-fn validate_deletable_path(path: &str) -> AppResult<&Path> {
+pub(crate) fn validate_deletable_path(path: &str) -> AppResult<&Path> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err(AppError::Validation("Path cannot be empty".into()));
