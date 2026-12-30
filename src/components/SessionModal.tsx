@@ -103,6 +103,11 @@ export function SessionModal({
   const [port, setPort] = useState<number>(
     session?.port ?? defaultPortForProtocol(defaultProtocol)
   );
+  const [sshKeepaliveInterval, setSshKeepaliveInterval] = useState<string>(
+    session?.ssh_keepalive_interval_secs != null
+      ? String(session.ssh_keepalive_interval_secs)
+      : ""
+  );
   const [localShells, setLocalShells] = useState<LocalShellOption[]>([]);
   const [localShellChoice, setLocalShellChoice] = useState<string>(
     defaultProtocol === "local_shell" ? session?.host || "auto" : "auto"
@@ -368,6 +373,11 @@ export function SessionModal({
 
     if (!resolvedHost) return;
 
+    const parsedKeepalive =
+      (protocol === "ssh" || protocol === "sftp") && sshKeepaliveInterval.trim() !== ""
+        ? Math.min(3600, Math.max(0, Number(sshKeepaliveInterval) || 0))
+        : null;
+
     if (mode === "quick") {
       const tempSession: Session = {
         id: `quick-${crypto.randomUUID()}`,
@@ -384,6 +394,7 @@ export function SessionModal({
         accept_invalid_certs: acceptInvalidCerts,
         sort_order: 0,
         icon_color: iconColor,
+        ssh_keepalive_interval_secs: parsedKeepalive,
       };
       openSessionTab(
         tempSession,
@@ -461,6 +472,7 @@ export function SessionModal({
         passive_mode: passiveMode,
         accept_invalid_certs: acceptInvalidCerts,
         icon_color: iconColor,
+        ssh_keepalive_interval_secs: parsedKeepalive,
       };
 
       const saved =
@@ -1140,6 +1152,26 @@ export function SessionModal({
                   </button>
                 </div>
               </div>
+            </div>
+          )}
+
+          {(protocol === "ssh" || protocol === "sftp") && (
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                {t("session.keepalive_interval")}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={3600}
+                value={sshKeepaliveInterval}
+                onChange={(e) => setSshKeepaliveInterval(e.target.value)}
+                placeholder={t("session.keepalive_global_default")}
+                className="w-full sm:w-52 px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {t("session.keepalive_hint")}
+              </p>
             </div>
           )}
 

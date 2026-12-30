@@ -69,6 +69,17 @@ pub async fn connect_session(
         }
         Protocol::Sftp => {
             let known_hosts = state.list_known_hosts_for(&request.host, request.port)?;
+            let keepalive_interval_secs = request
+                .keepalive_interval_secs
+                .unwrap_or_else(|| {
+                    state
+                        .db_lock()
+                        .ok()
+                        .and_then(|conn| db::load_app_config(&conn).ok())
+                        .map(|cfg| cfg.ssh_keepalive_interval_secs)
+                        .unwrap_or(30)
+                })
+                .min(3600);
 
             let outcome = SftpClient::connect(
                 &request.host,
@@ -76,6 +87,7 @@ pub async fn connect_session(
                 &auth,
                 known_hosts,
                 request.expected_host_key_fingerprint.clone(),
+                keepalive_interval_secs,
                 logger.clone(),
             )
             .await?;

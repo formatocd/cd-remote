@@ -54,7 +54,8 @@ pub fn init_db(db_path: &Path) -> AppResult<Connection> {
             accept_invalid_certs INTEGER NOT NULL DEFAULT 0,
             sort_order INTEGER NOT NULL DEFAULT 0,
             icon_color TEXT NULL,
-            last_opened_at TEXT NULL
+            last_opened_at TEXT NULL,
+            ssh_keepalive_interval_secs INTEGER NULL
         );
 
         CREATE TABLE IF NOT EXISTS known_hosts (
@@ -113,6 +114,12 @@ pub fn init_db(db_path: &Path) -> AppResult<Connection> {
     if !session_cols.iter().any(|c| c == "last_opened_at") {
         conn.execute(
             "ALTER TABLE sessions ADD COLUMN last_opened_at TEXT NULL",
+            [],
+        )?;
+    }
+    if !session_cols.iter().any(|c| c == "ssh_keepalive_interval_secs") {
+        conn.execute(
+            "ALTER TABLE sessions ADD COLUMN ssh_keepalive_interval_secs INTEGER NULL",
             [],
         )?;
     }
@@ -611,7 +618,7 @@ pub fn delete_folder(conn: &mut Connection, id: &str, delete_children: bool) -> 
 
 pub fn list_sessions(conn: &Connection) -> AppResult<Vec<Session>> {
     let mut stmt = conn.prepare(
-        "SELECT id, folder_id, credential_id, name, protocol, host, port, remote_initial_path, local_initial_path, passive_mode, accept_invalid_certs, sort_order, icon_color, last_opened_at
+        "SELECT id, folder_id, credential_id, name, protocol, host, port, remote_initial_path, local_initial_path, passive_mode, accept_invalid_certs, sort_order, icon_color, last_opened_at, ssh_keepalive_interval_secs
          FROM sessions ORDER BY sort_order ASC, name COLLATE NOCASE ASC",
     )?;
     let rows = stmt
@@ -633,6 +640,9 @@ pub fn list_sessions(conn: &Connection) -> AppResult<Vec<Session>> {
                 sort_order: row.get(11)?,
                 icon_color: row.get(12)?,
                 last_opened_at: row.get(13)?,
+                ssh_keepalive_interval_secs: row
+                    .get::<_, Option<i64>>(14)?
+                    .map(|v| v.max(0) as u64),
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -642,7 +652,7 @@ pub fn list_sessions(conn: &Connection) -> AppResult<Vec<Session>> {
 pub fn get_session(conn: &Connection, id: &str) -> AppResult<Option<Session>> {
     let row = conn
         .query_row(
-            "SELECT id, folder_id, credential_id, name, protocol, host, port, remote_initial_path, local_initial_path, passive_mode, accept_invalid_certs, sort_order, icon_color, last_opened_at
+            "SELECT id, folder_id, credential_id, name, protocol, host, port, remote_initial_path, local_initial_path, passive_mode, accept_invalid_certs, sort_order, icon_color, last_opened_at, ssh_keepalive_interval_secs
              FROM sessions WHERE id = ?1",
             params![id],
             |row| {
@@ -663,6 +673,9 @@ pub fn get_session(conn: &Connection, id: &str) -> AppResult<Option<Session>> {
                     sort_order: row.get(11)?,
                     icon_color: row.get(12)?,
                     last_opened_at: row.get(13)?,
+                    ssh_keepalive_interval_secs: row
+                        .get::<_, Option<i64>>(14)?
+                        .map(|v| v.max(0) as u64),
                 })
             },
         )
@@ -672,8 +685,8 @@ pub fn get_session(conn: &Connection, id: &str) -> AppResult<Option<Session>> {
 
 pub fn insert_session(conn: &Connection, session: &Session) -> AppResult<()> {
     conn.execute(
-        "INSERT INTO sessions (id, folder_id, credential_id, name, protocol, host, port, remote_initial_path, local_initial_path, passive_mode, accept_invalid_certs, sort_order, icon_color, last_opened_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+        "INSERT INTO sessions (id, folder_id, credential_id, name, protocol, host, port, remote_initial_path, local_initial_path, passive_mode, accept_invalid_certs, sort_order, icon_color, last_opened_at, ssh_keepalive_interval_secs)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             session.id,
             session.folder_id,
@@ -689,6 +702,7 @@ pub fn insert_session(conn: &Connection, session: &Session) -> AppResult<()> {
             session.sort_order,
             session.icon_color,
             session.last_opened_at,
+            session.ssh_keepalive_interval_secs.map(|v| v as i64),
         ],
     )?;
     Ok(())
@@ -699,7 +713,8 @@ pub fn update_session(conn: &Connection, session: &Session) -> AppResult<()> {
         "UPDATE sessions
          SET folder_id = ?2, credential_id = ?3, name = ?4, protocol = ?5, host = ?6, port = ?7,
              remote_initial_path = ?8, local_initial_path = ?9, passive_mode = ?10,
-             accept_invalid_certs = ?11, sort_order = ?12, icon_color = ?13
+             accept_invalid_certs = ?11, sort_order = ?12, icon_color = ?13,
+             ssh_keepalive_interval_secs = ?14
          WHERE id = ?1",
         params![
             session.id,
@@ -715,6 +730,7 @@ pub fn update_session(conn: &Connection, session: &Session) -> AppResult<()> {
             if session.accept_invalid_certs { 1 } else { 0 },
             session.sort_order,
             session.icon_color,
+            session.ssh_keepalive_interval_secs.map(|v| v as i64),
         ],
     )?;
     if updated == 0 {
@@ -847,7 +863,8 @@ mod tests {
                 accept_invalid_certs INTEGER NOT NULL DEFAULT 0,
                 sort_order INTEGER NOT NULL DEFAULT 0,
                 icon_color TEXT NULL,
-                last_opened_at TEXT NULL
+                last_opened_at TEXT NULL,
+                ssh_keepalive_interval_secs INTEGER NULL
             );
             ",
         )
@@ -875,6 +892,7 @@ mod tests {
             sort_order: 1,
             icon_color: Some("emerald".into()),
             last_opened_at: None,
+            ssh_keepalive_interval_secs: Some(45),
         };
         insert_session(&conn, &session).unwrap();
         touch_session_last_opened(&conn, "sess-1", "2026-12-06T12:00:00Z").unwrap();

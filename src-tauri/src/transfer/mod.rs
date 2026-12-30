@@ -312,8 +312,12 @@ impl TransferManager {
                 item.status,
                 TransferStatus::Failed | TransferStatus::Cancelled | TransferStatus::Skipped
             ) {
+                // Preserve partial progress on Failed transfers so they can resume from the
+                // validated destination byte offset; only reset offset for Cancelled/Skipped.
+                if item.status != TransferStatus::Failed {
+                    item.transferred_bytes = 0;
+                }
                 item.status = TransferStatus::Queued;
-                item.transferred_bytes = 0;
                 item.speed_bps = 0;
                 item.eta_seconds = None;
                 item.error = None;
@@ -637,6 +641,49 @@ impl TransferManager {
                     pause: pause_flag.clone(),
                 },
             );
+        }
+
+        // When resuming a paused/failed transfer, verify the actual partial file size on the
+        // destination so we never seek past EOF or leave zero-filled gaps after a network drop.
+        if item.transferred_bytes > 0 {
+            let actual_dest_size: Option<u64> = match item.direction {
+                TransferDirection::Upload => {
+                    let mut client = client_arc.lock().await;
+                    match client.exists_info(&item.remote_path).await {
+                        Ok(Some(info)) => Some(info.size),
+                        Ok(None) => None,
+                        Err(e) => {
+                            if item.delete_source {
+                                self.mark_move_item_failed(&item.id);
+                            }
+                            self.update_item(&item.id, |i| {
+                                i.status = TransferStatus::Failed;
+                                i.speed_bps = 0;
+                                i.eta_seconds = None;
+                                i.error = Some(e.to_string());
+                            });
+                            if let Ok(mut controls) = self.controls.lock() {
+                                controls.remove(&item.id);
+                            }
+                            return;
+                        }
+                    }
+                }
+                TransferDirection::Download => {
+                    std::fs::metadata(&item.local_path).ok().map(|m| m.len())
+                }
+            };
+            let safe_offset = compute_safe_resume_offset(
+                item.transferred_bytes,
+                actual_dest_size,
+                item.total_bytes,
+            );
+            if safe_offset != item.transferred_bytes {
+                item.transferred_bytes = safe_offset;
+                self.update_item(&item.id, |i| {
+                    i.transferred_bytes = safe_offset;
+                });
+            }
         }
 
         // Check destination conflict only on fresh transfers (offset == 0)
@@ -1220,5 +1267,44 @@ mod tests {
         assert_eq!(split_stem_ext("archive.tar.gz"), ("archive.tar", ".gz"));
         assert_eq!(split_stem_ext("README"), ("README", ""));
         assert_eq!(split_stem_ext(".bashrc"), (".bashrc", ""));
+    }
+
+    #[test]
+    fn compute_safe_resume_offset_prevents_gaps_and_handles_missing_dest() {
+        assert_eq!(compute_safe_resume_offset(0, Some(1024), 4096), 0);
+        assert_eq!(compute_safe_resume_offset(2048, None, 4096), 0);
+        assert_eq!(compute_safe_resume_offset(2048, Some(0), 4096), 0);
+        // Unflushed in-flight bytes: clamp to actual destination size
+        assert_eq!(compute_safe_resume_offset(3000, Some(2048), 4096), 2048);
+        // Exact match
+        assert_eq!(compute_safe_resume_offset(2048, Some(2048), 4096), 2048);
+        // Destination larger than recorded (e.g. old file): do not skip past recorded progress
+        assert_eq!(compute_safe_resume_offset(1024, Some(3000), 4096), 1024);
+        // Never exceed total_bytes
+        assert_eq!(compute_safe_resume_offset(5000, Some(5000), 4096), 4096);
+    }
+}
+
+/// Computes a safe byte offset for resuming a partial transfer without seeking past EOF
+/// or introducing zero-filled gaps if an abrupt network drop left unflushed bytes.
+fn compute_safe_resume_offset(
+    recorded_bytes: u64,
+    dest_actual_bytes: Option<u64>,
+    total_bytes: u64,
+) -> u64 {
+    if recorded_bytes == 0 {
+        return 0;
+    }
+    let Some(actual) = dest_actual_bytes else {
+        return 0;
+    };
+    if actual == 0 {
+        return 0;
+    }
+    let safe = recorded_bytes.min(actual);
+    if total_bytes > 0 {
+        safe.min(total_bytes)
+    } else {
+        safe
     }
 }

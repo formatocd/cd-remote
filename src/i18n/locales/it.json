@@ -209,7 +209,10 @@
     "linux_env_stage_verifying": "Verifica checksum SHA-256...",
     "linux_env_stage_extracting": "Estrazione dell'ambiente Linux MSYS2...",
     "linux_env_stage_initializing": "Inizializzazione dell'ambiente Linux MSYS2...",
-    "linux_env_stage_done": "Ambiente Linux MSYS2 installato."
+    "linux_env_stage_done": "Ambiente Linux MSYS2 installato.",
+    "keepalive_interval": "Intervallo keepalive SSH (secondi)",
+    "keepalive_global_default": "Usa impostazione globale",
+    "keepalive_hint": "Lascia vuoto per usare il valore globale nelle Impostazioni, oppure imposta 0 per disattivarlo."
   },
   "portability": {
     "title": "Importa / Esporta Configurazione",
@@ -314,7 +317,9 @@
     "terminal_mouse_paste_middle": "Tasto centrale",
     "terminal_mouse_paste_disabled": "Disattivato",
     "updates_section": "Aggiornamenti",
-    "check_updates_on_startup": "Controlla automaticamente gli aggiornamenti all'avvio"
+    "check_updates_on_startup": "Controlla automaticamente gli aggiornamenti all'avvio",
+    "ssh_keepalive_interval": "Intervallo keepalive SSH (secondi)",
+    "ssh_keepalive_hint": "Invia pacchetti periodici per rilevare cadute silenziose di VPN/rete ed evitare disconnessioni per inattività (0 = disattivato, predefinito: 30s)."
   },
   "workspace": {
     "welcome_title": "Pronto per connettersi",
@@ -393,6 +398,7 @@
     "sftp_sync_terminal": "Sincronizza con la directory corrente del terminale",
     "sftp_download_pick_dir": "Seleziona la cartella di destinazione per il download",
     "ssh_disconnected_hint": "Premi [R] per riconnetterti o [Invio] per chiudere la scheda...",
+    "ssh_lost_banner_title": "Connessione SSH persa",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Registrazione",
     "ssh_log_start_tooltip": "Salva l'output del terminale in un file di log",
@@ -495,6 +501,7 @@
     "pause": "Pausa",
     "resume": "Riprendi",
     "retry": "Riprova",
+    "resume_from_offset": "Riprendi dall'offset parziale",
     "cancel": "Annulla",
     "remove": "Rimuovi dalla coda",
     "move_badge": "Sposta"

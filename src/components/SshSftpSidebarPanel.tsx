@@ -141,6 +141,8 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
   const lastDownloadDirRef = useRef<string | null>(session.local_initial_path || null);
   const homeDirRef = useRef<string | null>(null);
   const hasConnectedRef = useRef<boolean>(Boolean(attachState?.sftpAlreadyConnected));
+  const wasDisconnectedBySshRef = useRef<boolean>(false);
+  const prevSshConnectedRef = useRef<boolean>(Boolean(sshRuntime?.connected));
   const connStateRef = useRef<ConnectionState>(connState);
   connStateRef.current = connState;
   const mountedRef = useRef<boolean>(true);
@@ -223,6 +225,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
           passive_mode: session.passive_mode,
           accept_invalid_certs: session.accept_invalid_certs,
           expected_host_key_fingerprint: opts?.expectedHostKeyFingerprint ?? null,
+          keepalive_interval_secs: session.ssh_keepalive_interval_secs ?? null,
         });
 
         if (res.status === "host_key_prompt" && res.host_key_info) {
@@ -242,6 +245,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
         }
 
         hasConnectedRef.current = true;
+        wasDisconnectedBySshRef.current = false;
         setConnState("connected");
         const resolvedTerminalCwd = resolveRemoteCwd(
           sshRuntime?.remoteCwd,
@@ -279,6 +283,45 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // React to SSH drop ("ssh-closed") so the SFTP panel reflects the disconnection immediately
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    listen<{ tab_id: string; reason: string }>("ssh-closed", (event) => {
+      if (cancelled || event.payload.tab_id !== tabId) return;
+      if (connStateRef.current === "connected") {
+        wasDisconnectedBySshRef.current = true;
+        setConnState("disconnected");
+        setConnError(event.payload.reason || null);
+      }
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [tabId]);
+
+  // Automatically reconnect & resync SFTP sidebar when the parent SSH tab reconnects
+  useEffect(() => {
+    const isNowConnected = Boolean(sshRuntime?.connected);
+    const wasConnected = prevSshConnectedRef.current;
+    prevSshConnectedRef.current = isNowConnected;
+
+    if (
+      !wasConnected &&
+      isNowConnected &&
+      (wasDisconnectedBySshRef.current ||
+        (hasConnectedRef.current &&
+          (connStateRef.current === "disconnected" || connStateRef.current === "error")))
+    ) {
+      wasDisconnectedBySshRef.current = false;
+      void connect();
+    }
+  }, [sshRuntime?.connected, connect]);
 
   // Follow terminal folder automatically when remoteCwd updates
   useEffect(() => {

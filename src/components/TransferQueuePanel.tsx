@@ -494,7 +494,11 @@ export function TransferQueuePanel() {
                           item.status === "skipped") && (
                           <button
                             type="button"
-                            title={t("queue.retry")}
+                            title={
+                              item.status === "failed" && item.transferred_bytes > 0
+                                ? t("queue.resume_from_offset")
+                                : t("queue.retry")
+                            }
                             onClick={() => api.retryTransfer(item.id)}
                             className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-indigo-600 dark:text-indigo-400 cursor-pointer"
                           >

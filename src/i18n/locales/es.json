@@ -209,7 +209,10 @@
     "linux_env_stage_verifying": "Verificando suma SHA-256...",
     "linux_env_stage_extracting": "Extrayendo entorno Linux MSYS2...",
     "linux_env_stage_initializing": "Inicializando entorno Linux MSYS2...",
-    "linux_env_stage_done": "Entorno Linux MSYS2 instalado."
+    "linux_env_stage_done": "Entorno Linux MSYS2 instalado.",
+    "keepalive_interval": "Intervalo keepalive SSH (segundos)",
+    "keepalive_global_default": "Usar ajuste global",
+    "keepalive_hint": "Déjalo vacío para usar el valor global de Ajustes, o indica 0 para desactivarlo."
   },
   "portability": {
     "title": "Importar / Exportar Configuración",
@@ -314,7 +317,9 @@
     "terminal_mouse_paste_middle": "Botón central",
     "terminal_mouse_paste_disabled": "Desactivado",
     "updates_section": "Actualizaciones",
-    "check_updates_on_startup": "Comprobar actualizaciones automáticamente al iniciar"
+    "check_updates_on_startup": "Comprobar actualizaciones automáticamente al iniciar",
+    "ssh_keepalive_interval": "Intervalo keepalive SSH (segundos)",
+    "ssh_keepalive_hint": "Envía paquetes periódicos para detectar cortes silenciosos de VPN/red y evitar desconexiones por inactividad (0 = desactivado, por defecto: 30s)."
   },
   "workspace": {
     "welcome_title": "Listo para conectar",
@@ -393,6 +398,7 @@
     "sftp_sync_terminal": "Sincronizar con el directorio actual del terminal",
     "sftp_download_pick_dir": "Selecciona la carpeta de destino para la descarga",
     "ssh_disconnected_hint": "Pulsa [R] para reconectar o [Intro] para cerrar la pestaña...",
+    "ssh_lost_banner_title": "Conexión SSH perdida",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Grabando",
     "ssh_log_start_tooltip": "Guardar la salida del terminal en un archivo de log",
@@ -495,6 +501,7 @@
     "pause": "Pausar",
     "resume": "Reanudar",
     "retry": "Reintentar",
+    "resume_from_offset": "Reanudar desde el offset parcial",
     "cancel": "Cancelar",
     "remove": "Eliminar de la cola",
     "move_badge": "Mover"

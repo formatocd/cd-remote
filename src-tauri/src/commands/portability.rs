@@ -95,6 +95,7 @@ pub fn export_data(state: State<'_, AppState>, options: ExportOptions) -> AppRes
             accept_invalid_certs: s.accept_invalid_certs,
             sort_order: s.sort_order,
             icon_color: s.icon_color,
+            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs,
         })
         .collect();
 
@@ -246,6 +247,7 @@ pub fn preview_import(
                 accept_invalid_certs: s.accept_invalid_certs,
                 sort_order: s.sort_order,
                 icon_color: s.icon_color,
+                ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs,
                 conflict_id,
                 action,
             }
@@ -466,6 +468,7 @@ pub fn commit_import(
             sort_order: s.sort_order,
             icon_color: s.icon_color,
             last_opened_at: None,
+            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs,
         };
 
         if existing_session_ids.contains(&target_id) {
@@ -677,6 +680,7 @@ pub fn setup_from_json(
             sort_order: s.sort_order,
             icon_color: s.icon_color,
             last_opened_at: None,
+            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs,
         };
         db::insert_session(&tx, &session)?;
     }
@@ -1018,6 +1022,7 @@ pub fn commit_external_import(
             sort_order: s.sort_order,
             icon_color: None,
             last_opened_at: None,
+            ssh_keepalive_interval_secs: None,
         };
         db::insert_session(&tx, &session)?;
         sessions_imported += 1;

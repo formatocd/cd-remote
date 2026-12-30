@@ -111,6 +111,9 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [checkUpdatesOnStartup, setCheckUpdatesOnStartup] = useState<boolean>(
     config.check_updates_on_startup ?? true
   );
+  const [sshKeepaliveInterval, setSshKeepaliveInterval] = useState<number>(
+    config.ssh_keepalive_interval_secs ?? 30
+  );
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const previewTerminalTheme = useMemo(
@@ -338,6 +341,10 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         show_tab_overflow_dropdown: showTabOverflowDropdown,
         terminal_mouse_paste: terminalMousePaste,
         check_updates_on_startup: checkUpdatesOnStartup,
+        ssh_keepalive_interval_secs: Math.min(
+          3600,
+          Math.max(0, Number(sshKeepaliveInterval) || 0)
+        ),
       });
       setSavedMsg(t("settings.saved"));
     } catch (err) {
@@ -776,6 +783,22 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                       ]}
                       className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
                     />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      {t("settings.ssh_keepalive_interval")}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={3600}
+                      value={sshKeepaliveInterval}
+                      onChange={(e) => setSshKeepaliveInterval(Number(e.target.value))}
+                      className="w-full sm:w-44 px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                    />
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {t("settings.ssh_keepalive_hint")}
+                    </p>
                   </div>
                 </>
               )}
