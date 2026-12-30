@@ -173,6 +173,11 @@ fn preview_import_in_db(
         ));
     }
     let bundle: ExportBundle = serde_json::from_str(raw_json)?;
+    if bundle.app != "cd-remote" && bundle.app != "cd-connector" {
+        return Err(AppError::Validation(
+            "Unsupported backup format: unexpected app identifier".into(),
+        ));
+    }
     let _ = derive_import_key(&bundle, import_password)?;
 
     let existing_folders = db::list_folders(conn)?;
@@ -299,6 +304,11 @@ fn commit_import_in_db(
         ));
     }
     let bundle: ExportBundle = serde_json::from_str(&request.raw_json)?;
+    if bundle.app != "cd-remote" && bundle.app != "cd-connector" {
+        return Err(AppError::Validation(
+            "Unsupported backup format: unexpected app identifier".into(),
+        ));
+    }
     let import_key = derive_import_key(&bundle, request.import_password.as_deref())?;
 
     // Map original credential ID -> decrypted secret payload (if available in encrypted export)
@@ -523,7 +533,7 @@ fn commit_import_in_db(
             sort_order: s.sort_order,
             icon_color: s.icon_color,
             last_opened_at: None,
-            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs,
+            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs.map(|v| v.min(3600)),
         };
 
         if existing_session_ids.contains(&target_id) {
@@ -745,7 +755,7 @@ pub fn setup_from_json(
             sort_order: s.sort_order,
             icon_color: s.icon_color,
             last_opened_at: None,
-            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs,
+            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs.map(|v| v.min(3600)),
         };
         db::insert_session(&tx, &session)?;
     }
