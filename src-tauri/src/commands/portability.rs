@@ -14,35 +14,22 @@ use crate::models::{
     AuthType, CredentialRow, CredentialSecretPayload, ExportBundle, ExportCredential,
     ExportFolder, ExportOptions, ExportSession, ExportSummary, ExternalImportCommitRequest,
     ExternalImportPreview, ExternalSessionCredentialChoice, Folder, ImportAction,
-    ImportCommitRequest, ImportPreview, ImportPreviewCredential, ImportPreviewFolder,
+    ImportCommitRequest, ImportMode, ImportPreview, ImportPreviewCredential, ImportPreviewFolder,
     ImportPreviewSession, ImportResult, SecurityMode, SecurityStatus, Session,
 };
 use crate::state::AppState;
 
-#[tauri::command]
-pub fn export_data(state: State<'_, AppState>, options: ExportOptions) -> AppResult<String> {
-    let local_key = state.get_master_key()?;
-
-    // Perform Argon2id key derivation outside the SQLite mutex
+fn export_data_with_key(
+    conn: &rusqlite::Connection,
+    local_key: &crypto::MasterKey,
+    options: &ExportOptions,
+    export_key: Option<&crypto::MasterKey>,
+    salt_b64: Option<String>,
+    verification_token: Option<String>,
+) -> AppResult<String> {
     let encrypted = options.include_secrets;
-    let (export_key, salt_b64, verification_token) = if encrypted {
-        let pwd = options.export_password.unwrap_or_default();
-        if pwd.len() < 4 {
-            return Err(AppError::Validation(
-                "Export encryption password must be at least 4 characters long".into(),
-            ));
-        }
-        let salt = crypto::generate_salt();
-        let key = crypto::derive_key(&pwd, &salt)?;
-        let token = crypto::create_verification_token(&key)?;
-        (Some(key), Some(B64.encode(salt)), Some(token))
-    } else {
-        (None, None, None)
-    };
 
-    let conn = state.db_lock()?;
-
-    let folders = db::list_folders(&conn)?
+    let folders = db::list_folders(conn)?
         .into_iter()
         .map(|f| ExportFolder {
             id: f.id,
@@ -54,9 +41,9 @@ pub fn export_data(state: State<'_, AppState>, options: ExportOptions) -> AppRes
         .collect();
 
     let mut credentials = Vec::new();
-    for c in db::list_credential_rows(&conn)? {
-        let (encrypted_secret_b64, nonce_b64) = if let Some(ref ekey) = export_key {
-            let plain = crypto::decrypt(&local_key, &c.encrypted_secret, &c.nonce)?;
+    for c in db::list_credential_rows(conn)? {
+        let (encrypted_secret_b64, nonce_b64) = if let Some(ekey) = export_key {
+            let plain = crypto::decrypt(local_key, &c.encrypted_secret, &c.nonce)?;
             let (ct, nonce) = crypto::encrypt(ekey, &plain)?;
             (Some(B64.encode(&ct)), Some(B64.encode(&nonce)))
         } else {
@@ -79,7 +66,7 @@ pub fn export_data(state: State<'_, AppState>, options: ExportOptions) -> AppRes
         });
     }
 
-    let sessions = db::list_sessions(&conn)?
+    let sessions = db::list_sessions(conn)?
         .into_iter()
         .map(|s| ExportSession {
             id: s.id,
@@ -114,6 +101,38 @@ pub fn export_data(state: State<'_, AppState>, options: ExportOptions) -> AppRes
     Ok(serde_json::to_string_pretty(&bundle)?)
 }
 
+#[tauri::command]
+pub fn export_data(state: State<'_, AppState>, options: ExportOptions) -> AppResult<String> {
+    let local_key = state.get_master_key()?;
+
+    // Perform Argon2id key derivation outside the SQLite mutex
+    let encrypted = options.include_secrets;
+    let (export_key, salt_b64, verification_token) = if encrypted {
+        let pwd = options.export_password.as_deref().unwrap_or_default();
+        if pwd.len() < 4 {
+            return Err(AppError::Validation(
+                "Export encryption password must be at least 4 characters long".into(),
+            ));
+        }
+        let salt = crypto::generate_salt();
+        let key = crypto::derive_key(pwd, &salt)?;
+        let token = crypto::create_verification_token(&key)?;
+        (Some(key), Some(B64.encode(salt)), Some(token))
+    } else {
+        (None, None, None)
+    };
+
+    let conn = state.db_lock()?;
+    export_data_with_key(
+        &conn,
+        &local_key,
+        &options,
+        export_key.as_ref(),
+        salt_b64,
+        verification_token,
+    )
+}
+
 fn derive_import_key(
     bundle: &ExportBundle,
     import_password: Option<&str>,
@@ -143,26 +162,27 @@ fn derive_import_key(
     Ok(Some(key))
 }
 
-#[tauri::command]
-pub fn preview_import(
-    state: State<'_, AppState>,
-    raw_json: String,
-    import_password: Option<String>,
+fn preview_import_in_db(
+    conn: &rusqlite::Connection,
+    raw_json: &str,
+    import_password: Option<&str>,
 ) -> AppResult<ImportPreview> {
-    let _ = state.get_master_key()?;
     if raw_json.len() as u64 > MAX_BACKUP_FILE_BYTES {
         return Err(AppError::Validation(
             "Import payload exceeds maximum allowed size (50 MiB)".into(),
         ));
     }
-    let bundle: ExportBundle = serde_json::from_str(&raw_json)?;
-    let _ = derive_import_key(&bundle, import_password.as_deref())?;
+    let bundle: ExportBundle = serde_json::from_str(raw_json)?;
+    if bundle.app != "cd-remote" && bundle.app != "cd-connector" {
+        return Err(AppError::Validation(
+            "Unsupported backup format: unexpected app identifier".into(),
+        ));
+    }
+    let _ = derive_import_key(&bundle, import_password)?;
 
-    let conn = state.db_lock()?;
-
-    let existing_folders = db::list_folders(&conn)?;
-    let existing_creds = db::list_credential_rows(&conn)?;
-    let existing_sessions = db::list_sessions(&conn)?;
+    let existing_folders = db::list_folders(conn)?;
+    let existing_creds = db::list_credential_rows(conn)?;
+    let existing_sessions = db::list_sessions(conn)?;
 
     let folders = bundle
         .folders
@@ -263,17 +283,32 @@ pub fn preview_import(
 }
 
 #[tauri::command]
-pub fn commit_import(
+pub fn preview_import(
     state: State<'_, AppState>,
+    raw_json: String,
+    import_password: Option<String>,
+) -> AppResult<ImportPreview> {
+    let _ = state.get_master_key()?;
+    let conn = state.db_lock()?;
+    preview_import_in_db(&conn, &raw_json, import_password.as_deref())
+}
+
+fn commit_import_in_db(
+    conn: &mut rusqlite::Connection,
+    local_key: &crypto::MasterKey,
     request: ImportCommitRequest,
 ) -> AppResult<ImportResult> {
-    let local_key = state.get_master_key()?;
     if request.raw_json.len() as u64 > MAX_BACKUP_FILE_BYTES {
         return Err(AppError::Validation(
             "Import payload exceeds maximum allowed size (50 MiB)".into(),
         ));
     }
     let bundle: ExportBundle = serde_json::from_str(&request.raw_json)?;
+    if bundle.app != "cd-remote" && bundle.app != "cd-connector" {
+        return Err(AppError::Validation(
+            "Unsupported backup format: unexpected app identifier".into(),
+        ));
+    }
     let import_key = derive_import_key(&bundle, request.import_password.as_deref())?;
 
     // Map original credential ID -> decrypted secret payload (if available in encrypted export)
@@ -294,26 +329,54 @@ pub fn commit_import(
         }
     }
 
-    let mut conn = state.db_lock()?;
-    let existing_folder_ids: HashSet<String> = db::list_folders(&conn)?
-        .into_iter()
-        .map(|f| f.id)
-        .collect();
-    let existing_cred_ids: HashSet<String> = db::list_credential_rows(&conn)?
-        .into_iter()
-        .map(|c| c.id)
-        .collect();
-    let existing_session_ids: HashSet<String> = db::list_sessions(&conn)?
-        .into_iter()
-        .map(|s| s.id)
-        .collect();
+    let is_replace = request.mode == ImportMode::Replace;
+
+    let mut existing_folder_ids: HashSet<String> = if is_replace {
+        HashSet::new()
+    } else {
+        db::list_folders(conn)?
+            .into_iter()
+            .map(|f| f.id)
+            .collect()
+    };
+    let mut existing_cred_ids: HashSet<String> = if is_replace {
+        HashSet::new()
+    } else {
+        db::list_credential_rows(conn)?
+            .into_iter()
+            .map(|c| c.id)
+            .collect()
+    };
+    let mut existing_session_ids: HashSet<String> = if is_replace {
+        HashSet::new()
+    } else {
+        db::list_sessions(conn)?
+            .into_iter()
+            .map(|s| s.id)
+            .collect()
+    };
 
     let tx = conn.transaction()?;
+
+    if is_replace {
+        // Atomically wipe existing vault items while preserving app_config (security/settings) and known_hosts
+        tx.execute("DELETE FROM sessions", [])?;
+        tx.execute("DELETE FROM folders", [])?;
+        tx.execute("DELETE FROM credentials", [])?;
+        existing_folder_ids.clear();
+        existing_cred_ids.clear();
+        existing_session_ids.clear();
+    }
 
     // 1. Folders (resolve ID mapping and insert parents before children)
     let mut folder_id_map: HashMap<String, String> = HashMap::new();
     let mut folders_to_apply: Vec<ImportPreviewFolder> = Vec::new();
     for f in request.folders {
+        if is_replace {
+            folder_id_map.insert(f.id.clone(), f.id.clone());
+            folders_to_apply.push(f);
+            continue;
+        }
         match f.action {
             ImportAction::Skip => {
                 if let Some(cid) = f.conflict_id {
@@ -384,58 +447,60 @@ pub fn commit_import(
     let now = Utc::now().to_rfc3339();
 
     for c in request.credentials {
-        match c.action {
-            ImportAction::Skip => {
-                if let Some(cid) = c.conflict_id {
-                    cred_id_map.insert(c.id, cid);
-                }
+        if !is_replace && c.action == ImportAction::Skip {
+            if let Some(cid) = c.conflict_id {
+                cred_id_map.insert(c.id, cid);
             }
-            ImportAction::Overwrite | ImportAction::Import => {
-                let target_id = if c.action == ImportAction::Overwrite {
-                    c.conflict_id.clone().unwrap_or_else(|| c.id.clone())
-                } else if existing_cred_ids.contains(&c.id) {
-                    Uuid::new_v4().to_string()
-                } else {
-                    c.id.clone()
-                };
-                cred_id_map.insert(c.id.clone(), target_id.clone());
-
-                let payload = decrypted_secrets
-                    .get(&c.id)
-                    .cloned()
-                    .unwrap_or_default();
-                let serialized = Zeroizing::new(serde_json::to_vec(&payload)?);
-                let (ct, nonce) = crypto::encrypt(&local_key, &serialized)?;
-
-                let row = CredentialRow {
-                    id: target_id.clone(),
-                    name: c.name.trim().to_string(),
-                    username: c.username.trim().to_string(),
-                    auth_type: c.auth_type,
-                    encrypted_secret: ct,
-                    nonce,
-                    has_passphrase: payload.passphrase.is_some(),
-                    reusable: c.reusable,
-                    created_at: now.clone(),
-                    updated_at: now.clone(),
-                };
-                if existing_cred_ids.contains(&target_id) {
-                    db::update_credential_row(&tx, &row)?;
-                } else {
-                    db::insert_credential(&tx, &row)?;
-                }
-                credentials_imported += 1;
-            }
+            continue;
         }
+
+        let target_id = if is_replace {
+            c.id.clone()
+        } else if c.action == ImportAction::Overwrite {
+            c.conflict_id.clone().unwrap_or_else(|| c.id.clone())
+        } else if existing_cred_ids.contains(&c.id) {
+            Uuid::new_v4().to_string()
+        } else {
+            c.id.clone()
+        };
+        cred_id_map.insert(c.id.clone(), target_id.clone());
+
+        let payload = decrypted_secrets
+            .get(&c.id)
+            .cloned()
+            .unwrap_or_default();
+        let serialized = Zeroizing::new(serde_json::to_vec(&payload)?);
+        let (ct, nonce) = crypto::encrypt(local_key, &serialized)?;
+
+        let row = CredentialRow {
+            id: target_id.clone(),
+            name: c.name.trim().to_string(),
+            username: c.username.trim().to_string(),
+            auth_type: c.auth_type,
+            encrypted_secret: ct,
+            nonce,
+            has_passphrase: payload.passphrase.is_some(),
+            reusable: c.reusable,
+            created_at: now.clone(),
+            updated_at: now.clone(),
+        };
+        if existing_cred_ids.contains(&target_id) {
+            db::update_credential_row(&tx, &row)?;
+        } else {
+            db::insert_credential(&tx, &row)?;
+        }
+        credentials_imported += 1;
     }
 
     // 3. Sessions
     let mut sessions_imported = 0usize;
     for s in request.sessions {
-        if s.action == ImportAction::Skip {
+        if !is_replace && s.action == ImportAction::Skip {
             continue;
         }
-        let target_id = if s.action == ImportAction::Overwrite {
+        let target_id = if is_replace {
+            s.id.clone()
+        } else if s.action == ImportAction::Overwrite {
             s.conflict_id.clone().unwrap_or_else(|| s.id.clone())
         } else if existing_session_ids.contains(&s.id) {
             Uuid::new_v4().to_string()
@@ -468,7 +533,7 @@ pub fn commit_import(
             sort_order: s.sort_order,
             icon_color: s.icon_color,
             last_opened_at: None,
-            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs,
+            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs.map(|v| v.min(3600)),
         };
 
         if existing_session_ids.contains(&target_id) {
@@ -486,6 +551,16 @@ pub fn commit_import(
         credentials_imported,
         sessions_imported,
     })
+}
+
+#[tauri::command]
+pub fn commit_import(
+    state: State<'_, AppState>,
+    request: ImportCommitRequest,
+) -> AppResult<ImportResult> {
+    let local_key = state.get_master_key()?;
+    let mut conn = state.db_lock()?;
+    commit_import_in_db(&mut conn, &local_key, request)
 }
 
 #[tauri::command]
@@ -680,7 +755,7 @@ pub fn setup_from_json(
             sort_order: s.sort_order,
             icon_color: s.icon_color,
             last_opened_at: None,
-            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs,
+            ssh_keepalive_interval_secs: s.ssh_keepalive_interval_secs.map(|v| v.min(3600)),
         };
         db::insert_session(&tx, &session)?;
     }
@@ -1035,4 +1110,347 @@ pub fn commit_external_import(
         credentials_imported,
         sessions_imported,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::Protocol;
+
+    fn setup_test_db() -> rusqlite::Connection {
+        let dir = std::env::temp_dir().join(format!("cd_remote_portability_{}", Uuid::new_v4()));
+        let db_path = dir.join("test.db");
+        let conn = db::init_db(&db_path).expect("init_db");
+        let _ = std::fs::remove_dir_all(&dir);
+        conn
+    }
+
+    fn insert_test_credential(
+        conn: &rusqlite::Connection,
+        key: &crypto::MasterKey,
+        id: &str,
+        name: &str,
+        username: &str,
+        password: &str,
+    ) {
+        let payload = CredentialSecretPayload {
+            password: Some(password.to_string()),
+            private_key: None,
+            passphrase: None,
+            tls_cert: None,
+            tls_key: None,
+        };
+        let bytes = serde_json::to_vec(&payload).unwrap();
+        let (ct, nonce) = crypto::encrypt(key, &bytes).unwrap();
+        let now = Utc::now().to_rfc3339();
+        db::insert_credential(
+            conn,
+            &CredentialRow {
+                id: id.to_string(),
+                name: name.to_string(),
+                username: username.to_string(),
+                auth_type: AuthType::Password,
+                encrypted_secret: ct,
+                nonce,
+                has_passphrase: false,
+                reusable: true,
+                created_at: now.clone(),
+                updated_at: now,
+            },
+        )
+        .unwrap();
+    }
+
+    fn decrypt_cred_password(
+        conn: &rusqlite::Connection,
+        key: &crypto::MasterKey,
+        cred_id: &str,
+    ) -> Option<String> {
+        let row = db::list_credential_rows(conn)
+            .unwrap()
+            .into_iter()
+            .find(|c| c.id == cred_id)?;
+        let plain = crypto::decrypt(key, &row.encrypted_secret, &row.nonce).unwrap();
+        let payload: CredentialSecretPayload = serde_json::from_slice(&plain).unwrap();
+        payload.password.clone()
+    }
+
+    fn make_encrypted_export(
+        conn: &rusqlite::Connection,
+        local_key: &crypto::MasterKey,
+        export_pwd: &str,
+    ) -> String {
+        let salt = crypto::generate_salt();
+        let export_key = crypto::derive_key(export_pwd, &salt).unwrap();
+        let token = crypto::create_verification_token(&export_key).unwrap();
+        let opts = ExportOptions {
+            include_usernames: true,
+            include_secrets: true,
+            export_password: Some(export_pwd.to_string()),
+        };
+        export_data_with_key(
+            conn,
+            local_key,
+            &opts,
+            Some(&export_key),
+            Some(B64.encode(salt)),
+            Some(token),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn encrypted_backup_full_cycle_merge_resolves_conflicts_and_reencrypts() {
+        let src_conn = setup_test_db();
+        let src_key = crypto::MasterKey::random();
+        db::insert_folder(
+            &src_conn,
+            &Folder {
+                id: "f-prod".into(),
+                parent_id: None,
+                name: "Production".into(),
+                sort_order: 0,
+                icon_color: Some("#10b981".into()),
+            },
+        )
+        .unwrap();
+        db::insert_folder(
+            &src_conn,
+            &Folder {
+                id: "f-web".into(),
+                parent_id: Some("f-prod".into()),
+                name: "Web".into(),
+                sort_order: 1,
+                icon_color: None,
+            },
+        )
+        .unwrap();
+        insert_test_credential(&src_conn, &src_key, "c-deploy", "Deploy", "deploy", "s3cr3t!");
+        db::insert_session(
+            &src_conn,
+            &Session {
+                id: "s-app1".into(),
+                folder_id: Some("f-web".into()),
+                credential_id: Some("c-deploy".into()),
+                name: "App 1".into(),
+                protocol: Protocol::Ssh,
+                host: "10.0.1.10".into(),
+                port: 22,
+                remote_initial_path: "/srv/app".into(),
+                local_initial_path: String::new(),
+                passive_mode: true,
+                accept_invalid_certs: false,
+                sort_order: 0,
+                icon_color: None,
+                last_opened_at: None,
+                ssh_keepalive_interval_secs: Some(20),
+            },
+        )
+        .unwrap();
+
+        let backup_json = make_encrypted_export(&src_conn, &src_key, "export-pass-99");
+
+        let mut dst_conn = setup_test_db();
+        let dst_key = crypto::MasterKey::random();
+        db::insert_folder(
+            &dst_conn,
+            &Folder {
+                id: "f-existing".into(),
+                parent_id: None,
+                name: "Existing Only".into(),
+                sort_order: 0,
+                icon_color: None,
+            },
+        )
+        .unwrap();
+        db::insert_folder(
+            &dst_conn,
+            &Folder {
+                id: "f-prod".into(),
+                parent_id: None,
+                name: "Production".into(),
+                sort_order: 1,
+                icon_color: None,
+            },
+        )
+        .unwrap();
+        insert_test_credential(&dst_conn, &dst_key, "c-old", "Old Cred", "old", "old-pass");
+
+        // Missing or wrong password must fail
+        assert!(preview_import_in_db(&dst_conn, &backup_json, None).is_err());
+        assert!(preview_import_in_db(&dst_conn, &backup_json, Some("wrong-pass")).is_err());
+
+        // Correct password -> preview detects conflict on f-prod
+        let preview = preview_import_in_db(&dst_conn, &backup_json, Some("export-pass-99")).unwrap();
+        assert!(preview.encrypted);
+        assert_eq!(preview.folders.len(), 2);
+        assert_eq!(preview.credentials.len(), 1);
+        assert_eq!(preview.sessions.len(), 1);
+        let prod_preview = preview.folders.iter().find(|f| f.id == "f-prod").unwrap();
+        assert_eq!(prod_preview.conflict_id.as_deref(), Some("f-prod"));
+        assert_eq!(prod_preview.action, ImportAction::Overwrite);
+
+        // Commit in Merge mode
+        let res = commit_import_in_db(
+            &mut dst_conn,
+            &dst_key,
+            ImportCommitRequest {
+                raw_json: backup_json,
+                import_password: Some("export-pass-99".into()),
+                mode: ImportMode::Merge,
+                folders: preview.folders,
+                credentials: preview.credentials,
+                sessions: preview.sessions,
+            },
+        )
+        .unwrap();
+        assert_eq!(res.folders_imported, 2);
+        assert_eq!(res.credentials_imported, 1);
+        assert_eq!(res.sessions_imported, 1);
+
+        let folders = db::list_folders(&dst_conn).unwrap();
+        assert_eq!(folders.len(), 3);
+        assert!(folders.iter().any(|f| f.id == "f-existing"));
+        assert!(folders.iter().any(|f| f.id == "f-web" && f.parent_id.as_deref() == Some("f-prod")));
+
+        assert_eq!(
+            decrypt_cred_password(&dst_conn, &dst_key, "c-deploy").as_deref(),
+            Some("s3cr3t!")
+        );
+        assert_eq!(
+            decrypt_cred_password(&dst_conn, &dst_key, "c-old").as_deref(),
+            Some("old-pass")
+        );
+
+        let sess = db::get_session(&dst_conn, "s-app1").unwrap().unwrap();
+        assert_eq!(sess.ssh_keepalive_interval_secs, Some(20));
+    }
+
+    #[test]
+    fn encrypted_backup_replace_mode_wipes_old_data_atomically_and_reencrypts() {
+        let src_conn = setup_test_db();
+        let src_key = crypto::MasterKey::random();
+        db::insert_folder(
+            &src_conn,
+            &Folder {
+                id: "f-backup".into(),
+                parent_id: None,
+                name: "Backup Folder".into(),
+                sort_order: 0,
+                icon_color: None,
+            },
+        )
+        .unwrap();
+        insert_test_credential(&src_conn, &src_key, "c-backup", "Backup Cred", "root", "topsecret");
+        db::insert_session(
+            &src_conn,
+            &Session {
+                id: "s-backup".into(),
+                folder_id: Some("f-backup".into()),
+                credential_id: Some("c-backup".into()),
+                name: "Backup SSH".into(),
+                protocol: Protocol::Ssh,
+                host: "10.0.2.20".into(),
+                port: 22,
+                remote_initial_path: String::new(),
+                local_initial_path: String::new(),
+                passive_mode: true,
+                accept_invalid_certs: false,
+                sort_order: 0,
+                icon_color: None,
+                last_opened_at: None,
+                ssh_keepalive_interval_secs: None,
+            },
+        )
+        .unwrap();
+
+        let backup_json = make_encrypted_export(&src_conn, &src_key, "restore-pass");
+
+        let mut dst_conn = setup_test_db();
+        let dst_key = crypto::MasterKey::random();
+        db::insert_folder(
+            &dst_conn,
+            &Folder {
+                id: "f-stale".into(),
+                parent_id: None,
+                name: "Stale Folder".into(),
+                sort_order: 0,
+                icon_color: None,
+            },
+        )
+        .unwrap();
+        insert_test_credential(&dst_conn, &dst_key, "c-stale", "Stale Cred", "stale", "stale");
+        db::insert_session(
+            &dst_conn,
+            &Session {
+                id: "s-stale".into(),
+                folder_id: Some("f-stale".into()),
+                credential_id: Some("c-stale".into()),
+                name: "Stale Session".into(),
+                protocol: Protocol::Sftp,
+                host: "192.168.1.99".into(),
+                port: 22,
+                remote_initial_path: String::new(),
+                local_initial_path: String::new(),
+                passive_mode: true,
+                accept_invalid_certs: false,
+                sort_order: 0,
+                icon_color: None,
+                last_opened_at: None,
+                ssh_keepalive_interval_secs: None,
+            },
+        )
+        .unwrap();
+
+        let preview = preview_import_in_db(&dst_conn, &backup_json, Some("restore-pass")).unwrap();
+
+        // Wrong password in Replace mode must NOT wipe existing vault
+        assert!(commit_import_in_db(
+            &mut dst_conn,
+            &dst_key,
+            ImportCommitRequest {
+                raw_json: backup_json.clone(),
+                import_password: Some("bad-pass".into()),
+                mode: ImportMode::Replace,
+                folders: preview.folders.clone(),
+                credentials: preview.credentials.clone(),
+                sessions: preview.sessions.clone(),
+            },
+        )
+        .is_err());
+        assert_eq!(db::list_sessions(&dst_conn).unwrap().len(), 1);
+        assert_eq!(db::list_sessions(&dst_conn).unwrap()[0].id, "s-stale");
+
+        // Correct password in Replace mode replaces everything atomically
+        let res = commit_import_in_db(
+            &mut dst_conn,
+            &dst_key,
+            ImportCommitRequest {
+                raw_json: backup_json,
+                import_password: Some("restore-pass".into()),
+                mode: ImportMode::Replace,
+                folders: preview.folders,
+                credentials: preview.credentials,
+                sessions: preview.sessions,
+            },
+        )
+        .unwrap();
+        assert_eq!(res.folders_imported, 1);
+        assert_eq!(res.credentials_imported, 1);
+        assert_eq!(res.sessions_imported, 1);
+
+        let folders = db::list_folders(&dst_conn).unwrap();
+        let creds = db::list_credential_rows(&dst_conn).unwrap();
+        let sessions = db::list_sessions(&dst_conn).unwrap();
+        assert_eq!(folders.len(), 1);
+        assert_eq!(folders[0].id, "f-backup");
+        assert_eq!(creds.len(), 1);
+        assert_eq!(creds[0].id, "c-backup");
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].id, "s-backup");
+        assert_eq!(
+            decrypt_cred_password(&dst_conn, &dst_key, "c-backup").as_deref(),
+            Some("topsecret")
+        );
+    }
 }

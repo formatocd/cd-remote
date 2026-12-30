@@ -1241,6 +1241,30 @@ fn expand_remote_dir<'a>(
     })
 }
 
+/// Computes a safe byte offset for resuming a partial transfer without seeking past EOF
+/// or introducing zero-filled gaps if an abrupt network drop left unflushed bytes.
+fn compute_safe_resume_offset(
+    recorded_bytes: u64,
+    dest_actual_bytes: Option<u64>,
+    total_bytes: u64,
+) -> u64 {
+    if recorded_bytes == 0 {
+        return 0;
+    }
+    let Some(actual) = dest_actual_bytes else {
+        return 0;
+    };
+    if actual == 0 {
+        return 0;
+    }
+    let safe = recorded_bytes.min(actual);
+    if total_bytes > 0 {
+        safe.min(total_bytes)
+    } else {
+        safe
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1282,29 +1306,5 @@ mod tests {
         assert_eq!(compute_safe_resume_offset(1024, Some(3000), 4096), 1024);
         // Never exceed total_bytes
         assert_eq!(compute_safe_resume_offset(5000, Some(5000), 4096), 4096);
-    }
-}
-
-/// Computes a safe byte offset for resuming a partial transfer without seeking past EOF
-/// or introducing zero-filled gaps if an abrupt network drop left unflushed bytes.
-fn compute_safe_resume_offset(
-    recorded_bytes: u64,
-    dest_actual_bytes: Option<u64>,
-    total_bytes: u64,
-) -> u64 {
-    if recorded_bytes == 0 {
-        return 0;
-    }
-    let Some(actual) = dest_actual_bytes else {
-        return 0;
-    };
-    if actual == 0 {
-        return 0;
-    }
-    let safe = recorded_bytes.min(actual);
-    if total_bytes > 0 {
-        safe.min(total_bytes)
-    } else {
-        safe
     }
 }

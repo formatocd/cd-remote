@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-30
+
+### Added
+- **Security Policy, Outbound Traffic Transparency & Release Checksums:**
+  - Added [SECURITY.md](SECURITY.md) with responsible disclosure guidelines, supported versions, and a full technical overview of the local vault security architecture (SQLite, AES-256-GCM, Argon2id, DEK/KEK, recovery key, TOFU, and FTPS).
+  - Documented all optional outbound network traffic (`api.github.com` update checks and on-demand Windows MSYS2 download/offline import), SHA-256 release integrity verification, and third-party open-source licenses in `README.md`.
+  - Added an automated `generate-checksums` job in `.github/workflows/release.yml` to publish `SHA256SUMS.txt` alongside every GitHub Release.
+- **High-Volume Session Tree Performance & Bulk Operations (40–100+ Sessions):**
+  - Refactored `Sidebar.tsx` with O(N) precomputed tree maps, `@tanstack/react-virtual` virtualization, and `requestAnimationFrame`-throttled drag & drop (including multi-item drag & drop).
+  - Upgraded sidebar search to filter instantaneously by **name, host, username, protocol, and folder path** while keeping the relevant folder hierarchy visible and auto-expanded.
+  - Added live **active/open session indicators** (status dots and multi-tab `×N` badges on sessions, plus active dots on collapsed folders containing open tabs).
+  - Added atomic transactional SQLite bulk commands (`bulk_move_tree_items`, `bulk_clone_sessions`, `bulk_delete_tree_items`, `bulk_update_icon_color`) and **Move to folder…** / **Clone selected sessions** actions.
+- **Network Drop Resilience (SSH & SFTP Transfers):**
+  - Added configurable **SSH keepalive interval** (global setting in **Settings → SSH Terminal**, default `30 s`, `0` = disabled, plus optional per-session override for SSH/SFTP sessions) applied to both `russh` terminal and SFTP connections with aligned `keepalive_max` and `inactivity_timeout`.
+  - Added a non-destructive **quick-reconnect banner** on dropped SSH tabs with a **Reconnect** button and `Ctrl+Shift+R` shortcut, preserving terminal history, paired with automatic **SFTP sidebar reconnection and directory resynchronization** when SSH recovers.
+  - Hardened SFTP transfer retry: failed transfers now preserve partial progress and validate the actual destination file size (`compute_safe_resume_offset`) before resuming to prevent gaps or partial file corruption.
+- **Configurable External Editor File Size Limit:**
+  - Added **Max file size for external editor (MiB)** under **Settings → General → External Editor** (`1–100 MiB`, default `10 MiB`), with a pre-open confirmation prompt for files above `10 MiB` while keeping the built-in CodeMirror 6 editor protected at `2 MiB`.
+  - Replaced full-file in-memory comparison in the external editor file watcher with **streaming SHA-256 hashing** (`sha2`).
+- **Guided Encrypted Backup Restoration & Automated Tests:**
+  - Enhanced **Import / Export → Import** with a post-decryption **backup summary** (folders, sessions, credentials, encryption badge), bulk conflict resolution actions, and an explicit **Merge vs Replace current vault** mode selector (with mandatory confirmation checkbox and atomic SQLite replacement preserving master password, recovery key, known hosts, and settings).
+  - Added automated roundtrip tests in `portability.rs` covering encrypted export → preview → merge & replace restoration with credential re-encryption.
+
+### Fixed
+- **Linux (WebKitGTK / Wayland) `<select>` and `<input type="number">` Dark-Mode Rendering:**
+  - Synchronized `color-scheme` (`light` / `dark`) in `src/index.css` and normalized `<input type="number">` spinner appearance to eliminate white spinner boxes on WebKitGTK.
+  - Built a reusable, accessible, portal-rendered `CustomSelect` component with full keyboard navigation and migrated all 23 `<select>` controls across the application for consistent rendering on Windows, macOS, and Linux.
+- **UI & Settings Polish:**
+  - Made local and remote file explorer error banners dismissible (`×`) and auto-cleared stale errors on retry; fixed numeric Settings inputs inserting a leading `0` when cleared during editing.
+
+### Changed
+- **Dependencies:** Updated compatible frontend (`@tanstack/react-virtual`) and Rust (`cargo update`) dependencies.
+
+### Security
+- **Pre-Release Audit Hardening:** Fixed private credential cloning in `bulk_clone_sessions_in_db` so cloned sessions always receive independent private credential rows; hardened `release.yml` checksum generation with NUL-delimited `xargs -0 -r sha256sum --`; enforced upfront `0o600` temp file creation (`precreate_restricted_temp_file`) across all remote editor commands; and added backup `app` identifier validation and keepalive clamping during import.
+
 ## [1.8.0] - 2026-12-28
 
 ### Added

@@ -346,6 +346,7 @@ pub async fn remote_write_text_file(
     let conn = state.get_connection(&tab_id).await?;
     let temp_dir = ensure_temp_edit_dir(&state.app_data_dir)?;
     let temp_path = temp_dir.join(format!("save_{}.tmp", Uuid::new_v4()));
+    precreate_restricted_temp_file(&temp_path)?;
 
     let write_res = async {
         tokio::fs::write(&temp_path, content.as_bytes()).await?;
@@ -388,6 +389,7 @@ pub async fn remote_open_external(
     let edit_id = Uuid::new_v4().to_string();
     let safe_name = sanitize_edit_filename(trimmed);
     let temp_path = temp_dir.join(format!("{edit_id}_{safe_name}"));
+    precreate_restricted_temp_file(&temp_path)?;
 
     {
         let mut client = conn.lock().await;

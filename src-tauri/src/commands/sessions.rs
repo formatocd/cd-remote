@@ -363,54 +363,27 @@ fn bulk_clone_sessions_in_db(
         // If the session uses a private (non-reusable) credential, clone that credential row
         // so deleting the clone later will not remove the original session's credential.
         let new_credential_id = if let Some(ref cid) = orig.credential_id {
-            let private_cred: Option<(
-                String,
-                String,
-                String,
-                Option<String>,
-                Option<String>,
-                Option<String>,
-                Option<String>,
-            )> = tx
-                .query_row(
-                    "SELECT name, username, auth_type, encrypted_secret_b64, nonce_b64, encrypted_passphrase_b64, passphrase_nonce_b64
-                     FROM credentials WHERE id = ?1 AND reusable = 0",
-                    rusqlite::params![cid],
-                    |row| {
-                        Ok((
-                            row.get(0)?,
-                            row.get(1)?,
-                            row.get(2)?,
-                            row.get(3)?,
-                            row.get(4)?,
-                            row.get(5)?,
-                            row.get(6)?,
-                        ))
-                    },
-                )
-                .ok();
-
-            if let Some((cname, username, auth_type, enc_sec, nonce, enc_pass, pass_nonce)) =
-                private_cred
-            {
-                let new_cid = Uuid::new_v4().to_string();
-                let now = Utc::now().to_rfc3339();
-                tx.execute(
-                    "INSERT INTO credentials (id, name, username, auth_type, encrypted_secret_b64, nonce_b64, encrypted_passphrase_b64, passphrase_nonce_b64, created_at, reusable)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)",
-                    rusqlite::params![
-                        new_cid,
-                        cname,
-                        username,
-                        auth_type,
-                        enc_sec,
-                        nonce,
-                        enc_pass,
-                        pass_nonce,
-                        now
-                    ],
-                )?;
-                Some(new_cid)
+            if let Some(cred_row) = db::get_credential_row(&tx, cid)? {
+                if !cred_row.reusable {
+                    let new_cid = Uuid::new_v4().to_string();
+                    let now = Utc::now().to_rfc3339();
+                    let cloned_cred = crate::models::CredentialRow {
+                        id: new_cid.clone(),
+                        name: cred_row.name,
+                        username: cred_row.username,
+                        auth_type: cred_row.auth_type,
+                        encrypted_secret: cred_row.encrypted_secret,
+                        nonce: cred_row.nonce,
+                        has_passphrase: cred_row.has_passphrase,
+                        reusable: false,
+                        created_at: now.clone(),
+                        updated_at: now,
+                    };
+                    db::insert_credential(&tx, &cloned_cred)?;
+                    Some(new_cid)
+                } else {
+                    orig.credential_id.clone()
+                }
             } else {
                 orig.credential_id.clone()
             }
@@ -423,7 +396,7 @@ fn bulk_clone_sessions_in_db(
             folder_id: orig.folder_id.clone(),
             credential_id: new_credential_id,
             name: format!("{} ({suffix})", orig.name),
-            protocol: orig.protocol.clone(),
+            protocol: orig.protocol,
             host: orig.host.clone(),
             port: orig.port,
             remote_initial_path: orig.remote_initial_path.clone(),
@@ -730,5 +703,44 @@ mod tests {
         // Bulk delete with cascade on f3 removes all 4 sessions inside f3
         bulk_delete_tree_items_in_db(&mut conn, &["f3".to_string()], &[], true).unwrap();
         assert!(db::list_sessions(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn bulk_clone_duplicates_private_credential_independently() {
+        let mut conn = setup_test_db();
+        let now = Utc::now().to_rfc3339();
+        db::insert_credential(
+            &conn,
+            &crate::models::CredentialRow {
+                id: "priv-1".into(),
+                name: "[session] Alpha".into(),
+                username: "deploy".into(),
+                auth_type: crate::models::AuthType::Password,
+                encrypted_secret: vec![1, 2, 3],
+                nonce: vec![4, 5, 6],
+                has_passphrase: false,
+                reusable: false,
+                created_at: now.clone(),
+                updated_at: now,
+            },
+        )
+        .unwrap();
+        let mut s = make_session("s-priv", None, "Alpha");
+        s.credential_id = Some("priv-1".into());
+        db::insert_session(&conn, &s).unwrap();
+
+        let cloned =
+            bulk_clone_sessions_in_db(&mut conn, &["s-priv".to_string()], "copy").unwrap();
+        assert_eq!(cloned.len(), 1);
+        let cloned_cid = cloned[0]
+            .credential_id
+            .as_deref()
+            .expect("cloned private credential id");
+        assert_ne!(cloned_cid, "priv-1");
+
+        // Deleting the clone must not remove the original session's private credential
+        db::delete_session(&conn, &cloned[0].id).unwrap();
+        assert!(db::get_credential_row(&conn, "priv-1").unwrap().is_some());
+        assert!(db::get_credential_row(&conn, cloned_cid).unwrap().is_none());
     }
 }
