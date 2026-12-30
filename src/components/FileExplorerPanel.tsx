@@ -43,6 +43,7 @@ interface FileExplorerPanelProps {
   entries: FileEntry[];
   loading: boolean;
   error: string | null;
+  onDismissError?: () => void;
   isRemote: boolean;
   disabled?: boolean;
   onNavigate: (path: string) => void;
@@ -88,6 +89,7 @@ export function FileExplorerPanel({
   entries,
   loading,
   error,
+  onDismissError,
   isRemote,
   disabled = false,
   onNavigate,
@@ -741,9 +743,19 @@ export function FileExplorerPanel({
                 className="flex-1 min-h-0 overflow-y-auto relative"
               >
                 {error && (
-                  <div className="m-2 p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-600 dark:text-red-400 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span className="break-all">{error}</span>
+                  <div className="m-2 p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-600 dark:text-red-400 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="flex-1 break-all">{error}</span>
+                    {onDismissError && (
+                      <button
+                        type="button"
+                        onClick={onDismissError}
+                        aria-label={t("app.close")}
+                        className="p-0.5 rounded hover:bg-red-200/60 dark:hover:bg-red-900/60 cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 )}
 

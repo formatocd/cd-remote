@@ -305,6 +305,8 @@
     "external_editor_placeholder": "Por defecto del SO (o ej. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Examinar",
     "external_editor_hint": "Déjalo vacío para usar la aplicación predeterminada del sistema. Puedes elegir un ejecutable (Notepad++, VS Code, Vim...) o indicar argumentos con {file} opcional.",
+    "external_editor_max_size": "Tamaño máximo para editor externo (MiB)",
+    "external_editor_max_size_hint": "Rango: 1–100 MiB (por defecto: 10 MiB). Los archivos mayores de 10 MiB pedirán confirmación previa. El editor integrado se mantiene limitado a 2 MiB para proteger el rendimiento.",
     "tabs_section": "Sesiones y pestañas",
     "duplicate_session_action": "Al abrir una sesión que ya está abierta",
     "duplicate_action_ask": "Preguntar (activar la existente o abrir duplicado)",
@@ -446,7 +448,9 @@
     "save_and_close": "Guardar y cerrar",
     "external_opened": "Abierto \"{{name}}\" en el editor externo. Los cambios se subirán automáticamente al guardar.",
     "external_synced": "Archivo \"{{name}}\" actualizado y subido al servidor remoto.",
-    "syntax_language": "Lenguaje de resaltado de sintaxis"
+    "syntax_language": "Lenguaje de resaltado de sintaxis",
+    "large_file_confirm_title": "¿Abrir archivo grande en el editor externo?",
+    "large_file_confirm_message": "\"{{name}}\" ocupa {{size}} (más de 10 MiB). La descarga y la resubida automática al guardar pueden tardar más según tu conexión. ¿Continuar?"
   },
   "tabs": {
     "duplicate": "Duplicar pestaña",

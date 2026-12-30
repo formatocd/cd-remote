@@ -154,6 +154,7 @@ export interface AppConfig {
   terminal_mouse_paste: TerminalMousePasteMode;
   check_updates_on_startup: boolean;
   ssh_keepalive_interval_secs: number;
+  external_editor_max_size_mb: number;
 }
 
 export interface UpdateCheckResult {

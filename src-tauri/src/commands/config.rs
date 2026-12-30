@@ -30,6 +30,8 @@ fn normalize_app_config(mut config: AppConfig) -> AppResult<AppConfig> {
     }
     config.max_concurrent_transfers = config.max_concurrent_transfers.min(20);
     config.terminal_font_size = config.terminal_font_size.clamp(10, 28);
+    config.ssh_keepalive_interval_secs = config.ssh_keepalive_interval_secs.min(3600);
+    config.external_editor_max_size_mb = config.external_editor_max_size_mb.clamp(1, 100);
     if !matches!(
         config.duplicate_session_action.as_str(),
         "ask" | "focus" | "duplicate"

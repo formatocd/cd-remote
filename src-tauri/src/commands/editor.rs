@@ -1,4 +1,6 @@
 use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -11,7 +13,28 @@ use crate::protocols::{BandwidthLimiter, TransferControl};
 use crate::state::AppState;
 
 pub const MAX_INLINE_EDIT_BYTES: u64 = 2 * 1024 * 1024; // 2 MiB
-pub const MAX_EXTERNAL_EDIT_BYTES: u64 = 10 * 1024 * 1024; // 10 MiB
+pub const DEFAULT_EXTERNAL_EDIT_MAX_MB: u32 = 10;
+pub const MIN_EXTERNAL_EDIT_MAX_MB: u32 = 1;
+pub const MAX_EXTERNAL_EDIT_MAX_MB: u32 = 100;
+
+pub fn resolve_external_edit_max_bytes(configured_mb: u32) -> (u32, u64) {
+    let clamped_mb = configured_mb.clamp(MIN_EXTERNAL_EDIT_MAX_MB, MAX_EXTERNAL_EDIT_MAX_MB);
+    (clamped_mb, (clamped_mb as u64) * 1024 * 1024)
+}
+
+fn compute_file_sha256(path: &Path) -> std::io::Result<[u8; 32]> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finalize().into())
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ExternalEditSessionInfo {
@@ -352,6 +375,14 @@ pub async fn remote_open_external(
         return Err(AppError::Validation("Remote file path cannot be empty".into()));
     }
 
+    let configured_mb = state
+        .db_lock()
+        .ok()
+        .and_then(|conn| crate::db::load_app_config(&conn).ok())
+        .map(|cfg| cfg.external_editor_max_size_mb)
+        .unwrap_or(DEFAULT_EXTERNAL_EDIT_MAX_MB);
+    let (max_external_mb, max_external_bytes) = resolve_external_edit_max_bytes(configured_mb);
+
     let conn = state.get_connection(&tab_id).await?;
     let temp_dir = ensure_temp_edit_dir(&state.app_data_dir)?;
     let edit_id = Uuid::new_v4().to_string();
@@ -361,9 +392,9 @@ pub async fn remote_open_external(
     {
         let mut client = conn.lock().await;
         if let Some(info) = client.exists_info(trimmed).await? {
-            if info.size > MAX_EXTERNAL_EDIT_BYTES {
+            if info.size > max_external_bytes {
                 return Err(AppError::Validation(format!(
-                    "File exceeds 10 MiB limit for external editing ({} bytes)",
+                    "File exceeds {max_external_mb} MiB limit for external editing ({} bytes). You can adjust this limit in Settings → General → External Editor.",
                     info.size
                 )));
             }
@@ -375,15 +406,18 @@ pub async fn remote_open_external(
 
     set_restricted_file_perms(&temp_path);
     let meta = tokio::fs::metadata(&temp_path).await?;
-    if meta.len() > MAX_EXTERNAL_EDIT_BYTES {
+    if meta.len() > max_external_bytes {
         let _ = tokio::fs::remove_file(&temp_path).await;
         return Err(AppError::Validation(format!(
-            "File exceeds 10 MiB limit for external editing ({} bytes)",
+            "File exceeds {max_external_mb} MiB limit for external editing ({} bytes). You can adjust this limit in Settings → General → External Editor.",
             meta.len()
         )));
     }
 
-    let initial_bytes = tokio::fs::read(&temp_path).await?;
+    let hash_path = temp_path.clone();
+    let initial_hash = tokio::task::spawn_blocking(move || compute_file_sha256(&hash_path))
+        .await
+        .map_err(|e| AppError::Protocol(format!("Failed to hash temporary file: {e}")))??;
     let initial_mtime = meta.modified().ok();
     let initial_len = meta.len();
 
@@ -423,7 +457,7 @@ pub async fn remote_open_external(
     tauri::async_runtime::spawn(async move {
         let mut last_mtime = initial_mtime;
         let mut last_len = initial_len;
-        let mut last_bytes = initial_bytes;
+        let mut last_hash = initial_hash;
 
         loop {
             tokio::time::sleep(Duration::from_millis(1000)).await;
@@ -463,11 +497,8 @@ pub async fn remote_open_external(
             if sym_meta_after.file_type().is_symlink() {
                 break;
             }
-
-            let Ok(bytes) = tokio::fs::read(&temp_path).await else {
-                continue;
-            };
-            if bytes.len() as u64 > MAX_EXTERNAL_EDIT_BYTES {
+            let after_len = sym_meta_after.len();
+            if after_len > max_external_bytes {
                 let _ = app.emit(
                     "external-edit-synced",
                     ExternalEditSyncedEvent {
@@ -475,16 +506,25 @@ pub async fn remote_open_external(
                         tab_id: watch_tab.clone(),
                         remote_path: watch_remote.clone(),
                         ok: false,
-                        error: Some("Edited file exceeds 10 MiB upload limit".into()),
+                        error: Some(format!(
+                            "Edited file exceeds {max_external_mb} MiB upload limit"
+                        )),
                     },
                 );
-                last_mtime = curr_mtime;
-                last_len = curr_len;
+                last_mtime = sym_meta_after.modified().ok().or(curr_mtime);
+                last_len = after_len;
                 continue;
             }
-            if bytes == last_bytes {
-                last_mtime = curr_mtime;
-                last_len = curr_len;
+
+            let hash_path = temp_path.clone();
+            let Ok(Ok(curr_hash)) =
+                tokio::task::spawn_blocking(move || compute_file_sha256(&hash_path)).await
+            else {
+                continue;
+            };
+            if curr_hash == last_hash {
+                last_mtime = sym_meta_after.modified().ok().or(curr_mtime);
+                last_len = after_len;
                 continue;
             }
 
@@ -502,8 +542,8 @@ pub async fn remote_open_external(
                         .ok()
                         .and_then(|m| m.modified().ok())
                         .or(curr_mtime);
-                    last_len = bytes.len() as u64;
-                    last_bytes = bytes;
+                    last_len = after_len;
+                    last_hash = curr_hash;
                     let _ = app.emit(
                         "external-edit-synced",
                         ExternalEditSyncedEvent {
@@ -577,5 +617,28 @@ mod tests {
         assert_eq!(args, vec!["vim", "/tmp/test.conf"]);
 
         assert!(parse_editor_command("   ", file).is_err());
+    }
+
+    #[test]
+    fn resolve_external_edit_max_bytes_clamps_to_safe_bounds() {
+        assert_eq!(resolve_external_edit_max_bytes(0), (1, 1024 * 1024));
+        assert_eq!(resolve_external_edit_max_bytes(10), (10, 10 * 1024 * 1024));
+        assert_eq!(resolve_external_edit_max_bytes(50), (50, 50 * 1024 * 1024));
+        assert_eq!(resolve_external_edit_max_bytes(500), (100, 100 * 1024 * 1024));
+    }
+
+    #[test]
+    fn compute_file_sha256_detects_changes_without_loading_whole_file() {
+        let dir = std::env::temp_dir().join(format!("cd_remote_editor_test_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("sample.txt");
+        std::fs::write(&file, b"hello world").unwrap();
+        let h1 = compute_file_sha256(&file).unwrap();
+        let h2 = compute_file_sha256(&file).unwrap();
+        assert_eq!(h1, h2);
+        std::fs::write(&file, b"hello world!").unwrap();
+        let h3 = compute_file_sha256(&file).unwrap();
+        assert_ne!(h1, h3);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

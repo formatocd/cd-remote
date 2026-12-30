@@ -305,6 +305,8 @@
     "external_editor_placeholder": "Par défaut du système (ex. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Parcourir",
     "external_editor_hint": "Laissez vide pour utiliser l'application par défaut du système. Vous pouvez sélectionner un exécutable (Notepad++, VS Code, Vim...) ou passer des arguments avec {file} en option.",
+    "external_editor_max_size": "Taille maximale pour l'éditeur externe (Mio)",
+    "external_editor_max_size_hint": "Plage : 1–100 Mio (défaut : 10 Mio). Les fichiers de plus de 10 Mio demandent confirmation. L'éditeur intégré reste limité à 2 Mio pour préserver la réactivité.",
     "tabs_section": "Sessions et onglets",
     "duplicate_session_action": "Lors de l'ouverture d'une session déjà ouverte",
     "duplicate_action_ask": "Demander (activer l'onglet existant ou ouvrir un doublon)",
@@ -446,7 +448,9 @@
     "save_and_close": "Enregistrer et fermer",
     "external_opened": "\"{{name}}\" ouvert dans l'éditeur externe. Les modifications seront envoyées automatiquement à l'enregistrement.",
     "external_synced": "Fichier \"{{name}}\" mis à jour et envoyé sur le serveur distant.",
-    "syntax_language": "Langage de coloration syntaxique"
+    "syntax_language": "Langage de coloration syntaxique",
+    "large_file_confirm_title": "Ouvrir un fichier volumineux dans l'éditeur externe ?",
+    "large_file_confirm_message": "« {{name}} » pèse {{size}} (plus de 10 Mio). Le téléchargement et l'envoi automatique à l'enregistrement peuvent prendre plus de temps. Continuer ?"
   },
   "tabs": {
     "duplicate": "Dupliquer l'onglet",

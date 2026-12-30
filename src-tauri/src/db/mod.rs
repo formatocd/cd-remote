@@ -315,6 +315,16 @@ pub fn load_app_config(conn: &Connection) -> AppResult<AppConfig> {
     if let Some(v) = get_config_value(conn, "check_updates_on_startup")? {
         cfg.check_updates_on_startup = v == "true";
     }
+    if let Some(v) = get_config_value(conn, "ssh_keepalive_interval_secs")? {
+        if let Ok(n) = v.parse::<u64>() {
+            cfg.ssh_keepalive_interval_secs = n.min(3600);
+        }
+    }
+    if let Some(v) = get_config_value(conn, "external_editor_max_size_mb")? {
+        if let Ok(n) = v.parse::<u32>() {
+            cfg.external_editor_max_size_mb = n.clamp(1, 100);
+        }
+    }
     Ok(cfg)
 }
 
@@ -388,6 +398,16 @@ pub fn save_app_config(conn: &Connection, cfg: &AppConfig) -> AppResult<()> {
         conn,
         "check_updates_on_startup",
         &cfg.check_updates_on_startup.to_string(),
+    )?;
+    set_config_value(
+        conn,
+        "ssh_keepalive_interval_secs",
+        &cfg.ssh_keepalive_interval_secs.min(3600).to_string(),
+    )?;
+    set_config_value(
+        conn,
+        "external_editor_max_size_mb",
+        &cfg.external_editor_max_size_mb.clamp(1, 100).to_string(),
     )?;
     Ok(())
 }
@@ -902,5 +922,25 @@ mod tests {
         assert_eq!(fetched.name, "Prod");
         assert_eq!(fetched.protocol, Protocol::Sftp);
         assert_eq!(fetched.last_opened_at.as_deref(), Some("2026-12-06T12:00:00Z"));
+    }
+
+    #[test]
+    fn app_config_roundtrip_persists_keepalive_and_external_editor_limit() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE app_config (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+        )
+        .unwrap();
+
+        let cfg = AppConfig {
+            ssh_keepalive_interval_secs: 45,
+            external_editor_max_size_mb: 25,
+            ..Default::default()
+        };
+        save_app_config(&conn, &cfg).unwrap();
+
+        let loaded = load_app_config(&conn).unwrap();
+        assert_eq!(loaded.ssh_keepalive_interval_secs, 45);
+        assert_eq!(loaded.external_editor_max_size_mb, 25);
     }
 }
