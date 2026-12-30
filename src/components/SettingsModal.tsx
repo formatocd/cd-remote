@@ -114,6 +114,9 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [sshKeepaliveInterval, setSshKeepaliveInterval] = useState<number>(
     config.ssh_keepalive_interval_secs ?? 30
   );
+  const [externalEditorMaxSizeMb, setExternalEditorMaxSizeMb] = useState<number>(
+    config.external_editor_max_size_mb ?? 10
+  );
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const previewTerminalTheme = useMemo(
@@ -345,6 +348,10 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           3600,
           Math.max(0, Number(sshKeepaliveInterval) || 0)
         ),
+        external_editor_max_size_mb: Math.min(
+          100,
+          Math.max(1, Number(externalEditorMaxSizeMb) || 10)
+        ),
       });
       setSavedMsg(t("settings.saved"));
     } catch (err) {
@@ -568,6 +575,24 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                       {t("settings.external_editor_hint")}
                     </p>
+                    <div className="pt-2 space-y-1">
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                        {t("settings.external_editor_max_size")}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={externalEditorMaxSizeMb}
+                        onChange={(e) =>
+                          setExternalEditorMaxSizeMb(Number(e.target.value))
+                        }
+                        className="w-full sm:w-44 px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                      />
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {t("settings.external_editor_max_size_hint")}
+                      </p>
+                    </div>
                   </div>
 
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 pt-2">

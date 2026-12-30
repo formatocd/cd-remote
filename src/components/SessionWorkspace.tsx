@@ -15,10 +15,12 @@ import { FileExplorerPanel } from "./FileExplorerPanel";
 import { TransferQueuePanel } from "./TransferQueuePanel";
 import { RemoteEditorModal } from "./RemoteEditorModal";
 import {
+  ConfirmActionModal,
   ConfirmDeleteModal,
   PropertiesModal,
   TextPromptModal,
 } from "./FileActionModals";
+import { formatBytes } from "../utils/format";
 import {
   extractErrorMessage,
   type ExternalEditSyncedEvent,
@@ -45,7 +47,10 @@ type ModalState =
   | { kind: "delete"; isRemote: boolean; entries: FileEntry[] }
   | { kind: "properties"; isRemote: boolean; entries: FileEntry[] }
   | { kind: "edit_inline"; entry: FileEntry }
+  | { kind: "confirm_large_external"; entry: FileEntry }
   | null;
+
+const EXTERNAL_EDIT_WARN_BYTES = 10 * 1024 * 1024; // 10 MiB
 
 export function SessionWorkspace({
   tab,
@@ -330,7 +335,7 @@ export function SessionWorkspace({
     }
   };
 
-  const handleOpenExternal = useCallback(
+  const openExternalNow = useCallback(
     async (entry: FileEntry) => {
       try {
         await api.remoteOpenExternal(tabId, entry.path);
@@ -343,6 +348,19 @@ export function SessionWorkspace({
       }
     },
     [tabId, t]
+  );
+
+  const handleOpenExternal = useCallback(
+    async (entry: FileEntry) => {
+      const maxMb = Math.min(100, Math.max(1, config.external_editor_max_size_mb ?? 10));
+      const maxBytes = maxMb * 1024 * 1024;
+      if (entry.size > EXTERNAL_EDIT_WARN_BYTES && entry.size <= maxBytes) {
+        setModal({ kind: "confirm_large_external", entry });
+        return;
+      }
+      await openExternalNow(entry);
+    },
+    [config.external_editor_max_size_mb, openExternalNow]
   );
 
   // Listen for external editor auto-upload sync events
@@ -784,6 +802,24 @@ export function SessionWorkspace({
             void handleOpenExternal(entry);
           }}
           onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.kind === "confirm_large_external" && (
+        <ConfirmActionModal
+          title={t("editor.large_file_confirm_title")}
+          message={t("editor.large_file_confirm_message", {
+            name: modal.entry.name,
+            size: formatBytes(modal.entry.size),
+          })}
+          confirmLabel={t("editor.open_external")}
+          danger={false}
+          onConfirm={() => {
+            const target = modal.entry;
+            setModal(null);
+            void openExternalNow(target);
+          }}
+          onCancel={() => setModal(null)}
         />
       )}
 

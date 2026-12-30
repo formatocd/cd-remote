@@ -41,6 +41,7 @@ const DEFAULT_CONFIG: AppConfig = {
   terminal_mouse_paste: "right",
   check_updates_on_startup: true,
   ssh_keepalive_interval_secs: 30,
+  external_editor_max_size_mb: 10,
 };
 
 export type SplitDirection = "none" | "horizontal" | "vertical";

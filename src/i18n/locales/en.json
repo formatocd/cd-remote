@@ -305,6 +305,8 @@
     "external_editor_placeholder": "OS default (or e.g. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Browse",
     "external_editor_hint": "Leave empty to use the system default app. You can select an executable (Notepad++, VS Code, Vim...) or pass custom arguments with optional {file}.",
+    "external_editor_max_size": "Max file size for external editor (MiB)",
+    "external_editor_max_size_hint": "Range: 1–100 MiB (default: 10 MiB). Files above 10 MiB require confirmation. The built-in editor stays capped at 2 MiB to keep the UI responsive.",
     "tabs_section": "Sessions & Tabs",
     "duplicate_session_action": "When opening an already-open session",
     "duplicate_action_ask": "Ask (activate existing tab or open duplicate)",
@@ -446,7 +448,9 @@
     "save_and_close": "Save & Close",
     "external_opened": "Opened \"{{name}}\" in external editor. Changes will auto-upload on save.",
     "external_synced": "Uploaded updated \"{{name}}\" to remote server.",
-    "syntax_language": "Syntax highlighting language"
+    "syntax_language": "Syntax highlighting language",
+    "large_file_confirm_title": "Open large file in external editor?",
+    "large_file_confirm_message": "\"{{name}}\" is {{size}} (over 10 MiB). Downloading and auto-uploading changes on save may take longer depending on your connection. Continue?"
   },
   "tabs": {
     "duplicate": "Duplicate tab",

@@ -305,6 +305,8 @@
     "external_editor_placeholder": "Systemstandard (z. B. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Durchsuchen",
     "external_editor_hint": "Leer lassen für die Standard-App des Systems. Du kannst eine ausführbare Datei wählen (Notepad++, VS Code, Vim...) oder Argumente mit optionalem {file} angeben.",
+    "external_editor_max_size": "Maximale Dateigröße für externen Editor (MiB)",
+    "external_editor_max_size_hint": "Bereich: 1–100 MiB (Standard: 10 MiB). Dateien über 10 MiB erfordern eine Bestätigung. Der integrierte Editor bleibt zum Schutz der Performance auf 2 MiB begrenzt.",
     "tabs_section": "Sitzungen & Tabs",
     "duplicate_session_action": "Beim Öffnen einer bereits geöffneten Sitzung",
     "duplicate_action_ask": "Nachfragen (vorhandenen Tab aktivieren oder Duplikat öffnen)",
@@ -446,7 +448,9 @@
     "save_and_close": "Speichern & Schließen",
     "external_opened": "\"{{name}}\" im externen Editor geöffnet. Änderungen werden beim Speichern automatisch hochgeladen.",
     "external_synced": "Aktualisierte Datei \"{{name}}\" auf den Remote-Server hochgeladen.",
-    "syntax_language": "Sprache für Syntaxhervorhebung"
+    "syntax_language": "Sprache für Syntaxhervorhebung",
+    "large_file_confirm_title": "Große Datei im externen Editor öffnen?",
+    "large_file_confirm_message": "„{{name}}“ ist {{size}} groß (über 10 MiB). Das Herunterladen und automatische Hochladen beim Speichern kann je nach Verbindung länger dauern. Fortfahren?"
   },
   "tabs": {
     "duplicate": "Tab duplizieren",

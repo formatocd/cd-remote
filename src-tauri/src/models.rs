@@ -328,10 +328,16 @@ pub struct AppConfig {
     pub check_updates_on_startup: bool,
     #[serde(default = "default_ssh_keepalive_interval_secs")]
     pub ssh_keepalive_interval_secs: u64,
+    #[serde(default = "default_external_editor_max_size_mb")]
+    pub external_editor_max_size_mb: u32,
 }
 
 fn default_ssh_keepalive_interval_secs() -> u64 {
     30
+}
+
+fn default_external_editor_max_size_mb() -> u32 {
+    10
 }
 
 fn default_terminal_font_family() -> String {
@@ -392,6 +398,7 @@ impl Default for AppConfig {
             terminal_mouse_paste: default_terminal_mouse_paste(),
             check_updates_on_startup: true,
             ssh_keepalive_interval_secs: default_ssh_keepalive_interval_secs(),
+            external_editor_max_size_mb: default_external_editor_max_size_mb(),
         }
     }
 }

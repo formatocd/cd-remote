@@ -305,6 +305,8 @@
     "external_editor_placeholder": "Predefinito di sistema (es. notepad++, code --wait, wt vim {file})",
     "external_editor_browse": "Sfoglia",
     "external_editor_hint": "Lascia vuoto per usare l'app predefinita del sistema. Puoi selezionare un eseguibile (Notepad++, VS Code, Vim...) o passare argomenti con {file} opzionale.",
+    "external_editor_max_size": "Dimensione massima per editor esterno (MiB)",
+    "external_editor_max_size_hint": "Intervallo: 1–100 MiB (predefinito: 10 MiB). I file oltre 10 MiB richiedono conferma. L'editor integrato resta limitato a 2 MiB per mantenere reattiva l'interfaccia.",
     "tabs_section": "Sessioni e schede",
     "duplicate_session_action": "Quando apri una sessione già aperta",
     "duplicate_action_ask": "Chiedi (attiva la scheda esistente o apri un duplicato)",
@@ -446,7 +448,9 @@
     "save_and_close": "Salva e chiudi",
     "external_opened": "Aperto \"{{name}}\" nell'editor esterno. Le modifiche verranno caricate automaticamente al salvataggio.",
     "external_synced": "File \"{{name}}\" aggiornato e caricato sul server remoto.",
-    "syntax_language": "Linguaggio di evidenziazione sintassi"
+    "syntax_language": "Linguaggio di evidenziazione sintassi",
+    "large_file_confirm_title": "Aprire un file grande nell'editor esterno?",
+    "large_file_confirm_message": "\"{{name}}\" pesa {{size}} (oltre 10 MiB). Il download e il ricaricamento automatico al salvataggio potrebbero richiedere più tempo. Continuare?"
   },
   "tabs": {
     "duplicate": "Duplica scheda",
