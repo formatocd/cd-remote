@@ -596,6 +596,7 @@ export function SshSftpSidebarPanel({ tab, isVisible }: SshSftpSidebarPanelProps
 
   const openExternalNow = useCallback(
     async (entry: FileEntry) => {
+      setListError(null);
       try {
         await api.remoteOpenExternal(sftpTabId, entry.path);
       } catch (err) {

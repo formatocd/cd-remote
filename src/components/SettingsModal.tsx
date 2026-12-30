@@ -111,11 +111,11 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [checkUpdatesOnStartup, setCheckUpdatesOnStartup] = useState<boolean>(
     config.check_updates_on_startup ?? true
   );
-  const [sshKeepaliveInterval, setSshKeepaliveInterval] = useState<number>(
-    config.ssh_keepalive_interval_secs ?? 30
+  const [sshKeepaliveInterval, setSshKeepaliveInterval] = useState<string>(
+    String(config.ssh_keepalive_interval_secs ?? 30)
   );
-  const [externalEditorMaxSizeMb, setExternalEditorMaxSizeMb] = useState<number>(
-    config.external_editor_max_size_mb ?? 10
+  const [externalEditorMaxSizeMb, setExternalEditorMaxSizeMb] = useState<string>(
+    String(config.external_editor_max_size_mb ?? 10)
   );
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
@@ -323,6 +323,16 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     e.preventDefault();
     setSavedMsg(null);
     try {
+      const parsedKeepalive =
+        sshKeepaliveInterval.trim() === ""
+          ? 0
+          : Math.min(3600, Math.max(0, Number(sshKeepaliveInterval) || 0));
+      const parsedMaxSizeMb = Math.min(
+        100,
+        Math.max(1, Number(externalEditorMaxSizeMb) || 10)
+      );
+      setSshKeepaliveInterval(String(parsedKeepalive));
+      setExternalEditorMaxSizeMb(String(parsedMaxSizeMb));
       await updateConfig({
         theme,
         language,
@@ -344,14 +354,8 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         show_tab_overflow_dropdown: showTabOverflowDropdown,
         terminal_mouse_paste: terminalMousePaste,
         check_updates_on_startup: checkUpdatesOnStartup,
-        ssh_keepalive_interval_secs: Math.min(
-          3600,
-          Math.max(0, Number(sshKeepaliveInterval) || 0)
-        ),
-        external_editor_max_size_mb: Math.min(
-          100,
-          Math.max(1, Number(externalEditorMaxSizeMb) || 10)
-        ),
+        ssh_keepalive_interval_secs: parsedKeepalive,
+        external_editor_max_size_mb: parsedMaxSizeMb,
       });
       setSavedMsg(t("settings.saved"));
     } catch (err) {
@@ -584,9 +588,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                         min={1}
                         max={100}
                         value={externalEditorMaxSizeMb}
-                        onChange={(e) =>
-                          setExternalEditorMaxSizeMb(Number(e.target.value))
-                        }
+                        onChange={(e) => setExternalEditorMaxSizeMb(e.target.value)}
                         className="w-full sm:w-44 px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
                       />
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -818,7 +820,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                       min={0}
                       max={3600}
                       value={sshKeepaliveInterval}
-                      onChange={(e) => setSshKeepaliveInterval(Number(e.target.value))}
+                      onChange={(e) => setSshKeepaliveInterval(e.target.value)}
                       className="w-full sm:w-44 px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
                     />
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400">

@@ -337,6 +337,7 @@ export function SessionWorkspace({
 
   const openExternalNow = useCallback(
     async (entry: FileEntry) => {
+      setRemoteError(null);
       try {
         await api.remoteOpenExternal(tabId, entry.path);
         setExternalSyncNotice({
@@ -621,6 +622,7 @@ export function SessionWorkspace({
                       entries={localEntries}
                       loading={localLoading}
                       error={localError}
+                      onDismissError={() => setLocalError(null)}
                       isRemote={false}
                       onNavigate={(p) => loadLocalDir(p, true)}
                       onFetchSubdirs={(p) => api.localListDir(p)}
@@ -669,6 +671,10 @@ export function SessionWorkspace({
                   entries={remoteEntries}
                   loading={remoteLoading || connState === "connecting"}
                   error={connError ?? remoteError}
+                  onDismissError={() => {
+                    setConnError(null);
+                    setRemoteError(null);
+                  }}
                   isRemote={true}
                   disabled={connState !== "connected"}
                   onNavigate={(p) => loadRemoteDir(p, true)}
