@@ -209,7 +209,10 @@
     "linux_env_stage_verifying": "SHA-256-Prüfsumme wird überprüft...",
     "linux_env_stage_extracting": "MSYS2-Linux-Umgebung wird entpackt...",
     "linux_env_stage_initializing": "MSYS2-Linux-Umgebung wird initialisiert...",
-    "linux_env_stage_done": "MSYS2-Linux-Umgebung installiert."
+    "linux_env_stage_done": "MSYS2-Linux-Umgebung installiert.",
+    "keepalive_interval": "SSH-Keepalive-Intervall (Sekunden)",
+    "keepalive_global_default": "Globale Einstellung verwenden",
+    "keepalive_hint": "Leer lassen für den globalen Wert aus den Einstellungen, oder 0 zum Deaktivieren."
   },
   "portability": {
     "title": "Konfiguration importieren / exportieren",
@@ -314,7 +317,9 @@
     "terminal_mouse_paste_middle": "Mittelklick",
     "terminal_mouse_paste_disabled": "Deaktiviert",
     "updates_section": "Aktualisierungen",
-    "check_updates_on_startup": "Beim Start automatisch nach Updates suchen"
+    "check_updates_on_startup": "Beim Start automatisch nach Updates suchen",
+    "ssh_keepalive_interval": "SSH-Keepalive-Intervall (Sekunden)",
+    "ssh_keepalive_hint": "Sendet periodische Keepalive-Pakete, um stille VPN-/Netzwerkabbrüche zu erkennen und Leerlauf-Trennungen zu verhindern (0 = deaktiviert, Standard: 30s)."
   },
   "workspace": {
     "welcome_title": "Bereit zum Verbinden",
@@ -393,6 +398,7 @@
     "sftp_sync_terminal": "Mit aktuellem Terminal-Verzeichnis synchronisieren",
     "sftp_download_pick_dir": "Zielordner für den Download auswählen",
     "ssh_disconnected_hint": "Drücke [R] zum erneuten Verbinden oder [Enter] zum Schließen des Tabs...",
+    "ssh_lost_banner_title": "SSH-Verbindung verloren",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Aufnahme",
     "ssh_log_start_tooltip": "Terminal-Ausgabe in eine Logdatei speichern",
@@ -495,6 +501,7 @@
     "pause": "Pause",
     "resume": "Fortsetzen",
     "retry": "Wiederholen",
+    "resume_from_offset": "Ab partiellem Offset fortsetzen",
     "cancel": "Abbrechen",
     "remove": "Aus Warteschlange entfernen",
     "move_badge": "Verschieben"

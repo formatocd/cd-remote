@@ -146,6 +146,7 @@ pub fn create_session(state: State<'_, AppState>, input: SessionInput) -> AppRes
         sort_order: input.sort_order.unwrap_or(0),
         icon_color: input.icon_color,
         last_opened_at: None,
+        ssh_keepalive_interval_secs: input.ssh_keepalive_interval_secs.map(|v| v.min(3600)),
     };
 
     let conn = state.db_lock()?;
@@ -187,6 +188,7 @@ pub fn update_session(
         sort_order: input.sort_order.unwrap_or(0),
         icon_color: input.icon_color,
         last_opened_at: existing_last_opened,
+        ssh_keepalive_interval_secs: input.ssh_keepalive_interval_secs.map(|v| v.min(3600)),
     };
 
     db::update_session(&conn, &session)?;
@@ -431,6 +433,7 @@ fn bulk_clone_sessions_in_db(
             sort_order: orig.sort_order + 1,
             icon_color: orig.icon_color.clone(),
             last_opened_at: None,
+            ssh_keepalive_interval_secs: orig.ssh_keepalive_interval_secs,
         };
         db::insert_session(&tx, &new_session)?;
         cloned.push(new_session);
@@ -650,6 +653,7 @@ mod tests {
             sort_order: 0,
             icon_color: None,
             last_opened_at: None,
+            ssh_keepalive_interval_secs: None,
         }
     }
 

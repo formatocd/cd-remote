@@ -195,6 +195,7 @@ pub async fn connect_ssh_terminal(
     cols: u32,
     rows: u32,
     initial_dir: Option<String>,
+    keepalive_interval_secs: u64,
     ssh_terminals: Arc<AsyncRwLock<HashMap<String, SshTerminalHandle>>>,
     ssh_log_files: Arc<AsyncRwLock<HashMap<String, SharedLogFile>>>,
 ) -> AppResult<SshConnectOutcome> {
@@ -212,9 +213,15 @@ pub async fn connect_ssh_terminal(
         accepted_key: accepted_key.clone(),
     };
 
+    let keepalive_interval =
+        (keepalive_interval_secs > 0).then(|| Duration::from_secs(keepalive_interval_secs));
+    let inactivity_timeout = keepalive_interval
+        .map(|iv| iv.saturating_mul(4).max(Duration::from_secs(600)));
+
     let config = Config {
-        inactivity_timeout: Some(Duration::from_secs(600)),
-        keepalive_interval: Some(Duration::from_secs(30)),
+        inactivity_timeout,
+        keepalive_interval,
+        keepalive_max: 3,
         preferred: crate::protocols::ssh_compat::preferred_algorithms(),
         ..Default::default()
     };

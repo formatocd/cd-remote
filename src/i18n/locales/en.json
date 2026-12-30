@@ -209,7 +209,10 @@
     "linux_env_stage_verifying": "Verifying SHA-256 checksum...",
     "linux_env_stage_extracting": "Extracting MSYS2 Linux environment...",
     "linux_env_stage_initializing": "Initializing MSYS2 Linux environment...",
-    "linux_env_stage_done": "MSYS2 Linux environment installed."
+    "linux_env_stage_done": "MSYS2 Linux environment installed.",
+    "keepalive_interval": "SSH keepalive interval (seconds)",
+    "keepalive_global_default": "Use global setting",
+    "keepalive_hint": "Leave empty to use the global value from Settings, or set 0 to disable."
   },
   "portability": {
     "title": "Import / Export Configuration",
@@ -314,7 +317,9 @@
     "terminal_mouse_paste_middle": "Middle-click",
     "terminal_mouse_paste_disabled": "Disabled",
     "updates_section": "Updates",
-    "check_updates_on_startup": "Automatically check for updates on startup"
+    "check_updates_on_startup": "Automatically check for updates on startup",
+    "ssh_keepalive_interval": "SSH keepalive interval (seconds)",
+    "ssh_keepalive_hint": "Sends periodic keepalive packets to detect silent VPN/network drops and prevent idle disconnects (0 = disabled, default: 30s)."
   },
   "workspace": {
     "welcome_title": "Ready to connect",
@@ -393,6 +398,7 @@
     "sftp_sync_terminal": "Sync with current terminal directory",
     "sftp_download_pick_dir": "Select destination folder for download",
     "ssh_disconnected_hint": "Press [R] to reconnect or [Enter] to close tab...",
+    "ssh_lost_banner_title": "SSH connection lost",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Logging",
     "ssh_log_start_tooltip": "Save terminal output to a log file",
@@ -495,6 +501,7 @@
     "pause": "Pause",
     "resume": "Resume",
     "retry": "Retry",
+    "resume_from_offset": "Resume from partial offset",
     "cancel": "Cancel",
     "remove": "Remove from queue",
     "move_badge": "Move"

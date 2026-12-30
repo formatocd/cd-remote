@@ -113,6 +113,17 @@ pub async fn ssh_connect(
     }
 
     let known_hosts = state.list_known_hosts_for(&request.host, request.port)?;
+    let keepalive_interval_secs = request
+        .keepalive_interval_secs
+        .unwrap_or_else(|| {
+            state
+                .db_lock()
+                .ok()
+                .and_then(|conn| crate::db::load_app_config(&conn).ok())
+                .map(|cfg| cfg.ssh_keepalive_interval_secs)
+                .unwrap_or(30)
+        })
+        .min(3600);
 
     let outcome = connect_ssh_terminal(
         app,
@@ -125,6 +136,7 @@ pub async fn ssh_connect(
         request.cols.unwrap_or(100),
         request.rows.unwrap_or(30),
         request.initial_dir.clone(),
+        keepalive_interval_secs,
         state.ssh_terminals.clone(),
         state.ssh_log_files.clone(),
     )

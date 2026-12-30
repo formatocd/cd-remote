@@ -267,6 +267,8 @@ pub struct Session {
     pub icon_color: Option<String>,
     #[serde(default)]
     pub last_opened_at: Option<String>,
+    #[serde(default)]
+    pub ssh_keepalive_interval_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -283,6 +285,8 @@ pub struct SessionInput {
     pub accept_invalid_certs: Option<bool>,
     pub sort_order: Option<i64>,
     pub icon_color: Option<String>,
+    #[serde(default)]
+    pub ssh_keepalive_interval_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -322,6 +326,12 @@ pub struct AppConfig {
     pub terminal_mouse_paste: String,
     #[serde(default = "default_true")]
     pub check_updates_on_startup: bool,
+    #[serde(default = "default_ssh_keepalive_interval_secs")]
+    pub ssh_keepalive_interval_secs: u64,
+}
+
+fn default_ssh_keepalive_interval_secs() -> u64 {
+    30
 }
 
 fn default_terminal_font_family() -> String {
@@ -381,6 +391,7 @@ impl Default for AppConfig {
             show_tab_overflow_dropdown: true,
             terminal_mouse_paste: default_terminal_mouse_paste(),
             check_updates_on_startup: true,
+            ssh_keepalive_interval_secs: default_ssh_keepalive_interval_secs(),
         }
     }
 }
@@ -445,6 +456,8 @@ pub struct ExportSession {
     pub sort_order: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_keepalive_interval_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -512,6 +525,8 @@ pub struct ImportPreviewSession {
     pub sort_order: i64,
     #[serde(default)]
     pub icon_color: Option<String>,
+    #[serde(default)]
+    pub ssh_keepalive_interval_secs: Option<u64>,
     pub conflict_id: Option<String>,
     pub action: ImportAction,
 }
@@ -757,6 +772,8 @@ pub struct ConnectRequest {
     pub passive_mode: Option<bool>,
     pub accept_invalid_certs: Option<bool>,
     pub expected_host_key_fingerprint: Option<String>,
+    #[serde(default)]
+    pub keepalive_interval_secs: Option<u64>,
 }
 
 // --- Phase 4: Transfer Queue & Conflict Resolution ---
@@ -850,6 +867,8 @@ pub struct SshConnectRequest {
     pub cols: Option<u32>,
     pub rows: Option<u32>,
     pub expected_host_key_fingerprint: Option<String>,
+    #[serde(default)]
+    pub keepalive_interval_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]

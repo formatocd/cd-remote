@@ -67,6 +67,7 @@ export interface FolderInput {
   name: string;
   sort_order?: number;
   icon_color?: string | null;
+  ssh_keepalive_interval_secs?: number | null;
 }
 
 export type SessionKind = "ssh" | "transfer";
@@ -94,6 +95,7 @@ export interface Session {
   sort_order: number;
   icon_color?: string | null;
   last_opened_at?: string | null;
+  ssh_keepalive_interval_secs?: number | null;
 }
 
 export interface SessionInput {
@@ -109,6 +111,7 @@ export interface SessionInput {
   accept_invalid_certs?: boolean;
   sort_order?: number;
   icon_color?: string | null;
+  ssh_keepalive_interval_secs?: number | null;
 }
 
 export type TerminalThemeId =
@@ -150,6 +153,7 @@ export interface AppConfig {
   show_tab_overflow_dropdown: boolean;
   terminal_mouse_paste: TerminalMousePasteMode;
   check_updates_on_startup: boolean;
+  ssh_keepalive_interval_secs: number;
 }
 
 export interface UpdateCheckResult {
@@ -424,6 +428,7 @@ export interface ConnectRequest {
   passive_mode?: boolean;
   accept_invalid_certs?: boolean;
   expected_host_key_fingerprint?: string | null;
+  keepalive_interval_secs?: number | null;
 }
 
 export type TransferDirection = "upload" | "download";
@@ -495,6 +500,7 @@ export interface SshConnectRequest {
   cols?: number;
   rows?: number;
   expected_host_key_fingerprint?: string | null;
+  keepalive_interval_secs?: number | null;
 }
 
 export interface SshDataEvent {

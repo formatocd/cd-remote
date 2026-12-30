@@ -209,7 +209,10 @@
     "linux_env_stage_verifying": "Vérification de la somme SHA-256...",
     "linux_env_stage_extracting": "Extraction de l'environnement Linux MSYS2...",
     "linux_env_stage_initializing": "Initialisation de l'environnement Linux MSYS2...",
-    "linux_env_stage_done": "Environnement Linux MSYS2 installé."
+    "linux_env_stage_done": "Environnement Linux MSYS2 installé.",
+    "keepalive_interval": "Intervalle keepalive SSH (secondes)",
+    "keepalive_global_default": "Utiliser le paramètre global",
+    "keepalive_hint": "Laissez vide pour utiliser la valeur globale des Paramètres, ou indiquez 0 pour désactiver."
   },
   "portability": {
     "title": "Importer / Exporter la Configuration",
@@ -314,7 +317,9 @@
     "terminal_mouse_paste_middle": "Clic central",
     "terminal_mouse_paste_disabled": "Désactivé",
     "updates_section": "Mises à jour",
-    "check_updates_on_startup": "Rechercher automatiquement les mises à jour au démarrage"
+    "check_updates_on_startup": "Rechercher automatiquement les mises à jour au démarrage",
+    "ssh_keepalive_interval": "Intervalle keepalive SSH (secondes)",
+    "ssh_keepalive_hint": "Envoie des paquets périodiques pour détecter les coupures silencieuses VPN/réseau et éviter les déconnexions par inactivité (0 = désactivé, défaut : 30s)."
   },
   "workspace": {
     "welcome_title": "Prêt à se connecter",
@@ -393,6 +398,7 @@
     "sftp_sync_terminal": "Synchroniser avec le répertoire actuel du terminal",
     "sftp_download_pick_dir": "Sélectionner le dossier de destination du téléchargement",
     "ssh_disconnected_hint": "Appuyez sur [R] pour reconnecter ou [Entrée] pour fermer l'onglet...",
+    "ssh_lost_banner_title": "Connexion SSH perdue",
     "ssh_log_start": "Log",
     "ssh_log_recording": "Enregistrement",
     "ssh_log_start_tooltip": "Enregistrer la sortie du terminal dans un fichier journal",
@@ -495,6 +501,7 @@
     "pause": "Pause",
     "resume": "Reprendre",
     "retry": "Réessayer",
+    "resume_from_offset": "Reprendre depuis l'offset partiel",
     "cancel": "Annuler",
     "remove": "Retirer de la file",
     "move_badge": "Déplacer"

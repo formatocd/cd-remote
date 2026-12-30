@@ -40,6 +40,7 @@ const DEFAULT_CONFIG: AppConfig = {
   show_tab_overflow_dropdown: true,
   terminal_mouse_paste: "right",
   check_updates_on_startup: true,
+  ssh_keepalive_interval_secs: 30,
 };
 
 export type SplitDirection = "none" | "horizontal" | "vertical";

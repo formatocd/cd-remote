@@ -124,6 +124,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     attachState?.alreadyConnected ? "connected" : "idle"
   );
   const [connError, setConnError] = useState<string | null>(null);
+  const [disconnectReason, setDisconnectReason] = useState<string | null>(null);
   const [hostKeyPrompt, setHostKeyPrompt] = useState<HostKeyPromptInfo | null>(null);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [runtimeAuth, setRuntimeAuth] = useState<{ username: string; password?: string } | null>(
@@ -418,6 +419,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     }) => {
       setConnState("connecting");
       setConnError(null);
+      setDisconnectReason(null);
       setHostKeyPrompt(null);
       setShowAuthPrompt(false);
       remoteCwdRef.current = null;
@@ -463,6 +465,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           cols: term?.cols ?? 100,
           rows: term?.rows ?? 30,
           expected_host_key_fingerprint: opts?.expectedHostKeyFingerprint ?? null,
+          keepalive_interval_secs: session.ssh_keepalive_interval_secs ?? null,
         });
 
         if (res.status === "host_key_prompt" && res.host_key_info) {
@@ -811,6 +814,7 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
     listen<SshClosedEvent>("ssh-closed", (event) => {
       if (cancelled || event.payload.tab_id !== tabId) return;
       setConnState("disconnected");
+      setDisconnectReason(event.payload.reason || null);
       setLogFilePath(null);
       termRef.current?.writeln(
         `\r\n\x1b[33m[${event.payload.reason}]\x1b[0m`
@@ -830,6 +834,20 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
       for (const fn of unlisteners) fn();
     };
   }, [tabId, isLocalShell, t]);
+
+  // Quick-reconnect keyboard shortcut (Ctrl+Shift+R) when disconnected
+  useEffect(() => {
+    if (!isActive || isLocalShell) return;
+    if (connState !== "disconnected" && connState !== "error") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        connectRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isActive, isLocalShell, connState]);
 
   return (
     <div className={`flex-1 min-h-0 flex flex-col ${isActive ? "" : "hidden"}`}>
@@ -978,6 +996,40 @@ export function SshTerminalWorkspace({ tab, isActive }: SshTerminalWorkspaceProp
           )}
         </div>
       </div>
+
+      {/* Non-destructive Reconnect Banner on Disconnected / Dropped SSH Tabs */}
+      {!isLocalShell &&
+        (connState === "disconnected" || connState === "error") &&
+        (hasConnectedRef.current || Boolean(connError) || Boolean(disconnectReason)) && (
+          <div className="shrink-0 px-3 py-2 border-b border-amber-300/80 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/40 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <div className="min-w-0">
+                <span className="font-medium text-amber-900 dark:text-amber-200">
+                  {t("workspace.ssh_lost_banner_title")}
+                </span>
+                {(disconnectReason || connError) && (
+                  <span className="ml-1.5 text-amber-800/90 dark:text-amber-300/90 truncate">
+                    — {disconnectReason || connError}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden sm:inline text-[11px] font-mono text-amber-800/75 dark:text-amber-300/75">
+                Ctrl+Shift+R
+              </span>
+              <button
+                type="button"
+                onClick={() => connect()}
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer"
+              >
+                <Plug className="w-3.5 h-3.5" />
+                {t("workspace.reconnect")}
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* Terminal Canvas + Floating Search Bar */}
       <div className="relative flex-1 min-h-0 w-full flex flex-col">

@@ -169,6 +169,7 @@ export function SessionWorkspace({
           passive_mode: session.passive_mode,
           accept_invalid_certs: session.accept_invalid_certs,
           expected_host_key_fingerprint: opts?.expectedHostKeyFingerprint ?? null,
+          keepalive_interval_secs: session.ssh_keepalive_interval_secs ?? null,
         });
 
         if (res.status === "host_key_prompt" && res.host_key_info) {

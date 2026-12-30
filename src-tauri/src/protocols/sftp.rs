@@ -119,12 +119,14 @@ pub struct SftpClient {
 }
 
 impl SftpClient {
+    #[allow(clippy::too_many_arguments)]
     pub async fn connect(
         host: &str,
         port: u16,
         auth: &ResolvedAuth,
         known_hosts: Vec<KnownHost>,
         expected_fingerprint: Option<String>,
+        keepalive_interval_secs: u64,
         logger: LogEmitter,
     ) -> AppResult<SftpConnectOutcome> {
         let prompt_info = Arc::new(Mutex::new(None));
@@ -142,9 +144,15 @@ impl SftpClient {
             logger: logger.clone(),
         };
 
+        let keepalive_interval =
+            (keepalive_interval_secs > 0).then(|| Duration::from_secs(keepalive_interval_secs));
+        let inactivity_timeout = keepalive_interval
+            .map(|iv| iv.saturating_mul(4).max(Duration::from_secs(600)));
+
         let config = Config {
-            inactivity_timeout: Some(Duration::from_secs(600)),
-            keepalive_interval: Some(Duration::from_secs(30)),
+            inactivity_timeout,
+            keepalive_interval,
+            keepalive_max: 3,
             preferred: crate::protocols::ssh_compat::preferred_algorithms(),
             ..Default::default()
         };
