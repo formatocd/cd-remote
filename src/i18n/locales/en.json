@@ -110,7 +110,15 @@
     "confirm_delete_session": "Delete session \"{{name}}\"?",
     "connect": "Connect",
     "open_additional_tab": "Duplicate tab",
-    "icon_color": "Icon color"
+    "icon_color": "Icon color",
+    "search_placeholder": "Search name, host, user, protocol, folder...",
+    "no_matches": "No sessions match \"{{query}}\".",
+    "move_to_folder": "Move to folder...",
+    "move_to_folder_title": "Move selected items",
+    "move_to_folder_label": "Destination folder",
+    "move_confirm": "Move",
+    "duplicate_selected": "Clone selected sessions",
+    "active_tabs_tooltip": "{{count}} open tab(s)"
   },
   "credentials": {
     "title": "Credentials Manager",

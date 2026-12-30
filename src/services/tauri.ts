@@ -106,6 +106,41 @@ export const api = {
       parentId,
       orderedIds,
     }),
+  bulkMoveTreeItems: (
+    folderIds: string[],
+    sessionIds: string[],
+    targetFolderId: string | null
+  ) =>
+    invoke<void>("bulk_move_tree_items", {
+      folderIds,
+      sessionIds,
+      targetFolderId,
+    }),
+  bulkCloneSessions: (sessionIds: string[], copySuffix?: string) =>
+    invoke<Session[]>("bulk_clone_sessions", {
+      sessionIds,
+      copySuffix: copySuffix ?? null,
+    }),
+  bulkDeleteTreeItems: (
+    folderIds: string[],
+    sessionIds: string[],
+    deleteChildren = false
+  ) =>
+    invoke<void>("bulk_delete_tree_items", {
+      folderIds,
+      sessionIds,
+      deleteChildren,
+    }),
+  bulkUpdateIconColor: (
+    folderIds: string[],
+    sessionIds: string[],
+    iconColor: string | null
+  ) =>
+    invoke<void>("bulk_update_icon_color", {
+      folderIds,
+      sessionIds,
+      iconColor,
+    }),
 
   // Config
   getAppConfig: () => invoke<AppConfig>("get_app_config"),

@@ -110,7 +110,15 @@
     "confirm_delete_session": "Supprimer la session « {{name}} » ?",
     "connect": "Connecter",
     "open_additional_tab": "Dupliquer l'onglet",
-    "icon_color": "Couleur de l'icône"
+    "icon_color": "Couleur de l'icône",
+    "search_placeholder": "Rechercher nom, hôte, utilisateur, protocole, dossier...",
+    "no_matches": "Aucune session ne correspond à « {{query}} ».",
+    "move_to_folder": "Déplacer vers un dossier...",
+    "move_to_folder_title": "Déplacer les éléments sélectionnés",
+    "move_to_folder_label": "Dossier de destination",
+    "move_confirm": "Déplacer",
+    "duplicate_selected": "Cloner les sessions sélectionnées",
+    "active_tabs_tooltip": "{{count}} onglet(s) ouvert(s)"
   },
   "credentials": {
     "title": "Gestionnaire d'identifiants",
