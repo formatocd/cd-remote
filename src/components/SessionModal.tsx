@@ -20,6 +20,7 @@ import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { IconColorPicker, resolveIconColor } from "./IconColorPicker";
 import { TerminalSolidIcon } from "./TerminalSolidIcon";
+import { CustomSelect } from "./CustomSelect";
 import {
   defaultPortForProtocol,
   extractErrorMessage,
@@ -560,18 +561,15 @@ export function SessionModal({
                   <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     {t("session.folder")}
                   </label>
-                  <select
+                  <CustomSelect
                     value={folderId}
-                    onChange={(e) => setFolderId(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">{t("session.folder_root")}</option>
-                    {folders.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setFolderId(v)}
+                    options={[
+                      { value: "", label: t("session.folder_root") },
+                      ...folders.map((f) => ({ value: f.id, label: f.name })),
+                    ]}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                  />
                 </div>
               </div>
 
@@ -629,28 +627,26 @@ export function SessionModal({
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   {t("session.local_shell")}
                 </label>
-                <select
+                <CustomSelect
                   value={localShellChoice}
-                  onChange={(e) => setLocalShellChoice(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="auto">
-                    {isMsys2Installed
-                      ? t("session.shell_auto_msys2")
-                      : t("session.shell_auto")}
-                  </option>
-                  {isWindows && (
-                    <option value="msys2">{t("session.shell_msys2")}</option>
-                  )}
-                  {localShells
-                    .filter((sh) => sh.id !== "msys2")
-                    .map((sh) => (
-                      <option key={sh.id} value={sh.id}>
-                        {sh.label}
-                      </option>
-                    ))}
-                  <option value="custom">{t("session.shell_custom")}</option>
-                </select>
+                  onChange={(v) => setLocalShellChoice(v)}
+                  options={[
+                    {
+                      value: "auto",
+                      label: isMsys2Installed
+                        ? t("session.shell_auto_msys2")
+                        : t("session.shell_auto"),
+                    },
+                    ...(isWindows
+                      ? [{ value: "msys2", label: t("session.shell_msys2") }]
+                      : []),
+                    ...localShells
+                      .filter((sh) => sh.id !== "msys2")
+                      .map((sh) => ({ value: sh.id, label: sh.label })),
+                    { value: "custom", label: t("session.shell_custom") },
+                  ]}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                />
                 <p className="text-[11px] text-zinc-500 mt-1">
                   {t("session.local_shell_hint")}
                 </p>
@@ -769,16 +765,17 @@ export function SessionModal({
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   {t("session.protocol")}
                 </label>
-                <select
+                <CustomSelect
                   value={protocol}
-                  onChange={(e) => handleProtocolChange(e.target.value as Protocol)}
-                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="sftp">SFTP (SSH)</option>
-                  <option value="ftps_explicit">FTPS (Explicit)</option>
-                  <option value="ftps_implicit">FTPS (Implicit)</option>
-                  <option value="ftp">FTP</option>
-                </select>
+                  onChange={(v) => handleProtocolChange(v as Protocol)}
+                  options={[
+                    { value: "sftp", label: "SFTP (SSH)" },
+                    { value: "ftps_explicit", label: "FTPS (Explicit)" },
+                    { value: "ftps_implicit", label: "FTPS (Implicit)" },
+                    { value: "ftp", label: "FTP" },
+                  ]}
+                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                />
               </div>
             )}
 
@@ -868,18 +865,18 @@ export function SessionModal({
             )}
 
             {authMode === "reusable" && (
-              <select
+              <CustomSelect
                 value={credentialId}
-                onChange={(e) => setCredentialId(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                <option value="">{t("session.credential_select_placeholder")}</option>
-                {reusableCredentials.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.username || "—"})
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setCredentialId(v)}
+                options={[
+                  { value: "", label: t("session.credential_select_placeholder") },
+                  ...reusableCredentials.map((c) => ({
+                    value: c.id,
+                    label: `${c.name} (${c.username || "—"})`,
+                  })),
+                ]}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+              />
             )}
 
             {authMode === "none" && (
@@ -907,22 +904,23 @@ export function SessionModal({
                     <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       {t("credentials.auth_type")}
                     </label>
-                    <select
+                    <CustomSelect
                       value={manualAuthType}
-                      onChange={(e) => setManualAuthType(e.target.value as AuthType)}
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option value="password">{t("credentials.type_password")}</option>
-                      {(protocol === "ssh" || protocol === "sftp") && (
-                        <>
-                          <option value="ssh_key">{t("credentials.type_ssh_key")}</option>
-                          <option value="ssh_agent">{t("credentials.type_ssh_agent")}</option>
-                        </>
-                      )}
-                      {isFtps && (
-                        <option value="tls_cert">{t("credentials.type_tls_cert")}</option>
-                      )}
-                    </select>
+                      onChange={(v) => setManualAuthType(v as AuthType)}
+                      options={[
+                        { value: "password", label: t("credentials.type_password") },
+                        ...(protocol === "ssh" || protocol === "sftp"
+                          ? [
+                              { value: "ssh_key", label: t("credentials.type_ssh_key") },
+                              { value: "ssh_agent", label: t("credentials.type_ssh_agent") },
+                            ]
+                          : []),
+                        ...(isFtps
+                          ? [{ value: "tls_cert", label: t("credentials.type_tls_cert") }]
+                          : []),
+                      ]}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                    />
                   </div>
                 </div>
 

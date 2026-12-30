@@ -5,6 +5,7 @@ import { KeyRound, Plus, Pencil, Trash2, Upload, X, ShieldCheck } from "lucide-r
 import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { ConfirmActionModal } from "./FileActionModals";
+import { CustomSelect } from "./CustomSelect";
 import { extractErrorMessage, type AuthType, type CredentialSummary } from "../types";
 
 interface CredentialsModalProps {
@@ -265,16 +266,17 @@ export function CredentialsModal({ onClose }: CredentialsModalProps) {
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   {t("credentials.auth_type")}
                 </label>
-                <select
+                <CustomSelect
                   value={authType}
-                  onChange={(e) => setAuthType(e.target.value as AuthType)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="password">{t("credentials.type_password")}</option>
-                  <option value="ssh_key">{t("credentials.type_ssh_key")}</option>
-                  <option value="ssh_agent">{t("credentials.type_ssh_agent")}</option>
-                  <option value="tls_cert">{t("credentials.type_tls_cert")}</option>
-                </select>
+                  onChange={(v) => setAuthType(v as AuthType)}
+                  options={[
+                    { value: "password", label: t("credentials.type_password") },
+                    { value: "ssh_key", label: t("credentials.type_ssh_key") },
+                    { value: "ssh_agent", label: t("credentials.type_ssh_agent") },
+                    { value: "tls_cert", label: t("credentials.type_tls_cert") },
+                  ]}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                />
               </div>
 
               {authType === "password" && (
