@@ -61,6 +61,36 @@ brew install --cask --no-quarantine cd-remote
 
 ---
 
+## Security, Outbound Traffic & Verification
+
+CD Remote is **100% local**, requires no cloud account, and collects **zero telemetry**. For vulnerability disclosure guidelines and full vault cryptography details (SQLite, AES-256-GCM, Argon2id, DEK/KEK, recovery key, and SSH TOFU), see [SECURITY.md](SECURITY.md).
+
+### Outbound Network Traffic
+
+Aside from the remote servers you explicitly connect to, CD Remote only initiates outbound connections for two optional features:
+
+- **Update Checker (`api.github.com`)**: Queries `https://api.github.com/repos/formatocd/cd-remote/releases/latest` to check whether a newer release is available. This check is **enabled by default** on startup and can be **disabled at any time** in **Settings → General → Updates** (manual checks remain available in **About**).
+- **Optional MSYS2 Linux Terminal on Windows (`github.com/msys2/msys2-installer`)**: Strictly **on demand** — never downloaded unless you explicitly choose to install the built-in MSYS2 environment on Windows. Online downloads verify the installer's **SHA-256 checksum** in streaming mode against the upstream `.sha256` file before extraction. For restricted or air-gapped environments, **offline archive import** is also supported (verify the archive's SHA-256 checksum beforehand if obtained externally).
+
+### Release Integrity Verification (SHA-256)
+
+Until commercial code signing is introduced, every release publishes a `SHA256SUMS.txt` file alongside the installers so you can verify download integrity:
+
+```powershell
+# Windows (PowerShell)
+Get-FileHash .\CD-Remote_1.9.0_x64-setup.exe -Algorithm SHA256
+```
+
+```bash
+# macOS / Linux
+shasum -a 256 CD-Remote_*    # macOS
+sha256sum cd-remote_*        # Linux
+```
+
+Compare the resulting hash against the matching entry in `SHA256SUMS.txt` from the GitHub Release page.
+
+---
+
 ## Features
 
 - **Multi-Protocol Support**
@@ -173,3 +203,7 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.  
 Copyright © 2026 Carlos Durán (`formatocd`).
+
+### Third-Party Licenses
+
+CD Remote bundles open-source libraries under permissive licenses (primarily MIT, Apache-2.0, BSD, and ISC), including Tauri, Rust crates (`russh`, `russh-sftp`, `suppaftp`, `rustls`, `rusqlite`, `argon2`, `aes-gcm`, `portable-pty`), and frontend packages (React, `@xterm/xterm`, CodeMirror 6, `@tanstack/react-virtual`, TailwindCSS, Lucide). Each dependency retains its original copyright and license notice in its respective package metadata (`package.json` / `Cargo.toml`). On Windows, the optional user-installed MSYS2 environment is distributed separately under its own upstream open-source licenses.
