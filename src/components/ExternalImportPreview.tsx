@@ -11,6 +11,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
+import { CustomSelect } from "./CustomSelect";
 import {
   defaultPortForProtocol,
   type AuthType,
@@ -384,18 +385,15 @@ export function ExternalImportPreviewView({
               <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {t("portability.ext_bulk_apply_label")}
               </span>
-              <select
+              <CustomSelect
                 value={bulkTarget}
-                onChange={(e) => setBulkTarget(e.target.value)}
-                className="px-2 py-1 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-              >
-                <option value="">{t("portability.ext_select_reusable")}</option>
-                {allReusableOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setBulkTarget(v)}
+                options={[
+                  { value: "", label: t("portability.ext_select_reusable") },
+                  ...allReusableOptions,
+                ]}
+                className="px-2 py-1 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+              />
               <button
                 type="button"
                 disabled={!bulkTarget}
@@ -454,15 +452,16 @@ export function ExternalImportPreviewView({
                 placeholder={t("credentials.username")}
                 className="px-2.5 py-1.5 text-xs font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
               />
-              <select
+              <CustomSelect
                 value={ncAuthType}
-                onChange={(e) => setNcAuthType(e.target.value as AuthType)}
-                className="px-2.5 py-1.5 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-              >
-                <option value="password">{t("credentials.type_password")}</option>
-                <option value="ssh_key">{t("credentials.type_ssh_key")}</option>
-                <option value="ssh_agent">{t("credentials.type_ssh_agent")}</option>
-              </select>
+                onChange={(v) => setNcAuthType(v as AuthType)}
+                options={[
+                  { value: "password", label: t("credentials.type_password") },
+                  { value: "ssh_key", label: t("credentials.type_ssh_key") },
+                  { value: "ssh_agent", label: t("credentials.type_ssh_agent") },
+                ]}
+                className="px-2.5 py-1.5 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:ring-1"
+              />
             </div>
 
             {ncAuthType === "password" && (
@@ -577,11 +576,11 @@ export function ExternalImportPreviewView({
                       className="flex-1 min-w-32 px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
                     />
 
-                    <select
+                    <CustomSelect
                       disabled={isSkipped}
                       value={s.protocol}
-                      onChange={(e) => {
-                        const nextProto = e.target.value as Protocol;
+                      onChange={(v) => {
+                        const nextProto = v as Protocol;
                         const oldDefault = defaultPortForProtocol(s.protocol);
                         updateSession(idx, {
                           protocol: nextProto,
@@ -591,14 +590,12 @@ export function ExternalImportPreviewView({
                               : s.port,
                         });
                       }}
-                      className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                    >
-                      {SUPPORTED_PROTOCOLS.map((p) => (
-                        <option key={p} value={p}>
-                          {p.toUpperCase()}
-                        </option>
-                      ))}
-                    </select>
+                      options={SUPPORTED_PROTOCOLS.map((p) => ({
+                        value: p,
+                        label: p.toUpperCase(),
+                      }))}
+                      className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+                    />
 
                     <input
                       type="text"
@@ -622,22 +619,19 @@ export function ExternalImportPreviewView({
                       className="w-16 px-2 py-1 text-xs font-mono rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
                     />
 
-                    <select
+                    <CustomSelect
                       value={s.action}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         updateSession(idx, {
-                          action: e.target.value as ImportAction,
+                          action: v as ImportAction,
                         })
                       }
-                      className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                    >
-                      <option value="import">
-                        {t("portability.action_import")}
-                      </option>
-                      <option value="skip">
-                        {t("portability.action_skip")}
-                      </option>
-                    </select>
+                      options={[
+                        { value: "import", label: t("portability.action_import") },
+                        { value: "skip", label: t("portability.action_skip") },
+                      ]}
+                      className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+                    />
                   </div>
 
                   {/* Row 2: Per-connection credential selection */}
@@ -645,55 +639,58 @@ export function ExternalImportPreviewView({
                     <div className="pt-1.5 border-t border-zinc-200/70 dark:border-zinc-800/70 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <KeyRound className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                        <select
+                        <CustomSelect
                           value={s.credMode}
-                          onChange={(e) =>
+                          onChange={(v) =>
                             updateSession(idx, {
-                              credMode: e.target
-                                .value as EditableExternalSession["credMode"],
+                              credMode:
+                                v as EditableExternalSession["credMode"],
                             })
                           }
-                          className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                        >
-                          <option value="exclusive">
-                            {t("portability.ext_cred_mode_exclusive")}
-                          </option>
-                          <option value="reusable">
-                            {t("portability.ext_cred_mode_reusable")}
-                          </option>
-                          <option value="none">
-                            {t("portability.ext_cred_mode_none")}
-                          </option>
-                        </select>
+                          options={[
+                            {
+                              value: "exclusive",
+                              label: t("portability.ext_cred_mode_exclusive"),
+                            },
+                            {
+                              value: "reusable",
+                              label: t("portability.ext_cred_mode_reusable"),
+                            },
+                            {
+                              value: "none",
+                              label: t("portability.ext_cred_mode_none"),
+                            },
+                          ]}
+                          className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+                        />
 
                         {s.credMode === "reusable" && (
-                          <select
+                          <CustomSelect
                             value={s.reusableTarget}
-                            onChange={(e) => {
-                              if (e.target.value === CREATE_NEW_SENTINEL) {
+                            onChange={(v) => {
+                              if (v === CREATE_NEW_SENTINEL) {
                                 setPendingAssignSessionIdx(idx);
                                 setNcUsername(s.exclusiveUsername || "");
                                 setShowNewCredForm(true);
                                 return;
                               }
                               updateSession(idx, {
-                                reusableTarget: e.target.value,
+                                reusableTarget: v,
                               });
                             }}
-                            className="flex-1 min-w-48 px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                          >
-                            <option value="">
-                              {t("portability.ext_select_reusable")}
-                            </option>
-                            {allReusableOptions.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                            <option value={CREATE_NEW_SENTINEL}>
-                              {t("portability.ext_create_reusable_option")}
-                            </option>
-                          </select>
+                            options={[
+                              {
+                                value: "",
+                                label: t("portability.ext_select_reusable"),
+                              },
+                              ...allReusableOptions,
+                              {
+                                value: CREATE_NEW_SENTINEL,
+                                label: t("portability.ext_create_reusable_option"),
+                              },
+                            ]}
+                            className="flex-1 min-w-48 px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+                          />
                         )}
 
                         {s.credMode === "exclusive" && (
@@ -709,25 +706,29 @@ export function ExternalImportPreviewView({
                               placeholder={t("credentials.username")}
                               className="w-36 px-2 py-1 text-xs font-mono rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
                             />
-                            <select
+                            <CustomSelect
                               value={s.exclusiveAuthType}
-                              onChange={(e) =>
+                              onChange={(v) =>
                                 updateSession(idx, {
-                                  exclusiveAuthType: e.target.value as AuthType,
+                                  exclusiveAuthType: v as AuthType,
                                 })
                               }
-                              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                            >
-                              <option value="password">
-                                {t("credentials.type_password")}
-                              </option>
-                              <option value="ssh_key">
-                                {t("credentials.type_ssh_key")}
-                              </option>
-                              <option value="ssh_agent">
-                                {t("credentials.type_ssh_agent")}
-                              </option>
-                            </select>
+                              options={[
+                                {
+                                  value: "password",
+                                  label: t("credentials.type_password"),
+                                },
+                                {
+                                  value: "ssh_key",
+                                  label: t("credentials.type_ssh_key"),
+                                },
+                                {
+                                  value: "ssh_agent",
+                                  label: t("credentials.type_ssh_agent"),
+                                },
+                              ]}
+                              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+                            />
                             {s.exclusiveAuthType === "password" && (
                               <input
                                 type="password"

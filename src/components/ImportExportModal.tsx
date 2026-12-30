@@ -14,6 +14,7 @@ import { api } from "../services/tauri";
 import { useAppStore } from "../store/useAppStore";
 import { ExternalImportPreviewView } from "./ExternalImportPreview";
 import { PasswordStrengthMeter } from "./PasswordStrengthMeter";
+import { CustomSelect } from "./CustomSelect";
 import {
   extractErrorMessage,
   type BackendError,
@@ -464,26 +465,30 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
                                 {t("portability.import_conflicts_badge")}
                               </span>
                             )}
-                            <select
+                            <CustomSelect
                               value={f.action}
-                              onChange={(e) => {
+                              onChange={(v) => {
                                 const next = [...preview.folders];
                                 next[idx] = {
                                   ...f,
-                                  action: e.target.value as ImportAction,
+                                  action: v as ImportAction,
                                 };
                                 setPreview({ ...preview, folders: next });
                               }}
-                              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                            >
-                              <option value="import">{t("portability.action_import")}</option>
-                              {f.conflict_id && (
-                                <option value="overwrite">
-                                  {t("portability.action_overwrite")}
-                                </option>
-                              )}
-                              <option value="skip">{t("portability.action_skip")}</option>
-                            </select>
+                              options={[
+                                { value: "import", label: t("portability.action_import") },
+                                ...(f.conflict_id
+                                  ? [
+                                      {
+                                        value: "overwrite",
+                                        label: t("portability.action_overwrite"),
+                                      },
+                                    ]
+                                  : []),
+                                { value: "skip", label: t("portability.action_skip") },
+                              ]}
+                              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+                            />
                           </div>
                         ))}
                       </div>
@@ -527,26 +532,30 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
                                 {t("portability.import_conflicts_badge")}
                               </span>
                             )}
-                            <select
+                            <CustomSelect
                               value={c.action}
-                              onChange={(e) => {
+                              onChange={(v) => {
                                 const next = [...preview.credentials];
                                 next[idx] = {
                                   ...c,
-                                  action: e.target.value as ImportAction,
+                                  action: v as ImportAction,
                                 };
                                 setPreview({ ...preview, credentials: next });
                               }}
-                              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                            >
-                              <option value="import">{t("portability.action_import")}</option>
-                              {c.conflict_id && (
-                                <option value="overwrite">
-                                  {t("portability.action_overwrite")}
-                                </option>
-                              )}
-                              <option value="skip">{t("portability.action_skip")}</option>
-                            </select>
+                              options={[
+                                { value: "import", label: t("portability.action_import") },
+                                ...(c.conflict_id
+                                  ? [
+                                      {
+                                        value: "overwrite",
+                                        label: t("portability.action_overwrite"),
+                                      },
+                                    ]
+                                  : []),
+                                { value: "skip", label: t("portability.action_skip") },
+                              ]}
+                              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+                            />
                           </div>
                         ))}
                       </div>
@@ -603,26 +612,30 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
                                 {t("portability.import_conflicts_badge")}
                               </span>
                             )}
-                            <select
+                            <CustomSelect
                               value={s.action}
-                              onChange={(e) => {
+                              onChange={(v) => {
                                 const next = [...preview.sessions];
                                 next[idx] = {
                                   ...s,
-                                  action: e.target.value as ImportAction,
+                                  action: v as ImportAction,
                                 };
                                 setPreview({ ...preview, sessions: next });
                               }}
-                              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                            >
-                              <option value="import">{t("portability.action_import")}</option>
-                              {s.conflict_id && (
-                                <option value="overwrite">
-                                  {t("portability.action_overwrite")}
-                                </option>
-                              )}
-                              <option value="skip">{t("portability.action_skip")}</option>
-                            </select>
+                              options={[
+                                { value: "import", label: t("portability.action_import") },
+                                ...(s.conflict_id
+                                  ? [
+                                      {
+                                        value: "overwrite",
+                                        label: t("portability.action_overwrite"),
+                                      },
+                                    ]
+                                  : []),
+                                { value: "skip", label: t("portability.action_skip") },
+                              ]}
+                              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:ring-1"
+                            />
                           </div>
                         ))}
                       </div>

@@ -23,6 +23,7 @@ import {
 } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { CustomSelect } from "./CustomSelect";
 import {
   FileCode2,
   Save,
@@ -270,18 +271,16 @@ export function RemoteEditorModal({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <select
+            <CustomSelect
               value={selectedLangId}
-              onChange={(e) => handleLanguageChange(e.target.value)}
+              onChange={(v) => handleLanguageChange(v)}
               title={t("editor.syntax_language")}
-              className="px-2 py-1 text-[11px] font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
-            >
-              {EDITOR_LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              options={EDITOR_LANGUAGE_OPTIONS.map((opt) => ({
+                value: opt.id,
+                label: opt.label,
+              }))}
+              className="px-2 py-1 text-[11px] font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 focus:ring-1"
+            />
 
             {onOpenExternal && (
               <button

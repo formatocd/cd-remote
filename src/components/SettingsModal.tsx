@@ -25,6 +25,7 @@ import { TERMINAL_THEME_PRESETS, resolveTerminalTheme } from "../utils/terminalT
 import { ConfirmActionModal } from "./FileActionModals";
 import { PasswordStrengthMeter } from "./PasswordStrengthMeter";
 import { RecoveryKeyModal } from "./RecoveryKeyModal";
+import { CustomSelect } from "./CustomSelect";
 import {
   extractErrorMessage,
   type AppConfig,
@@ -450,31 +451,33 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                       <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                         {t("settings.theme")}
                       </label>
-                      <select
+                      <CustomSelect
                         value={theme}
-                        onChange={(e) => setTheme(e.target.value as AppConfig["theme"])}
+                        onChange={(v) => setTheme(v as AppConfig["theme"])}
+                        options={[
+                          { value: "system", label: t("settings.theme_system") },
+                          { value: "light", label: t("settings.theme_light") },
+                          { value: "dark", label: t("settings.theme_dark") },
+                        ]}
                         className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                      >
-                        <option value="system">{t("settings.theme_system")}</option>
-                        <option value="light">{t("settings.theme_light")}</option>
-                        <option value="dark">{t("settings.theme_dark")}</option>
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                         {t("settings.language")}
                       </label>
-                      <select
+                      <CustomSelect
                         value={language}
-                        onChange={(e) => setLanguage(e.target.value as AppConfig["language"])}
+                        onChange={(v) => setLanguage(v as AppConfig["language"])}
+                        options={[
+                          { value: "es", label: "Español" },
+                          { value: "en", label: "English" },
+                          { value: "it", label: "Italiano" },
+                          { value: "fr", label: "Français" },
+                          { value: "de", label: "Deutsch" },
+                        ]}
                         className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                      >
-                        <option value="es">Español</option>
-                        <option value="en">English</option>
-                        <option value="it">Italiano</option>
-                        <option value="fr">Français</option>
-                        <option value="de">Deutsch</option>
-                      </select>
+                      />
                     </div>
                   </div>
 
@@ -568,25 +571,18 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                       <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                         {t("settings.duplicate_session_action")}
                       </label>
-                      <select
+                      <CustomSelect
                         value={duplicateSessionAction}
-                        onChange={(e) =>
-                          setDuplicateSessionAction(
-                            e.target.value as DuplicateSessionAction
-                          )
+                        onChange={(v) =>
+                          setDuplicateSessionAction(v as DuplicateSessionAction)
                         }
+                        options={[
+                          { value: "ask", label: t("settings.duplicate_action_ask") },
+                          { value: "focus", label: t("settings.duplicate_action_focus") },
+                          { value: "duplicate", label: t("settings.duplicate_action_duplicate") },
+                        ]}
                         className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                      >
-                        <option value="ask">
-                          {t("settings.duplicate_action_ask")}
-                        </option>
-                        <option value="focus">
-                          {t("settings.duplicate_action_focus")}
-                        </option>
-                        <option value="duplicate">
-                          {t("settings.duplicate_action_duplicate")}
-                        </option>
-                      </select>
+                      />
                     </div>
                     <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
                       <input
@@ -667,20 +663,20 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                       <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                         {t("settings.terminal_theme")}
                       </label>
-                      <select
+                      <CustomSelect
                         value={terminalTheme}
-                        onChange={(e) =>
-                          handleTerminalThemeChange(e.target.value as TerminalThemeId)
+                        onChange={(v) =>
+                          handleTerminalThemeChange(v as TerminalThemeId)
                         }
+                        options={[
+                          ...TERMINAL_THEME_PRESETS.map((preset) => ({
+                            value: preset.id,
+                            label: preset.label,
+                          })),
+                          { value: "custom", label: t("settings.terminal_theme_custom") },
+                        ]}
                         className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                      >
-                        {TERMINAL_THEME_PRESETS.map((preset) => (
-                          <option key={preset.id} value={preset.id}>
-                            {preset.label}
-                          </option>
-                        ))}
-                        <option value="custom">{t("settings.terminal_theme_custom")}</option>
-                      </select>
+                      />
                     </div>
 
                     {terminalTheme === "custom" && (
@@ -768,25 +764,18 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                     <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       {t("settings.terminal_mouse_paste")}
                     </label>
-                    <select
+                    <CustomSelect
                       value={terminalMousePaste}
-                      onChange={(e) =>
-                        setTerminalMousePaste(
-                          e.target.value as TerminalMousePasteMode
-                        )
+                      onChange={(v) =>
+                        setTerminalMousePaste(v as TerminalMousePasteMode)
                       }
+                      options={[
+                        { value: "right", label: t("settings.terminal_mouse_paste_right") },
+                        { value: "middle", label: t("settings.terminal_mouse_paste_middle") },
+                        { value: "disabled", label: t("settings.terminal_mouse_paste_disabled") },
+                      ]}
                       className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-                    >
-                      <option value="right">
-                        {t("settings.terminal_mouse_paste_right")}
-                      </option>
-                      <option value="middle">
-                        {t("settings.terminal_mouse_paste_middle")}
-                      </option>
-                      <option value="disabled">
-                        {t("settings.terminal_mouse_paste_disabled")}
-                      </option>
-                    </select>
+                    />
                   </div>
                 </>
               )}

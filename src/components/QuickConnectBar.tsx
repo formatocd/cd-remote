@@ -8,6 +8,7 @@ import {
   protocolLabel,
 } from "../utils/protocols";
 import { readStorageJson, writeStorageItem } from "../utils/storage";
+import { CustomSelect } from "./CustomSelect";
 import type { Protocol, Session } from "../types";
 
 export interface QuickConnectHistoryItem {
@@ -286,18 +287,19 @@ export function QuickConnectBar({ preset, onSaveToTree }: QuickConnectBarProps) 
           >
             {t("quick_bar.protocol")}
           </label>
-          <select
+          <CustomSelect
             id="qc-protocol"
             value={protocol}
-            onChange={(e) => handleProtocolChange(e.target.value as Protocol)}
-            className="h-7 px-2 text-xs rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-          >
-            <option value="sftp">SFTP</option>
-            <option value="ftp">FTP</option>
-            <option value="ftps_explicit">FTPS (Explicit)</option>
-            <option value="ftps_implicit">FTPS (Implicit)</option>
-            <option value="ssh">SSH</option>
-          </select>
+            onChange={(v) => handleProtocolChange(v as Protocol)}
+            options={[
+              { value: "sftp", label: "SFTP" },
+              { value: "ftp", label: "FTP" },
+              { value: "ftps_explicit", label: "FTPS (Explicit)" },
+              { value: "ftps_implicit", label: "FTPS (Implicit)" },
+              { value: "ssh", label: "SSH" },
+            ]}
+            className="h-7 px-2 text-xs rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus:ring-1"
+          />
         </div>
 
         <div className="flex items-center gap-1.5 flex-1 min-w-[160px]">
