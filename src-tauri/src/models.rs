@@ -546,10 +546,20 @@ pub struct ImportPreview {
     pub sessions: Vec<ImportPreviewSession>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportMode {
+    #[default]
+    Merge,
+    Replace,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct ImportCommitRequest {
     pub raw_json: String,
     pub import_password: Option<String>,
+    #[serde(default)]
+    pub mode: ImportMode,
     pub folders: Vec<ImportPreviewFolder>,
     pub credentials: Vec<ImportPreviewCredential>,
     pub sessions: Vec<ImportPreviewSession>,

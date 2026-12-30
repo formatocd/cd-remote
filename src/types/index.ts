@@ -167,6 +167,7 @@ export interface UpdateCheckResult {
 }
 
 export type ImportAction = "import" | "overwrite" | "skip";
+export type ImportMode = "merge" | "replace";
 
 export interface ImportPreviewFolder {
   id: string;
@@ -218,6 +219,7 @@ export interface ImportPreview {
 export interface ImportCommitRequest {
   raw_json: string;
   import_password: string | null;
+  mode?: ImportMode;
   folders: ImportPreviewFolder[];
   credentials: ImportPreviewCredential[];
   sessions: ImportPreviewSession[];

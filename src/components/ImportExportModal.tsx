@@ -21,6 +21,7 @@ import {
   type ExternalImportCommitRequest,
   type ExternalImportPreview,
   type ImportAction,
+  type ImportMode,
   type ImportPreview,
   type ImportResult,
 } from "../types";
@@ -46,6 +47,8 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
   const [needsPassword, setNeedsPassword] = useState(false);
   const [importPassword, setImportPassword] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [restoreMode, setRestoreMode] = useState<ImportMode>("merge");
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [externalPreview, setExternalPreview] =
     useState<ExternalImportPreview | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
@@ -102,6 +105,8 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
     try {
       const result = await api.previewImport(jsonText, pwd);
       setPreview(result);
+      setRestoreMode("merge");
+      setConfirmReplace(false);
       setNeedsPassword(false);
     } catch (err) {
       const be = err as BackendError;
@@ -198,24 +203,44 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
 
   const handleCommitImport = async () => {
     if (!preview) return;
+    if (restoreMode === "replace" && !confirmReplace) return;
     setError(null);
     setBusy(true);
     try {
       const res = await api.commitImport({
         raw_json: rawJson,
         import_password: importPassword || null,
+        mode: restoreMode,
         folders: preview.folders,
         credentials: preview.credentials,
         sessions: preview.sessions,
       });
       setImportResult(res);
       setPreview(null);
+      setRestoreMode("merge");
+      setConfirmReplace(false);
       await refreshVaultData();
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
       setBusy(false);
     }
+  };
+
+  const applyAllConflictsAction = (action: ImportAction) => {
+    if (!preview) return;
+    setPreview({
+      ...preview,
+      folders: preview.folders.map((f) =>
+        f.conflict_id ? { ...f, action } : f
+      ),
+      credentials: preview.credentials.map((c) =>
+        c.conflict_id ? { ...c, action } : c
+      ),
+      sessions: preview.sessions.map((s) =>
+        s.conflict_id ? { ...s, action } : s
+      ),
+    });
   };
 
   return (
@@ -432,8 +457,162 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
                 />
               )}
 
-              {preview && (
+              {preview && (() => {
+                const totalConflicts =
+                  preview.folders.filter((f) => f.conflict_id).length +
+                  preview.credentials.filter((c) => c.conflict_id).length +
+                  preview.sessions.filter((s) => s.conflict_id).length;
+
+                return (
                 <div className="space-y-5">
+                  {/* Guided Backup Summary */}
+                  <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                        {t("portability.restore_summary_title")}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-full ${
+                          preview.encrypted
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                            : "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                        }`}
+                      >
+                        {preview.encrypted && <Lock className="w-3 h-3" />}
+                        {preview.encrypted
+                          ? t("setup.json_encrypted_badge")
+                          : t("setup.json_plain_badge")}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2.5 text-center">
+                      <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                        <div className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                          {preview.folders.length}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          {t("portability.folders_section")}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                        <div className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                          {preview.sessions.length}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          {t("portability.sessions_section")}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                        <div className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                          {preview.credentials.length}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          {t("portability.credentials_section")}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Restore Mode Selector: Merge vs Replace */}
+                    <div className="space-y-2 pt-1">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                        {t("portability.restore_mode_label")}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRestoreMode("merge");
+                            setConfirmReplace(false);
+                          }}
+                          className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                            restoreMode === "merge"
+                              ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40"
+                              : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700"
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            {t("portability.restore_mode_merge")}
+                          </div>
+                          <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                            {t("portability.restore_mode_merge_desc")}
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRestoreMode("replace");
+                            setConfirmReplace(false);
+                          }}
+                          className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                            restoreMode === "replace"
+                              ? "border-red-500 bg-red-50/70 dark:bg-red-950/35"
+                              : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700"
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-red-700 dark:text-red-400">
+                            {t("portability.restore_mode_replace")}
+                          </div>
+                          <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                            {t("portability.restore_mode_replace_desc")}
+                          </p>
+                        </button>
+                      </div>
+                    </div>
+
+                    {restoreMode === "merge" && totalConflicts > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                        <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          {t("portability.restore_conflicts_count", {
+                            count: totalConflicts,
+                          })}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => applyAllConflictsAction("skip")}
+                            className="px-2 py-1 text-[11px] rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                          >
+                            {t("portability.action_skip")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applyAllConflictsAction("overwrite")}
+                            className="px-2 py-1 text-[11px] rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                          >
+                            {t("portability.action_overwrite")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applyAllConflictsAction("import")}
+                            className="px-2 py-1 text-[11px] rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                          >
+                            {t("portability.action_import")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {restoreMode === "replace" && (
+                      <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 space-y-2">
+                        <div className="flex items-start gap-2 text-xs text-red-700 dark:text-red-300">
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>{t("portability.restore_replace_warning")}</span>
+                        </div>
+                        <label className="flex items-center gap-2 text-xs font-medium text-red-800 dark:text-red-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={confirmReplace}
+                            onChange={(e) => setConfirmReplace(e.target.checked)}
+                            className="rounded border-red-400 text-red-600 focus:ring-red-500"
+                          />
+                          {t("portability.restore_replace_confirm_checkbox")}
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
                   <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                     {t("portability.import_preview_title")}
                   </p>
@@ -645,15 +824,22 @@ export function ImportExportModal({ onClose }: ImportExportModalProps) {
                   <div className="flex justify-end pt-2">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || (restoreMode === "replace" && !confirmReplace)}
                       onClick={handleCommitImport}
-                      className="px-4 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white cursor-pointer"
+                      className={`px-4 py-2 text-xs font-medium rounded-lg disabled:opacity-50 text-white cursor-pointer ${
+                        restoreMode === "replace"
+                          ? "bg-red-600 hover:bg-red-700"
+                          : "bg-indigo-600 hover:bg-indigo-700"
+                      }`}
                     >
-                      {t("portability.import_commit")}
+                      {restoreMode === "replace"
+                        ? t("portability.restore_replace_button")
+                        : t("portability.import_commit")}
                     </button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
             </div>
           )}
         </div>
