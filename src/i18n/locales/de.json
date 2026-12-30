@@ -110,7 +110,15 @@
     "confirm_delete_session": "Sitzung „{{name}}“ löschen?",
     "connect": "Verbinden",
     "open_additional_tab": "Tab duplizieren",
-    "icon_color": "Symbolfarbe"
+    "icon_color": "Symbolfarbe",
+    "search_placeholder": "Name, Host, Benutzer, Protokoll, Ordner suchen...",
+    "no_matches": "Keine Sitzung entspricht „{{query}}“.",
+    "move_to_folder": "In Ordner verschieben...",
+    "move_to_folder_title": "Ausgewählte Elemente verschieben",
+    "move_to_folder_label": "Zielordner",
+    "move_confirm": "Verschieben",
+    "duplicate_selected": "Ausgewählte Sitzungen klonen",
+    "active_tabs_tooltip": "{{count}} geöffnete(r) Tab(s)"
   },
   "credentials": {
     "title": "Zugangsdaten-Verwaltung",

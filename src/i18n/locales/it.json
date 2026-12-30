@@ -110,7 +110,15 @@
     "confirm_delete_session": "Eliminare la sessione \"{{name}}\"?",
     "connect": "Connetti",
     "open_additional_tab": "Duplica scheda",
-    "icon_color": "Colore icona"
+    "icon_color": "Colore icona",
+    "search_placeholder": "Cerca nome, host, utente, protocollo, cartella...",
+    "no_matches": "Nessuna sessione corrisponde a \"{{query}}\".",
+    "move_to_folder": "Sposta nella cartella...",
+    "move_to_folder_title": "Sposta elementi selezionati",
+    "move_to_folder_label": "Cartella di destinazione",
+    "move_confirm": "Sposta",
+    "duplicate_selected": "Clona sessioni selezionate",
+    "active_tabs_tooltip": "{{count}} scheda/e aperta/e"
   },
   "credentials": {
     "title": "Gestore Credenziali",
