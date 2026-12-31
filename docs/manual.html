@@ -23,7 +23,7 @@
         </span>
         <div>
           <span class="brand-title">CD Remote</span>
-          <span id="ui-manual-badge" class="brand-badge">Manual v1.5</span>
+          <span id="ui-manual-badge" class="brand-badge">Manual v1.9</span>
         </div>
       </div>
     </div>
@@ -72,6 +72,7 @@
         <h1 id="ui-hero-title">Manual de Uso de CD Remote</h1>
         <p id="ui-hero-subtitle" class="hero-subtitle"></p>
         <div class="hero-meta">
+          <span class="pill">v1.9.0</span>
           <span class="pill">FTP / FTPS / SFTP</span>
           <span class="pill">SSH &amp; Local PTY</span>
           <span class="pill">Argon2id + AES-256-GCM</span>
@@ -91,6 +92,21 @@
         </p>
       </footer>
     </main>
+  </div>
+
+  <!-- Image Lightbox -->
+  <div id="manual-lightbox" class="manual-lightbox hidden" role="dialog" aria-modal="true" aria-label="Image preview">
+    <div class="manual-lightbox-backdrop" data-lightbox-close></div>
+    <button type="button" id="manual-lightbox-prev" class="manual-lightbox-nav manual-lightbox-prev" aria-label="Previous image">&#8249;</button>
+    <div class="manual-lightbox-dialog">
+      <button type="button" class="manual-lightbox-close" data-lightbox-close aria-label="Close">&times;</button>
+      <img id="manual-lightbox-img" src="" alt="" />
+      <div class="manual-lightbox-meta">
+        <span id="manual-lightbox-counter" class="manual-lightbox-counter"></span>
+        <p id="manual-lightbox-caption" class="manual-lightbox-caption"></p>
+      </div>
+    </div>
+    <button type="button" id="manual-lightbox-next" class="manual-lightbox-nav manual-lightbox-next" aria-label="Next image">&#8250;</button>
   </div>
 
   <!-- Captures & localized manual content (loaded as scripts so file:// works without CORS) -->

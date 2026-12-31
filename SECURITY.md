@@ -26,7 +26,7 @@ If you discover a security vulnerability in **CD Remote**, please report it resp
 
 ## Security Architecture Overview
 
-CD Remote is designed as a **100% local** desktop application with no cloud accounts and no telemetry.
+CD Remote is designed as a **100% local** desktop application with no cloud accounts and no telemetry. For full details on local/remote data flows, portable exports, retention, and deletion controls, see [PRIVACY.md](PRIVACY.md).
 
 ### Local Vault & Cryptography
 

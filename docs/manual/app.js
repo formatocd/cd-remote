@@ -87,13 +87,15 @@
     bodyEl.innerHTML = data.chapters
       .map((ch, idx) => {
         let html = ch.html;
-        // Inject SVG captures wherever {{capture:ID|Caption}} appears
+        // Inject image captures wherever {{capture:ID|Caption}} appears
         html = html.replace(
           /\{\{capture:([a-z0-9_-]+)\|([^}]+)\}\}/gi,
           (_, capId, caption) => {
-            const svg = captures[capId] || "";
-            if (!svg) return "";
-            return `<figure class="capture-figure"><div class="capture-stage">${svg}</div><figcaption>${escapeHtml(caption)}</figcaption></figure>`;
+            const src = captures[capId] || "";
+            if (!src) return "";
+            const safeCaption = escapeHtml(caption.trim());
+            const safeSrc = escapeHtml(src);
+            return `<figure class="capture-figure"><div class="capture-stage"><button type="button" class="capture-zoom-btn" data-lightbox-src="${safeSrc}" data-lightbox-caption="${safeCaption}" aria-label="${safeCaption}"><img src="${safeSrc}" alt="${safeCaption}" loading="lazy" decoding="async" /></button></div><figcaption>${safeCaption}</figcaption></figure>`;
           }
         );
         return `<section class="chapter" id="${escapeHtml(ch.id)}" data-chapter-id="${escapeHtml(ch.id)}">
@@ -174,6 +176,62 @@
   backdrop.addEventListener("click", () => {
     sidebar.classList.remove("open");
     backdrop.classList.add("hidden");
+  });
+
+  const lightbox = document.getElementById("manual-lightbox");
+  const lightboxImg = document.getElementById("manual-lightbox-img");
+  const lightboxCaption = document.getElementById("manual-lightbox-caption");
+  const lightboxCounter = document.getElementById("manual-lightbox-counter");
+  const lightboxPrev = document.getElementById("manual-lightbox-prev");
+  const lightboxNext = document.getElementById("manual-lightbox-next");
+  let lightboxItems = [];
+  let lightboxIndex = 0;
+
+  function showLightboxAt(index) {
+    if (!lightbox || !lightboxImg || !lightboxCaption || !lightboxItems.length) return;
+    lightboxIndex = (index + lightboxItems.length) % lightboxItems.length;
+    const btn = lightboxItems[lightboxIndex];
+    const src = btn.getAttribute("data-lightbox-src") || "";
+    const caption = btn.getAttribute("data-lightbox-caption") || "";
+    lightboxImg.src = src;
+    lightboxImg.alt = caption;
+    lightboxCaption.textContent = caption;
+    if (lightboxCounter) {
+      lightboxCounter.textContent = `${lightboxIndex + 1} / ${lightboxItems.length}`;
+    }
+    lightbox.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeLightbox() {
+    if (!lightbox || !lightboxImg) return;
+    lightbox.classList.add("hidden");
+    lightboxImg.src = "";
+    document.body.style.overflow = "";
+  }
+
+  if (lightbox) {
+    lightbox.querySelectorAll("[data-lightbox-close]").forEach((el) => {
+      el.addEventListener("click", closeLightbox);
+    });
+  }
+
+  if (lightboxPrev) lightboxPrev.addEventListener("click", () => showLightboxAt(lightboxIndex - 1));
+  if (lightboxNext) lightboxNext.addEventListener("click", () => showLightboxAt(lightboxIndex + 1));
+
+  bodyEl.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest(".capture-zoom-btn") : null;
+    if (!btn) return;
+    lightboxItems = Array.from(bodyEl.querySelectorAll(".chapter:not(.hidden) .capture-zoom-btn"));
+    const idx = lightboxItems.indexOf(btn);
+    if (idx !== -1) showLightboxAt(idx);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!lightbox || lightbox.classList.contains("hidden")) return;
+    if (e.key === "Escape") closeLightbox();
+    else if (e.key === "ArrowLeft") showLightboxAt(lightboxIndex - 1);
+    else if (e.key === "ArrowRight") showLightboxAt(lightboxIndex + 1);
   });
 
   window.addEventListener("scroll", updateActiveToc, { passive: true });

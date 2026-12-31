@@ -63,7 +63,7 @@ brew install --cask --no-quarantine cd-remote
 
 ## Security, Outbound Traffic & Verification
 
-CD Remote is **100% local**, requires no cloud account, and collects **zero telemetry**. For vulnerability disclosure guidelines and full vault cryptography details (SQLite, AES-256-GCM, Argon2id, DEK/KEK, recovery key, and SSH TOFU), see [SECURITY.md](SECURITY.md).
+CD Remote is **100% local**, requires no cloud account, and collects **zero telemetry**. For vulnerability disclosure guidelines and full vault cryptography details (SQLite, AES-256-GCM, Argon2id, DEK/KEK, recovery key, and SSH TOFU), see [SECURITY.md](SECURITY.md). For full details on local/remote data flows, portable exports, retention, and deletion controls, see [PRIVACY.md](PRIVACY.md).
 
 ### Outbound Network Traffic
 
